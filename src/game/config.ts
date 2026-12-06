@@ -273,10 +273,11 @@ export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; minSta
 export const LEVELUP_GRACE = 1;
 
 /**
- * Experience needed to go from `level` to `level + 1`: 5 × level^1.4, made 5% cheaper per level (compounding,
- * there are many cards to collect). It never drops below an earlier level's cost, so from ~Lv 27 it levels off at ~133.
+ * Experience needed to go from `level` to `level + 1`: 5 × level^1.4, made cheaper per level (compounding,
+ * there are many cards to collect): 5% and then another 5% (×0.95², about 9.75% per level).
+ * It never drops below an earlier level's cost, so from ~Lv 14 it levels off at ~53.
  */
-export const EXP_DISCOUNT = 0.95;
+export const EXP_DISCOUNT = 0.95 * 0.95;
 export function expToNext(level: number): number {
   let need = 0;
   for (let l = 1; l <= level; l++) need = Math.max(need, 5 * Math.pow(l, 1.4) * Math.pow(EXP_DISCOUNT, l - 1));
