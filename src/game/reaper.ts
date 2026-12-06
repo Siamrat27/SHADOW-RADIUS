@@ -111,7 +111,7 @@ export function updateReaper(w: World, m: Monster, dt: number) {
 }
 
 export function drawReaper(ctx: CanvasRenderingContext2D, m: Monster) {
-  const r = m.def.radius, R = REAPER, now = performance.now();
+  const r = m.def.radius, R = REAPER;
   const hot = m.enraged;
 
   // Reaper Sweep telegraph — always visible, even while veiled
@@ -126,14 +126,7 @@ export function drawReaper(ctx: CanvasRenderingContext2D, m: Monster) {
   }
 
   if (m.veiled) {
-    // almost invisible: a faint ripple and a glint of eyes
-    const pulse = 0.5 + 0.5 * Math.sin(now / 260 + m.wobble);
-    ctx.strokeStyle = `rgba(150,255,240,${0.05 + 0.06 * pulse})`; ctx.lineWidth = 0.05;
-    ctx.beginPath(); ctx.arc(m.x, m.y, r * (0.9 + 0.15 * pulse), 0, 7); ctx.stroke();
-    if (m.flash > 0) { // a hit makes it shimmer for a moment
-      ctx.fillStyle = 'rgba(200,255,250,0.25)'; ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, 7); ctx.fill();
-    }
-    return;
+    return; // fully invisible — only its attack telegraphs show
   }
 
   const alpha = m.state === 'fade' ? Math.max(0, m.t / R.step.fade) : 1;
