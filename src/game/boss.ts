@@ -345,7 +345,7 @@ function updateWarden(w: World, m: Monster, dt: number) {
   // ---- Skill 2: Abyss Beam — warns, then fires to the map edge for 3 s, turning after the player
   if (m.beamWarn > 0) {
     m.beamWarn -= dt;
-    m.beamAng = toPlayer; // aims freely during the warning
+    if (m.beamWarn > W.beam.lockTime) m.beamAng = toPlayer; // tracks you, then locks just before firing
     if (m.beamWarn <= 0) { m.beamT = W.beam.duration; m.beamTick = 0; audio.sfx('roar', 1); }
   } else if (m.beamT > 0) {
     m.beamT -= dt;
@@ -379,7 +379,8 @@ function drawWarden(ctx: CanvasRenderingContext2D, m: Monster) {
   if (m.beamWarn > 0) {
     const k = 1 - m.beamWarn / W.beam.warn;
     ctx.strokeStyle = `rgba(255,60,90,${0.3 + 0.6 * k * (0.6 + 0.4 * Math.sin(now / 40))})`;
-    ctx.lineWidth = 0.08 + 0.25 * k; ctx.setLineDash([0.5, 0.3]);
+    const locked = m.beamWarn <= W.beam.lockTime; // solid line = aim locked, move now
+    ctx.lineWidth = locked ? 0.35 : 0.08 + 0.15 * k; ctx.setLineDash(locked ? [] : [0.5, 0.3]);
     ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + Math.cos(m.beamAng) * m.beamLen, m.y + Math.sin(m.beamAng) * m.beamLen); ctx.stroke();
     ctx.setLineDash([]);
   }
