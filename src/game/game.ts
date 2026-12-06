@@ -303,11 +303,13 @@ export class Game implements World {
         if (Math.abs(m.x - b.x) > r || Math.abs(m.y - b.y) > r) continue;
         if (Math.hypot(m.x - b.x, m.y - b.y) > r) continue;
         b.hit.add(m.id);
-        m.hp -= b.dmg; m.flash = 0.1;
+        // a veiled Reaper takes no HP damage: hits only wear the Veil down
+        if (m.veiled) m.veilLeft -= b.dmg; else m.hp -= b.dmg;
+        m.flash = 0.1;
         // tiny hit-push except heavy monsters
         if (m.kind !== 'brute' && !m.def.boss && m.state !== 'dash') { m.x += b.vx * 0.006; m.y += b.vy * 0.006; }
         audio.sfx('hit', 0.04);
-        this.addText(m.x, m.y - m.def.radius, String(b.dmg), '#fff');
+        this.addText(m.x, m.y - m.def.radius, String(b.dmg), m.veiled ? '#6ff0e0' : '#fff');
         this.burst(b.x, b.y, m.def.color, 3);
         if (m.hp <= 0) this.kill(m);
         if (b.pierce-- <= 0) { alive = false; break; }

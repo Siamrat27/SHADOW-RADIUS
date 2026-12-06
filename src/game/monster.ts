@@ -19,7 +19,7 @@ export interface Monster {
   novaCd: number; novaWarn: number; beamCd: number; beamWarn: number; beamT: number; beamAng: number; beamLen: number; beamTick: number;
   spiralT: number; spiralAng: number;
   // Hollow Reaper
-  stepCd: number; veilCd: number; veiled: boolean; veilLeft: number; lastHp: number; castT: number;
+  stepCd: number; veilCd: number; veiled: boolean; veilLeft: number; castT: number;
   /** Silences this Bomber's fuse sound. */
   stopSound: (() => void) | null;
 }
@@ -32,7 +32,7 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
     lockX: 1, lockY: 0, flash: 0, wobble: Math.random() * 10,
     dashLeft: 0, dashLen: 0, slamCd: 0, rampCd: 0, enraged: false,
     novaCd: 0, novaWarn: 0, beamCd: 0, beamWarn: 0, beamT: 0, beamAng: 0, beamLen: 0, beamTick: 0, spiralT: 0, spiralAng: 0,
-    stepCd: 0, veilCd: 0, veiled: false, veilLeft: 0, lastHp: def.hp, castT: 1,
+    stepCd: 0, veilCd: 0, veiled: false, veilLeft: 0, castT: 1,
     stopSound: null,
   };
 }

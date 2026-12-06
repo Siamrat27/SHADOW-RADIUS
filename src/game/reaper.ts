@@ -31,11 +31,8 @@ export function updateReaper(w: World, m: Monster, dt: number) {
   const atk = bossAtk(m, w.stage);
   m.atkCd -= dt; m.stepCd -= dt; m.veilCd -= dt; m.wobble += dt * 2;
 
-  // ---- Skill 3: Veil — damage taken while invisible wears it down
-  const taken = m.lastHp - m.hp;
-  m.lastHp = m.hp;
-  if (m.veiled && taken > 0) {
-    m.veilLeft -= taken;
+  // ---- Skill 3: Veil — invulnerable while invisible; bullets wear the Veil down instead (game.ts)
+  if (m.veiled) {
     if (m.veilLeft <= 0) {
       m.veiled = false;
       m.veilCd = R.veil.cooldown;

@@ -64,7 +64,7 @@ export function updateSummon(w: World, dt: number) {
   m.expValue = m.def.exp + BOSS.expGrowth * n;
   m.atkCd = 1; m.slamCd = 3; m.rampCd = 4; // Juggernaut openers
   m.novaCd = 1.5; m.beamCd = 4; // Warden openers
-  m.stepCd = REAPER.step.first; m.veilCd = REAPER.veil.first; m.lastHp = m.hp; // Reaper openers
+  m.stepCd = REAPER.step.first; m.veilCd = REAPER.veil.first; // Reaper openers
   m.faceX = Math.sign(w.p.x - s.x) || 1; m.faceY = 0;
   w.boss = m;
   w.shake = 0.8;
