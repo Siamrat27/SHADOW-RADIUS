@@ -207,3 +207,7 @@ button.mode-card.nightmare:hover { border-color: var(--blood-hi); box-shadow: 0 
 .tabs button.sel { border-color: var(--amber); color: var(--amber); }
 .unlock { color: var(--blood-hi); font-weight: 600; text-shadow: 0 0 12px rgba(255, 40, 60, .5); }
 .nm-tag { margin: 2px 0 0; color: var(--blood-hi); letter-spacing: 3px; font-weight: 600; }
+.lock-actions { display: flex; gap: 10px; margin-top: auto; }
+.lock-actions button { flex: 1; }
+.mode-card.locked:has(.lock-actions) { filter: none; opacity: 1; }
+.mode-card.locked:has(.lock-actions) .mode-art { filter: saturate(.3); }

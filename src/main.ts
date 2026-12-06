@@ -118,8 +118,7 @@ async function onMenu(act: string) {
   switch (act) {
     case 'play':
       if (!session) session = { kind: 'guest', best: 0, games: 0 };
-      // guests go straight in; members pick a mode (Nightmare is members-only)
-      return session.kind === 'user' ? modeSelect() : startGame('normal');
+      return modeSelect();
     case 'dev': return isAdmin() ? devMenu() : menu();
     case 'board': return leaderboard();
     case 'login': return authForm('login');
@@ -135,7 +134,20 @@ function modeSelect() {
   const unlocked = !!m?.nightmare_unlocked;
   const pct = (k: number) => `+${Math.round((k - 1) * 100)}%`;
   const best = m?.best_stage ?? 0;
-  const nightmare = unlocked ? `
+  const guestLock = `
+      <div class="mode-card nightmare locked">
+        <div class="mode-art"><span class="mode-icon">🔒</span></div>
+        <div class="mode-body">
+          <span class="mode-name">NIGHTMARE</span>
+          <span class="mode-sub">สำหรับสมาชิกเท่านั้น</span>
+          <p class="lock-hint"><b>Login เพื่อเล่นโหมดนี้</b><br><span class="muted small">แล้วผ่าน Stage 5 ในโหมด Normal 1 ครั้งเพื่อปลดล็อก</span></p>
+          <div class="lock-actions">
+            <button class="primary" data-act="login">เข้าสู่ระบบ</button>
+            <button data-act="register">สมัครสมาชิก</button>
+          </div>
+        </div>
+      </div>`;
+  const nightmare = !m ? guestLock : unlocked ? `
       <button class="mode-card nightmare" data-mode="nightmare">
         <div class="mode-art"><span class="mode-icon">☠</span><i class="drip"></i><i class="drip d2"></i><i class="drip d3"></i></div>
         <div class="mode-body">
@@ -184,6 +196,8 @@ function modeSelect() {
     </div>`);
   ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => startGame(b.dataset.mode as GameMode)));
   $('[data-act=back]').addEventListener('click', menu);
+  ui.querySelector('.lock-actions [data-act=login]')?.addEventListener('click', () => authForm('login'));
+  ui.querySelector('.lock-actions [data-act=register]')?.addEventListener('click', () => authForm('register'));
 }
 
 // ------------------------------------------------------------------ auth
