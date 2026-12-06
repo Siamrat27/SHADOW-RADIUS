@@ -191,19 +191,23 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
       }
       break;
     }
-    case 'windup': { // Cleave: 3 wide × 1 long in front
+    case 'windup': { // Cleave: fan in front
       m.t -= dt;
       m.faceX = m.lockX; m.faceY = m.lockY;
       if (m.t <= 0) {
         m.state = 'chase'; m.atkCd = B.cleave.cooldown;
-        const f = dx * m.lockX + dy * m.lockY, s = -dx * m.lockY + dy * m.lockX;
-        if (f >= def.radius - 0.4 - PR && f <= def.radius + B.cleave.length + PR && Math.abs(s) <= B.cleave.width / 2 + PR) {
+        const C = B.cleave, front = (dx * m.lockX + dy * m.lockY) / dist;
+        if (dist <= def.radius + C.length + PR && (front >= Math.cos(C.halfAngle) || dist <= def.radius + PR + 0.2)) {
           w.hurtPlayer(Math.round(atk * B.cleave.mult), m.x, m.y, false);
         }
         audio.sfx('hit');
-        fxSlash(w.fx, m.x, m.y, Math.atan2(m.lockY, m.lockX), def.radius + B.cleave.length * 0.8, 1.7, m.enraged ? '#ff5a3a' : '#ffb070', 0.25, 0.5);
-        const cx = m.x + m.lockX * (def.radius + 0.5), cy = m.y + m.lockY * (def.radius + 0.5);
-        for (let i = 0; i < 12; i++) w.burst(cx - m.lockY * rand(-1.5, 1.5), cy + m.lockX * rand(-1.5, 1.5), '#c9a27a', 1);
+        const la = Math.atan2(m.lockY, m.lockX);
+        fxSlash(w.fx, m.x, m.y, la, def.radius + C.length * 0.95, C.halfAngle * 2, m.enraged ? '#ff5a3a' : '#ffb070', 0.25, 0.55);
+        fxSlash(w.fx, m.x, m.y, la, def.radius + C.length * 0.55, C.halfAngle * 2, '#fff0d8', 0.2, 0.3);
+        for (let i = 0; i < 14; i++) {
+          const a = la + rand(-C.halfAngle, C.halfAngle), rr = rand(def.radius, def.radius + C.length);
+          w.burst(m.x + Math.cos(a) * rr, m.y + Math.sin(a) * rr, '#c9a27a', 1);
+        }
       }
       break;
     }
@@ -325,17 +329,20 @@ function drawJuggernaut(ctx: CanvasRenderingContext2D, m: Monster) {
   // --- telegraphs on the ground (same areas as the hitboxes)
   if (m.state === 'windup') {
     const k = 1 - m.t / B.cleave.windup;
-    const fx = m.lockX, fy = m.lockY, sx = -fy, sy = fx;
-    const near = r - 0.2, far = r + B.cleave.length, hw = B.cleave.width / 2;
-    const P = (f: number, s: number) => [m.x + fx * f + sx * s, m.y + fy * f + sy * s] as const;
-    ctx.fillStyle = `rgba(255,40,40,${0.18 + 0.4 * k})`;
-    ctx.beginPath();
-    ctx.moveTo(...P(near, hw)); ctx.lineTo(...P(far, hw)); ctx.lineTo(...P(far, -hw)); ctx.lineTo(...P(near, -hw));
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = `rgba(255,200,140,${0.4 + 0.6 * k})`; ctx.lineWidth = 0.05; ctx.stroke();
+    const a = Math.atan2(m.lockY, m.lockX), ha = B.cleave.halfAngle, far = r + B.cleave.length;
+    ctx.fillStyle = `rgba(255,40,40,${0.16 + 0.2 * k})`;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.arc(m.x, m.y, far, a - ha, a + ha); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = `rgba(255,60,40,${0.2 + 0.3 * k})`;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.arc(m.x, m.y, r + (far - r) * k, a - ha, a + ha); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = `rgba(255,200,140,${0.4 + 0.6 * k})`; ctx.lineWidth = 0.05;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.arc(m.x, m.y, far, a - ha, a + ha); ctx.closePath(); ctx.stroke();
     // three claw marks raking forward
     ctx.strokeStyle = `rgba(255,230,200,${0.3 + 0.6 * k})`; ctx.lineWidth = 0.07; ctx.lineCap = 'round';
-    for (const s of [-0.9, 0, 0.9]) { ctx.beginPath(); ctx.moveTo(...P(near + 0.1, s)); ctx.lineTo(...P(near + (far - near) * k, s * 1.1)); ctx.stroke(); }
+    for (const s of [-0.55, 0, 0.55]) {
+      const ca = a + s * ha;
+      ctx.beginPath(); ctx.moveTo(m.x + Math.cos(ca) * r, m.y + Math.sin(ca) * r);
+      ctx.lineTo(m.x + Math.cos(ca) * (r + (far - r) * k), m.y + Math.sin(ca) * (r + (far - r) * k)); ctx.stroke();
+    }
   }
   if (m.state === 'telegraph') {
     const total = m.dashLeft === B.rampage.count ? B.rampage.telegraph : B.rampage.retarget;

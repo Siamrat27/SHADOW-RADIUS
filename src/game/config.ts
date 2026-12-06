@@ -94,7 +94,8 @@ export const BOSS = {
   summonDelay: 1.6, // s of summoning circle before the boss appears
   summonDist: 7, // tiles from the player (inside vision, so you see it arrive)
   leashDist: 20, // teleports back near the player if left this far behind
-  cleave: { width: 3, length: 1, mult: 1.0, windup: 0.6, cooldown: 1.2 },
+  /** Fan-shaped swing: reach = tiles past the body edge, halfAngle in radians (55° each side). */
+  cleave: { length: 2, halfAngle: 0.96, mult: 1.0, windup: 0.6, cooldown: 1.2 },
   rampage: { count: 3, mult: 1.4, telegraph: 0.9, retarget: 0.5, speed: 16, overshoot: 8, minDist: 4, cooldown: 9 },
   // Seismic Slam area widened from the spec's 5x5 to 7x7 (the 3x3 body only left 1 tile of reach)
   slam: { size: 7, mult: 1.8, charge: 1.3, triggerDist: 4.5, cooldown: 7 },
