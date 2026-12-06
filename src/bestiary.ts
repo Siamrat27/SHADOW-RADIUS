@@ -68,7 +68,7 @@ export const BOSSES: Entry[] = [
     atkText: `${MONSTERS.sol.dmg} / ${MONSTERS.luna.dmg}`, speedText: `${MONSTERS.sol.speed} / ${MONSTERS.luna.speed}`,
   }),
   mk('wraith', [
-    { name: 'คำสาป', desc: 'โดนท่าไหนของมันก็ติดคำสาป 3 วิ: ปุ่มเดินสลับซ้าย-ขวา บน-ล่าง และใช้ Dash / Rail Cannon ไม่ได้' },
+    { name: 'คำสาป', desc: 'โดนดวงวิญญาณตัวเล็ก (Wisp) ระเบิดใส่จะติดคำสาป 3 วิ: ปุ่มเดินสลับซ้าย-ขวา บน-ล่าง และใช้ Dash / Rail Cannon ไม่ได้' },
     { name: 'Soul Flame', desc: 'ยิงเปลวไฟวิญญาณ 3 ลูกจากตะเกียง ลูกหนึ่งเล็งที่ตัว อีกสองลูกยิงดักทางที่กำลังเดินไป' },
     { name: 'Phantom Glide', desc: 'ถ้าวิ่งวนรอบตัวมัน มันจะลอยพุ่งไปดักหน้า ชนแล้วโดนดาเมจ' },
     { name: 'Snuff the Light', desc: 'ดูดแสง ระยะมองเห็นเหลือ 4 ช่อง 5 วินาที' },

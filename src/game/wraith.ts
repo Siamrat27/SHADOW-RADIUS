@@ -1,5 +1,5 @@
 // Stage 5 boss — Lantern Wraith. Floats at range and fights with darkness.
-//   Soul Flame (basic): a slow fan of cursed flames from the lantern, aimed where you're heading.
+//   Soul Flame (basic): a slow fan of soul flames from the lantern, aimed where you're heading.
 //   Phantom Glide: run around it and it glides ahead of you to cut you off.
 //   Snuff the Light: your vision shrinks to a few tiles for a while.
 //   Wisp Swarm: wisps drift after you and burst on contact (one shot kills each).
@@ -7,7 +7,7 @@
 //   Soul Chain: a telegraphed chain that drags you toward it (Dash snaps it; walking holds your ground).
 //   Lantern Sweep: three beams of light rotate around it; hug it or keep far away.
 //   Soul Harvest: souls orbit it; any you don't shoot down in time fly back and heal it.
-//   Every hit curses you: movement mirrored, no Dash / Rail Cannon.
+//   Wisps curse you on contact: movement mirrored, no Dash / Rail Cannon.
 //   Bloodlust "Last Light": permanent darkness and endless wisps; hurting it relights the lantern for a while.
 import { audio } from '../audio';
 import { MAP_SIZE, WRAITH } from './config';
@@ -179,7 +179,7 @@ export function updateWraith(w: World, m: Monster, dt: number) {
       const a = m.sweepAng + (k * Math.PI * 2) / 3, cx = Math.cos(a), cy = Math.sin(a);
       const along = dx * cx + dy * cy, perp = Math.abs(-dx * cy + dy * cx);
       if (along >= SW.inner && along <= SW.outer && perp <= SW.width / 2 + PR) {
-        if (w.hurtPlayer(Math.max(1, Math.round(atk * SW.mult)), m.x, m.y, false)) w.cursePlayer(W.curse.time);
+        w.hurtPlayer(Math.max(1, Math.round(atk * SW.mult)), m.x, m.y, false);
         break;
       }
     }
@@ -208,7 +208,7 @@ export function updateWraith(w: World, m: Monster, dt: number) {
     if (gd > 0.01) { m.x += (gx / gd) * step; m.y += (gy / gd) * step; }
     if (gd < 0.3) m.glideT = 0;
     if (Math.random() < 0.7) fxGhost(w.fx, m.x, m.y, def.radius * 0.9, m.enraged ? VOID : SOUL, 0.3);
-    if (dist <= def.radius + PR + 0.1 && w.hurtPlayer(Math.max(1, Math.round(atk * G.mult)), m.x, m.y, true)) w.cursePlayer(W.curse.time);
+    if (dist <= def.radius + PR + 0.1) w.hurtPlayer(Math.max(1, Math.round(atk * G.mult)), m.x, m.y, true);
   }
 
   // ---- floating: hold range and drift the way you're running (so it stays in your path)
@@ -240,7 +240,7 @@ export function updateWraith(w: World, m: Monster, dt: number) {
     if (Math.abs(d) < B.spread * 0.5) { for (let i = 0; i < B.count; i++) angles.push(a0 + (i - (B.count - 1) / 2) * B.spread); }
     else { d = clamp(d, -0.9, 0.9); a1 = a0 + d; angles.push(a0, a1, a0 + d * 1.5); }
     for (const a of angles) {
-      w.acids.push({ x: l.x, y: l.y, vx: Math.cos(a) * B.speed, vy: Math.sin(a) * B.speed, dist: 0, maxDist: B.maxDist, dmg: Math.max(1, Math.round(atk * B.mult)), radius: B.radius, color: m.enraged ? '#a99bff' : SOUL, curse: true });
+      w.acids.push({ x: l.x, y: l.y, vx: Math.cos(a) * B.speed, vy: Math.sin(a) * B.speed, dist: 0, maxDist: B.maxDist, dmg: Math.max(1, Math.round(atk * B.mult)), radius: B.radius, color: m.enraged ? '#a99bff' : SOUL });
     }
     fxRing(w.fx, l.x, l.y, 1.4, PALE, 0.25, 0.12);
     audio.sfx('spit', 0.1);
@@ -284,7 +284,6 @@ export function updateWraith(w: World, m: Monster, dt: number) {
     if (k.t > 0) return true;
     if (Math.hypot(p.x - k.x, p.y - k.y) <= H.radius + PR && w.hurtPlayer(Math.max(1, Math.round(atk * H.mult)), k.x, k.y, false)) {
       p.rootT = Math.max(p.rootT, H.root);
-      w.cursePlayer(W.curse.time);
     }
     fxRing(w.fx, k.x, k.y, H.radius * 1.5, '#9a7bff', 0.4, 0.2);
     fxDecal(w.fx, k.x, k.y, H.radius, 'crack', '#8fd8ff', 3);
@@ -332,7 +331,7 @@ export function updateWraith(w: World, m: Monster, dt: number) {
       p.y = clamp(p.y - ny * C.pull * dt, PR, MAP_SIZE - PR);
       if (dist <= def.radius + PR + 0.15) {
         m.chainT = 0;
-        if (w.hurtPlayer(Math.max(1, Math.round(atk * C.mult)), m.x, m.y, true)) w.cursePlayer(W.curse.time);
+        w.hurtPlayer(Math.max(1, Math.round(atk * C.mult)), m.x, m.y, true);
         fxRing(w.fx, m.x, m.y, 3, VOID, 0.4, 0.25);
       } else if (m.chainT <= 0) {
         w.addText(p.x, p.y - 0.9, 'SNAP', PALE);

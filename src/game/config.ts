@@ -77,7 +77,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Stage 4 boss — Eclipse Twins. One shared HP pool (stored on Sol); hit either twin.
   sol: { name: 'Sol', title: 'Eclipse Twins', epithet: 'สุริยะและจันทรา ผู้กลืนกินแสงสุดท้าย', speed: 3, dmg: 9, hp: 1600, exp: 200, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Twin Fang / Solar Lunge / Total Eclipse', radius: 1.2, color: '#c98a1e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
   luna: { name: 'Luna', title: 'Eclipse Twins', speed: 1.8, dmg: 6, hp: 1600, exp: 0, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Moon Bolt / Crescent Rain / Total Eclipse', radius: 1.0, color: '#8f86c9', attackRange: 0, windup: 0, cooldown: 0, boss: true },
-  // Stage 5 boss — floats at range, steals your light, curses you on every hit
+  // Stage 5 boss — floats at range, steals your light, its wisps curse you
   wraith: { name: 'Lantern Wraith', speed: 2.2, dmg: 8, hp: 1800, exp: 250, gauge: 0, skill: 'Snuff the Light / Wisp Swarm / Grasping Dead / Soul Chain / Last Light', radius: 1.2, color: '#9fc4d8', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้ถือตะเกียงดวงสุดท้าย ที่ดับแสงของทุกชีวิต' },
   // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
   soul: { name: 'Lost Soul', speed: 0, dmg: 0, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.4, color: '#d0b8ff', attackRange: 0, windup: 0, cooldown: 0 },
@@ -180,7 +180,7 @@ export const SPAWN = {
 export const BOMBER = { stopGap: 0.5 };
 
 /**
- * Lantern Wraith (stage 5). Every hit from it (bolts, wisps, hands, chain) applies Curse:
+ * Lantern Wraith (stage 5). Its wisps apply Curse on contact:
  * movement is mirrored (left/right and up/down swap) and Dash / Rail Cannon can't be used.
  */
 export const WRAITH = {
