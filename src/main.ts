@@ -2,7 +2,7 @@ import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
 import { Game, GameStats } from './game/game';
-import { BOSS, BOSS_ROSTER, BossKind, MONSTERS, PLAYER_BASE } from './game/config';
+import { BOSS, BOSS_ROSTER, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 
@@ -18,6 +18,9 @@ let game: Game | null = null;
 let runId: string | null = null;
 /** Options of the current developer run (null = normal game). */
 let currentDev: DevOptions | null = null;
+let currentMode: GameMode = 'normal';
+/** Set when the last submitted Normal run unlocked Nightmare. */
+let justUnlocked = false;
 const isAdmin = () => session?.kind === 'user' && !!session.me.is_admin;
 
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -79,7 +82,7 @@ function menu() {
   let account: string;
   if (session?.kind === 'user') {
     const m = session.me;
-    who = `<p class="who">เล่นในชื่อ <b>${esc(m.username)}</b> · Best <b>${m.best_score.toLocaleString()}</b>${m.games ? ` · อันดับ <b>#${m.rank}</b>` : ''}</p>`;
+    who = `<p class="who">เล่นในชื่อ <b>${esc(m.username)}</b> · Best <b>${m.best_score.toLocaleString()}</b>${m.games ? ` · อันดับ <b>#${m.rank}</b>` : ''}${m.best_nightmare ? ` · ☠ <b>${m.best_nightmare.toLocaleString()}</b>` : ''}</p>`;
     account = `
       <div class="row">
         <button data-act="board">🏆 Leaderboard</button>
@@ -115,13 +118,45 @@ async function onMenu(act: string) {
   switch (act) {
     case 'play':
       if (!session) session = { kind: 'guest', best: 0, games: 0 };
-      return startGame();
+      // guests go straight in; members pick a mode (Nightmare is members-only)
+      return session.kind === 'user' ? modeSelect() : startGame('normal');
     case 'dev': return isAdmin() ? devMenu() : menu();
     case 'board': return leaderboard();
     case 'login': return authForm('login');
     case 'register': return authForm('register');
     case 'logout': await api.logout(); session = null; return menu();
   }
+}
+
+// ------------------------------------------------------------------ mode select (members)
+function modeSelect() {
+  backdrop();
+  const m = session?.kind === 'user' ? session.me : null;
+  const unlocked = !!m?.nightmare_unlocked;
+  const pct = (k: number) => `+${Math.round((k - 1) * 100)}%`;
+  show(`
+    <div class="card modes">
+      <h2>เลือกโหมด</h2>
+      <button class="mode-pick" data-mode="normal">
+        <b>NORMAL</b><small>โหมดปกติ</small>
+      </button>
+      ${unlocked ? `
+      <button class="mode-pick nightmare" data-mode="nightmare">
+        <b>☠ NIGHTMARE</b><small>ฝันร้าย</small>
+        <ul>
+          <li>มอนสเตอร์ HP / ATK ${pct(NIGHTMARE.monsterMult)} · บอส HP / ATK ×${NIGHTMARE.bossMult}</li>
+          <li>บอสเข้า Bloodlust ตั้งแต่ HP ${NIGHTMARE.bloodlustHp * 100}%</li>
+          <li>ฟื้น HP ไม่ได้ (ไม่มีการ์ด First Aid, ชนะบอสไม่ heal)</li>
+          <li>EXP ${pct(NIGHTMARE.monsterMult)} / บอส ×${NIGHTMARE.bossMult} · Leaderboard แยก</li>
+        </ul>
+      </button>` : `
+      <div class="mode-pick locked">
+        <b>🔒 NIGHTMARE</b><small>ผ่าน Stage 5 ในโหมด Normal 1 ครั้งเพื่อปลดล็อก${m?.best_stage ? ` · ดีที่สุดตอนนี้ Stage ${m.best_stage}` : ''}</small>
+      </div>`}
+      <button class="ghost wide" data-act="back">← กลับ</button>
+    </div>`);
+  ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => startGame(b.dataset.mode as GameMode)));
+  $('[data-act=back]').addEventListener('click', menu);
 }
 
 // ------------------------------------------------------------------ auth
@@ -203,8 +238,9 @@ function devMenu() {
       const sel = o.boss === k ? ' sel' : '';
       if (!k) return `<button type="button" class="boss-pick${sel}" data-boss=""><b>ไม่มีบอส</b><small>เล่นปกติเริ่มที่ Stage ที่เลือก</small></button>`;
       const d = MONSTERS[k];
-      const hp = Math.round(Math.round(d.hp * (1 + BOSS.hpGrowth * o.loop)) * o.bossHpMult);
-      const atk = d.dmg + BOSS.atkGrowth * o.loop;
+      const nm = o.nightmare ? NIGHTMARE.bossMult : 1;
+      const hp = Math.round(Math.round(d.hp * (1 + BOSS.hpGrowth * o.loop) * nm) * o.bossHpMult);
+      const atk = d.dmg * nm + BOSS.atkGrowth * o.loop;
       return `<button type="button" class="boss-pick${sel}" data-boss="${k}"><i style="background:${d.color}"></i><b>${d.title ?? d.name}</b>
         <small>Stage ${stageFor(k, o.loop)} · HP ${hp} · ATK ${atk} · Speed ${d.speed}</small><small class="muted">${esc(d.skill ?? '')}</small></button>`;
     }).join('');
@@ -219,6 +255,7 @@ function devMenu() {
             : `<label>เริ่มที่ Stage<input name="stage" type="number" min="1" max="50" step="1" value="${o.stage}"></label>`}
           <label>HP บอส ×<input name="bossHpMult" type="number" min="0.1" max="20" step="0.1" value="${o.bossHpMult}"></label>
           <label class="check"><input name="god" type="checkbox"${o.god ? ' checked' : ''}> HP ∞ (God mode)</label>
+          <label class="check"><input name="nightmare" type="checkbox"${o.nightmare ? ' checked' : ''}> ☠ Nightmare</label>
         </div>
         <h3>ค่าพลังผู้เล่น</h3>
         <div class="row presets">${Object.keys(PRESETS).map((n) => `<button type="button" class="ghost" data-preset="${esc(n)}">${esc(n)}</button>`).join('')}</div>
@@ -238,6 +275,7 @@ function devMenu() {
       if (fd.has('stage')) o.stage = Math.max(1, Math.round(num('stage', 1)));
       o.bossHpMult = Math.max(0.1, num('bossHpMult', 1));
       o.god = fd.get('god') === 'on';
+      o.nightmare = fd.get('nightmare') === 'on';
       for (const [k] of STAT_FIELDS) o.stats[k] = Math.max(k === 'pierce' ? 0 : 0.1, num(k, o.stats[k]));
       saveDevOptions(o);
     };
@@ -245,33 +283,37 @@ function devMenu() {
     ui.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.addEventListener('click', () => { read(); o.stats = { ...PRESETS[b.dataset.preset!] }; saveDevOptions(o); render(); }));
     form.addEventListener('change', () => { read(); render(); });
     $('[data-act=back]').addEventListener('click', menu);
-    form.addEventListener('submit', (e) => { e.preventDefault(); read(); startGame(structuredClone(o)); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); read(); startGame(o.nightmare ? 'nightmare' : 'normal', structuredClone(o)); });
   };
   render();
 }
 
 // ------------------------------------------------------------------ leaderboard
-async function leaderboard() {
+async function leaderboard(mode: GameMode = 'normal') {
   const fromGameOver = !!game && !!lastStats;
+  const tabs = `<div class="tabs">${(['normal', 'nightmare'] as GameMode[]).map((t) => `<button class="${t === mode ? 'sel' : ''}" data-tab="${t}">${t === 'normal' ? 'Normal' : '☠ Nightmare'}</button>`).join('')}</div>`;
+  const wireTabs = () => ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => leaderboard(b.dataset.tab as GameMode)));
   if (!fromGameOver) backdrop();
   const back = () => (fromGameOver && lastStats ? gameOverScreen(lastStats) : menu());
-  show(`<div class="card board"><h2>🏆 Leaderboard</h2><p class="muted">กำลังโหลด…</p></div>`, fromGameOver ? 'dim' : '');
+  show(`<div class="card board"><h2>🏆 Leaderboard</h2>${tabs}<p class="muted">กำลังโหลด…</p></div>`, fromGameOver ? 'dim' : '');
   try {
-    const rows = await api.leaderboard(20);
+    const rows = await api.leaderboard(20, mode);
     const me = session?.kind === 'user' ? session.me.username : null;
     show(`
       <div class="card board">
         <h2>🏆 Leaderboard</h2>
+        ${tabs}
         ${rows.length ? `<table>
-          <tr><th>#</th><th>ผู้เล่น</th><th>คะแนน</th><th>เวลา</th><th>Kills</th><th>Lv</th></tr>
-          ${rows.map((r) => `<tr class="${r.username === me ? 'me' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td>${esc(r.username)}</td><td><b>${r.score.toLocaleString()}</b></td><td>${fmtTime(r.duration_s)}</td><td>${r.kills}</td><td>${r.level}</td></tr>`).join('')}
+          <tr><th>#</th><th>ผู้เล่น</th><th>คะแนน</th><th>Stage</th><th>เวลา</th><th>Kills</th><th>Lv</th></tr>
+          ${rows.map((r) => `<tr class="${r.username === me ? 'me' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td>${esc(r.username)}</td><td><b>${r.score.toLocaleString()}</b></td><td>${r.stage ?? '-'}</td><td>${fmtTime(r.duration_s)}</td><td>${r.kills}</td><td>${r.level}</td></tr>`).join('')}
         </table>` : '<p class="muted">ยังไม่มีใครทำคะแนน เป็นคนแรกเลย!</p>'}
         <p class="muted small">คะแนน = EXP × 10 + วินาทีที่รอด · แสดงคะแนนดีที่สุดของแต่ละคน</p>
         <button data-act="back">← กลับ</button>
       </div>`, fromGameOver ? 'dim' : '');
   } catch (e) {
-    show(`<div class="card board"><h2>🏆 Leaderboard</h2><p class="error">${esc((e as Error).message)}</p><button data-act="back">← กลับ</button></div>`, fromGameOver ? 'dim' : '');
+    show(`<div class="card board"><h2>🏆 Leaderboard</h2>${tabs}<p class="error">${esc((e as Error).message)}</p><button data-act="back">← กลับ</button></div>`, fromGameOver ? 'dim' : '');
   }
+  wireTabs();
   $('[data-act=back]').addEventListener('click', back);
 }
 
@@ -279,9 +321,12 @@ async function leaderboard() {
 let lastStats: GameStats | null = null;
 let submitState: { status: 'saving' | 'saved' | 'error' | 'guest' | 'dev'; msg?: string } = { status: 'guest' };
 
-function startGame(dev: DevOptions | null = null) {
+function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
   if (dev && !isAdmin()) dev = null;
+  if (mode === 'nightmare' && !dev && !(session?.kind === 'user' && session.me.nightmare_unlocked)) mode = 'normal';
   currentDev = dev;
+  currentMode = mode;
+  justUnlocked = false;
   stopGame();
   scene.stop();
   hide();
@@ -291,7 +336,7 @@ function startGame(dev: DevOptions | null = null) {
   audio.music('battle');
   runId = null;
   if (session?.kind === 'user' && !dev) {
-    api.startRun().then((id) => { runId = id; }).catch(() => { runId = null; });
+    api.startRun(mode).then((id) => { runId = id; }).catch(() => { runId = null; });
   }
   game = new Game(canvas, {
     onLevelUp(choices, level, player) {
@@ -338,7 +383,7 @@ function startGame(dev: DevOptions | null = null) {
       }
       setTimeout(() => { if (lastStats === stats) gameOverScreen(stats); }, 900);
     },
-  }, dev);
+  }, mode, dev);
 }
 
 async function submit(stats: GameStats) {
@@ -346,8 +391,9 @@ async function submit(stats: GameStats) {
     // the run id request may still be in flight if the player died very fast
     for (let i = 0; i < 20 && !runId; i++) await new Promise((r) => setTimeout(r, 150));
     if (!runId) throw new ApiError('บันทึกไม่สำเร็จ (เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ตอนเริ่มเกม)');
-    await api.submitScore(runId, stats);
+    const res = await api.submitScore(runId, stats);
     runId = null;
+    justUnlocked = !!res.unlocked_nightmare;
     const me = await api.me();
     if (me && session?.kind === 'user') session.me = me;
     submitState = { status: 'saved' };
@@ -364,17 +410,22 @@ function gameOverScreen(s: GameStats) {
   else if (submitState.status === 'saving') saveLine = `<p class="muted">กำลังบันทึกคะแนน…</p>`;
   else if (submitState.status === 'saved' && session?.kind === 'user') {
     const m = session.me;
-    saveLine = `<p class="ok">✓ บันทึกแล้ว · Best ${m.best_score.toLocaleString()} · อันดับ #${m.rank}${s.score >= m.best_score ? ' · <b>NEW BEST!</b>' : ''}</p>`;
+    saveLine = s.mode === 'nightmare'
+      ? `<p class="ok">✓ บันทึกแล้ว · ☠ Best ${(m.best_nightmare ?? 0).toLocaleString()}${s.score >= (m.best_nightmare ?? 0) ? ' · <b>NEW BEST!</b>' : ''}</p>`
+      : `<p class="ok">✓ บันทึกแล้ว · Best ${m.best_score.toLocaleString()} · อันดับ #${m.rank}${s.score >= m.best_score ? ' · <b>NEW BEST!</b>' : ''}</p>`;
+    if (justUnlocked) saveLine += `<p class="unlock">☠ ปลดล็อกโหมด NIGHTMARE แล้ว!</p>`;
   } else saveLine = `<p class="error">${esc(submitState.msg ?? 'บันทึกไม่สำเร็จ')}</p>`;
   show(`
     <div class="card gameover">
       <h2>YOU DIED</h2>
+      ${s.mode === 'nightmare' ? '<p class="nm-tag">☠ NIGHTMARE</p>' : ''}
       <div class="score">${s.score.toLocaleString()}</div>
       <div class="stats">
         <div><b>${fmtTime(s.seconds)}</b><small>เวลารอด</small></div>
         <div><b>${s.kills}</b><small>Kills</small></div>
         <div><b>${s.exp}</b><small>EXP</small></div>
         <div><b>${s.level}</b><small>Level</small></div>
+        <div><b>${s.stage}</b><small>Stage</small></div>
       </div>
       ${saveLine}
       <button class="play" data-act="again"><span>↻</span> PLAY AGAIN</button>
@@ -383,10 +434,10 @@ function gameOverScreen(s: GameStats) {
         <button class="ghost" data-act="menu">เมนูหลัก</button>
       </div>
     </div>`, 'dim');
-  const dev = currentDev;
-  $('[data-act=again]').addEventListener('click', () => startGame(dev));
+  const dev = currentDev, mode = currentMode;
+  $('[data-act=again]').addEventListener('click', () => startGame(mode, dev));
   ui.querySelector('[data-act=dev]')?.addEventListener('click', devMenu);
-  ui.querySelector('[data-act=board]')?.addEventListener('click', leaderboard);
+  ui.querySelector('[data-act=board]')?.addEventListener('click', () => leaderboard(mode));
   $('[data-act=menu]').addEventListener('click', menu);
   ui.querySelector('[data-act=register]')?.addEventListener('click', (e) => { e.preventDefault(); session = null; authForm('register'); });
 }

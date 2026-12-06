@@ -21,6 +21,8 @@ export interface DevOptions {
   /** Starting stage for a normal run (boss = null). */
   stage: number;
   god: boolean;
+  /** Play the test run under Nightmare rules. */
+  nightmare: boolean;
   bossHpMult: number;
   stats: DevStats;
 }
@@ -40,7 +42,7 @@ const KEY = 'sr_dev_options';
 export function defaultDevOptions(): DevOptions {
   const b = PLAYER_BASE;
   return {
-    boss: BOSS_ROSTER[0], loop: 0, stage: 1, god: true, bossHpMult: 1,
+    boss: BOSS_ROSTER[0], loop: 0, stage: 1, god: true, nightmare: false, bossHpMult: 1,
     stats: { maxHp: b.hp, dmg: b.dmg, fireRate: b.fireRate, speed: b.speed, multishot: b.multishot, pierce: b.pierce, vision: b.vision, dashCooldown: b.dashCooldown },
   };
 }

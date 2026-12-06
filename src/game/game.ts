@@ -6,7 +6,7 @@ import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateB
 import { Card, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  DIFFICULTY, LEVELUP_GRACE, REAPER, TWINS, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
+  DIFFICULTY, GameMode, LEVELUP_GRACE, NIGHTMARE, REAPER, TWINS, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
@@ -19,6 +19,9 @@ export interface GameStats {
   level: number;
   seconds: number;
   score: number;
+  /** Stage reached (1 = never beat a boss). */
+  stage: number;
+  mode: GameMode;
 }
 
 export interface GameCallbacks {
@@ -52,6 +55,7 @@ export class Game implements World {
   particles: Particle[] = [];
   stage = 1;
   gauge = 0;
+  readonly nightmare: boolean;
   boss: Monster | null = null;
   summon: Summon | null = null;
   shake = 0;
@@ -77,7 +81,8 @@ export class Game implements World {
   private bossFightT = 0;
   private seenBoss: Monster | null = null;
 
-  constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks, readonly dev: DevOptions | null = null) {
+  constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks, readonly mode: GameMode = 'normal', readonly dev: DevOptions | null = null) {
+    this.nightmare = mode === 'nightmare';
     this.ctx = canvas.getContext('2d')!;
     this.input = new Input(canvas);
     window.addEventListener('resize', this.resize);
@@ -100,7 +105,7 @@ export class Game implements World {
   }
 
   get stats(): GameStats {
-    return { exp: this.exp, kills: this.kills, level: this.level, seconds: Math.floor(this.elapsed), score: computeScore(this.exp, this.elapsed) };
+    return { exp: this.exp, kills: this.kills, level: this.level, seconds: Math.floor(this.elapsed), score: computeScore(this.exp, this.elapsed), stage: this.stage, mode: this.mode };
   }
 
   setPaused(paused: boolean) {
@@ -188,6 +193,12 @@ export class Game implements World {
     const pt = at ?? this.ringPoint(MONSTERS[kind].radius);
     if (!pt) return null;
     const m = createMonster(this.nextId++, kind, pt.x, pt.y);
+    if (this.nightmare) { // tougher everything except speed (boss HP/EXP are set again in updateSummon)
+      const k = m.def.boss ? NIGHTMARE.bossMult : NIGHTMARE.monsterMult;
+      m.maxHp = m.hp = Math.round(m.hp * k);
+      m.dmg = Math.max(1, Math.round(m.dmg * k));
+      m.expValue = Math.round(m.expValue * k);
+    }
     this.monsters.push(m);
     return m;
   }
@@ -324,7 +335,7 @@ export class Game implements World {
         // shields soak hits instead of HP: the Reaper's Veil and the Eclipse core
         const shielded = owner.veiled || owner.state === 'core';
         if (owner.veiled) owner.veilLeft -= dmg;
-        else if (owner.state === 'core') owner.coreLeft -= dmg;
+        else if (owner.state === 'core') owner.coreLeft -= 1; // the eclipse core counts hits, not damage
         else owner.hp -= dmg;
         m.flash = 0.1;
         // tiny hit-push except heavy monsters
@@ -381,7 +392,7 @@ export class Game implements World {
   }
 
   private openLevelUp() {
-    this.choices = rollCards(this.p, this.taken, 3);
+    this.choices = rollCards(this.p, this.taken, 3, this.nightmare);
     if (!this.choices.length) { this.pendingLevels = 0; return; }
     this.state = 'levelup';
     this.input.clearPressed();
@@ -537,6 +548,11 @@ export class Game implements World {
 
     // HP + EXP
     const pad = 16, bw = Math.min(260, w * 0.35);
+    if (this.nightmare) {
+      panel(ctx, pad - 8, pad + 60, 118, 22);
+      ctx.fillStyle = '#ff4d5e'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('☠ NIGHTMARE', pad, pad + 72);
+    }
     panel(ctx, pad - 8, pad - 8, bw + 16, 64);
     bar(ctx, pad, pad, bw, 18, p.hp / p.maxHp, '#e5484d', '#3a1214');
     ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'left';
@@ -558,7 +574,7 @@ export class Game implements World {
       ctx.fillStyle = '#fff'; ctx.fillText(`${Math.max(0, Math.ceil(b.hp))} / ${b.maxHp}`, w / 2, gy + 21);
       // shield panel under the bar: Reaper's Veil / Eclipse core
       const shield = b.veiled ? { text: 'VEILED · ยิงโดนเพื่อเปิดเผยตัว', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
-        : b.state === 'core' ? { text: `ECLIPSE · ทำลายแกนใน ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / (b.maxHp * TWINS.eclipse.shieldFrac), color: '#7dffb0' }
+        : b.state === 'core' ? { text: `ECLIPSE · ยิงโดนแกนอีก ${Math.max(0, b.coreLeft)} ครั้ง · ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / b.coreMax, color: '#7dffb0' }
         : b.vuln > 0 ? { text: `BROKEN · รับดาเมจ +${Math.round((TWINS.eclipse.vulnMult - 1) * 100)}%`, f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
         : null;
       if (shield) {

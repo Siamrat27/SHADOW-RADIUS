@@ -91,8 +91,8 @@ const CATCH_UP = 0.8;
  * `taken` = how many times each card was picked this run; stats you've neglected show up more,
  * so a run drifts toward a balanced build instead of one stat over and over.
  */
-export function rollCards(player: PlayerStats & { hp: number }, taken: Record<string, number>, n = 3): Card[] {
-  const pool = CARDS.filter((c) => !c.available || c.available(player));
+export function rollCards(player: PlayerStats & { hp: number }, taken: Record<string, number>, n = 3, noHeal = false): Card[] {
+  const pool = CARDS.filter((c) => (!c.available || c.available(player)) && !(noHeal && c.id === 'heal'));
   const upgrades = pool.filter((c) => c.id !== 'heal');
   const most = Math.max(0, ...upgrades.map((c) => taken[c.id] ?? 0));
   const weight = (c: Card) => {

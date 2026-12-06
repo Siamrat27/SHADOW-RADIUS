@@ -5,7 +5,7 @@
 //   Stage 4 — Eclipse Twins:    see twins.ts (two bodies, one HP pool on Sol)
 // After the roster ends it loops with stronger stats.
 import { audio } from '../audio';
-import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, REAPER, TWINS, WARDEN } from './config';
+import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, NIGHTMARE, REAPER, TWINS, WARDEN } from './config';
 import { drawLuna, drawSol, spawnLuna, updateLuna, updateSol } from './twins';
 import { drawReaper, updateReaper } from './reaper';
 import { type Monster, silence } from './monster';
@@ -25,7 +25,7 @@ function bossLoop(stage: number) {
 }
 
 export function bossAtk(m: Monster, stage: number) {
-  return m.def.dmg + BOSS.atkGrowth * bossLoop(stage);
+  return m.dmg + BOSS.atkGrowth * bossLoop(stage);
 }
 
 /** Gauge full: despawn every monster, shake the screen and open a summoning circle near the player. */
@@ -62,8 +62,9 @@ export function updateSummon(w: World, dt: number) {
   w.summon = null;
   const m = w.spawn(bossKindFor(w.stage), { x: s.x, y: s.y })!;
   const n = bossLoop(w.stage);
-  m.maxHp = m.hp = Math.round(m.def.hp * (1 + BOSS.hpGrowth * n));
-  m.expValue = m.def.exp + BOSS.expGrowth * n;
+  const mult = w.nightmare ? NIGHTMARE.bossMult : 1; // spawn() already doubled ATK in Nightmare
+  m.maxHp = m.hp = Math.round(m.def.hp * (1 + BOSS.hpGrowth * n) * mult);
+  m.expValue = Math.round((m.def.exp + BOSS.expGrowth * n) * mult);
   m.atkCd = 1; m.slamCd = 3; m.rampCd = 4; // Juggernaut openers
   m.novaCd = 1.5; m.beamCd = 4; // Warden openers
   m.stepCd = REAPER.step.first; m.veilCd = REAPER.veil.first; // Reaper openers
@@ -84,14 +85,16 @@ export function onBossKilled(w: World, m: Monster) {
   // clear every projectile still in flight, with a small pop where each one was
   for (const a of w.acids) w.burst(a.x, a.y, a.color, 3);
   w.acids.length = 0;
-  // victory reward: full heal
-  const healed = Math.ceil(w.p.maxHp - w.p.hp);
-  w.p.hp = w.p.maxHp;
-  if (healed > 0) w.addText(w.p.x, w.p.y - 1.1, `+${healed} HP`, '#7dffb0');
-  for (let i = 0; i < 16; i++) w.burst(w.p.x, w.p.y, '#7dffb0', 1);
+  // victory reward: full heal (not in Nightmare)
+  if (!w.nightmare) {
+    const healed = Math.ceil(w.p.maxHp - w.p.hp);
+    w.p.hp = w.p.maxHp;
+    if (healed > 0) w.addText(w.p.x, w.p.y - 1.1, `+${healed} HP`, '#7dffb0');
+    for (let i = 0; i < 16; i++) w.burst(w.p.x, w.p.y, '#7dffb0', 1);
+  }
   w.gauge = 0;
   for (let i = 0; i < 80; i++) w.burst(m.x, m.y, i % 2 ? m.def.color : '#ffd27a', 1);
-  w.banner = { text: `STAGE ${w.stage}`, sub: `BOSS DEFEATED · +${m.expValue} EXP · HP FULL`, color: '#ffd27a', life: 3 };
+  w.banner = { text: `STAGE ${w.stage}`, sub: `BOSS DEFEATED · +${m.expValue} EXP${w.nightmare ? '' : ' · HP FULL'}`, color: '#ffd27a', life: 3 };
   w.shake = 0.5;
   audio.sfx('bossdown');
   audio.music('battle');
@@ -106,7 +109,7 @@ export function updateBoss(w: World, m: Monster, dt: number) {
   m.flash -= dt;
   // Passive — Bloodlust (each boss reacts differently below). Luna follows Sol's shared HP.
   const enrageAt = m.kind === 'warden' ? WARDEN.bloodlust.hpFrac : m.kind === 'reaper' ? REAPER.bloodlust.hpFrac : m.kind === 'sol' ? TWINS.bloodlust.hpFrac : BOSS.bloodlust.hpFrac;
-  if (!m.link && !m.enraged && m.hp < m.maxHp * enrageAt) {
+  if (!m.link && !m.enraged && m.hp < m.maxHp * (w.nightmare ? NIGHTMARE.bloodlustHp : enrageAt)) {
     m.enraged = true;
     w.banner = { text: 'BLOODLUST!', sub: '', color: '#ff2a2a', life: 2 };
     w.shake = 0.6;

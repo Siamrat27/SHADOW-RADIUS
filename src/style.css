@@ -121,7 +121,7 @@ tr.me td { background: rgba(255, 194, 74, .12); }
 /* ---------- game over ---------- */
 .gameover h2 { color: var(--blood-hi); font-size: 44px; letter-spacing: 4px; margin-bottom: 0; text-shadow: 0 0 26px rgba(255,40,60,.5), 3px 3px 0 #000; }
 .gameover .score { font-family: var(--display); font-size: 58px; color: var(--amber); text-shadow: 0 0 20px rgba(255,190,60,.35); }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; }
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0; }
 .stats div { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.05); border-radius: 3px; padding: 10px 4px; display: flex; flex-direction: column; }
 .stats b { font-size: 20px; }
 .stats small { color: var(--muted); }
@@ -150,3 +150,18 @@ tr.me td { background: rgba(255, 194, 74, .12); }
 .card.dev .play { margin-top: 16px; }
 .hotkeys { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: 12px; color: var(--muted); margin-top: 14px; }
 .choice .preview { display: block; margin-top: 6px; font-style: normal; font-size: 11px; color: var(--amber); opacity: .85; font-family: ui-monospace, monospace; }
+
+/* ---------- mode select / leaderboard tabs ---------- */
+.card.modes { width: min(480px, 100%); }
+.mode-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: left; padding: 14px 16px; margin-top: 10px; }
+.mode-pick b { font-family: var(--display); font-weight: 400; font-size: 22px; letter-spacing: 2px; }
+.mode-pick small { color: var(--muted); font-size: 12px; }
+.mode-pick ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--text); opacity: .85; text-align: left; }
+.mode-pick.nightmare { border-color: rgba(255, 60, 80, .6); background: linear-gradient(135deg, rgba(90, 0, 15, .55), rgba(10, 0, 4, .7)); }
+.mode-pick.nightmare b { color: var(--blood-hi); text-shadow: 0 0 14px rgba(255, 40, 60, .5); }
+.mode-pick.locked { border: 1px dashed #3a3236; border-radius: 4px; opacity: .6; cursor: default; }
+.tabs { display: flex; gap: 6px; justify-content: center; margin: 4px 0 12px; }
+.tabs button { padding: 6px 16px; font-size: 13px; }
+.tabs button.sel { border-color: var(--amber); color: var(--amber); }
+.unlock { color: var(--blood-hi); font-weight: 600; text-shadow: 0 0 12px rgba(255, 40, 60, .5); }
+.nm-tag { margin: 2px 0 0; color: var(--blood-hi); letter-spacing: 3px; font-weight: 600; }

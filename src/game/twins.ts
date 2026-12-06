@@ -39,7 +39,7 @@ function startGather(w: World, sol: Monster) {
   const luna = sol.partner;
   sol.state = 'gather'; sol.t = E.gatherMax;
   if (luna) { luna.state = 'gather'; luna.marks.length = 0; }
-  w.banner = { text: '⚠ TOTAL ECLIPSE ⚠', sub: 'ทำลายแกนให้ทันก่อนระเบิด!', color: '#ffc24a', life: 2.5 };
+  w.banner = { text: '⚠ TOTAL ECLIPSE ⚠', sub: 'ยิงแกนให้โดนครบก่อนระเบิด!', color: '#ffc24a', life: 2.5 };
   w.shake = 0.6;
   audio.sfx('warning');
 }
@@ -74,7 +74,8 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
       sol.x = mx; sol.y = my;
       if (luna) { luna.hidden = true; luna.x = mx; luna.y = my; luna.state = 'core'; }
       sol.state = 'core'; sol.t = E.channel;
-      sol.coreLeft = sol.maxHp * E.shieldFrac;
+      // shield = hits: ~80% of the shots the player can fire during the channel
+      sol.coreMax = sol.coreLeft = Math.max(E.minHits, Math.round(p.fireRate * E.channel * E.hitFrac));
       sol.spiralT = 0.3; sol.novaCd = 0.8; sol.spiralAng = Math.random() * 7;
       w.shake = 0.8;
       for (let i = 0; i < 50; i++) w.burst(mx, my, i % 2 ? GOLD : SILVER, 1);
@@ -379,7 +380,7 @@ function drawCore(ctx: CanvasRenderingContext2D, m: Monster) {
   ctx.fillStyle = m.flash > 0 ? '#3a2a10' : '#05070a';
   ctx.beginPath(); ctx.arc(m.x, m.y, R, 0, 7); ctx.fill();
   // shield ring (what's left to break)
-  const shield = clamp(m.coreLeft / (m.maxHp * E.shieldFrac), 0, 1);
+  const shield = clamp(m.coreLeft / m.coreMax, 0, 1);
   ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 0.18;
   ctx.beginPath(); ctx.arc(m.x, m.y, R + 0.25, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * shield); ctx.stroke();
   // countdown ring

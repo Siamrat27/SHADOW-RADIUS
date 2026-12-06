@@ -18,6 +18,8 @@ export interface World {
   acids: Acid[];
   particles: Particle[];
   stage: number;
+  /** Nightmare mode: tougher monsters, no healing. */
+  nightmare: boolean;
   gauge: number;
   boss: Monster | null;
   summon: Summon | null;

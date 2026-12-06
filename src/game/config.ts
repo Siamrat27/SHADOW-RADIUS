@@ -120,13 +120,24 @@ export const TWINS = {
   eclipse: {
     at: [0.7, 0.4, 0.15], // HP fractions (the last one only comes after Bloodlust at 30%)
     gatherSpeed: 8, gatherMax: 2,
-    channel: 4, shieldFrac: 0.06,
+    // core shield = number of HITS: ~70% of the shots you can fire in the channel time (set from your fire rate),
+    // so steady fire breaks it just in time whatever your ATK, with a little slack for dodging
+    channel: 4, hitFrac: 0.7, minHits: 6,
     ring: { every: 0.55, count: 12, speed: 4.5, mult: 0.6 }, // core fires rings to harass you
     aimed: { every: 1.1, count: 3, spread: 0.18, speed: 7, mult: 0.7 },
     burstFrac: 0.8, // Eclipse Burst: 80% of your max HP, ignores dash, never kills outright (leaves 1 HP)
     stun: 2.5, vulnMult: 1.5, // broken core: both stunned and take +50% damage
   },
   bloodlust: { hpFrac: 0.3, speedMult: 1.5 },
+};
+
+/** Game modes. Nightmare unlocks after clearing Stage 5 in Normal once (checked on the server). */
+export type GameMode = 'normal' | 'nightmare';
+export const NIGHTMARE = {
+  monsterMult: 1.5, // regular monsters: HP, ATK, EXP (not speed)
+  bossMult: 2, // bosses: HP, ATK, EXP (not speed)
+  bloodlustHp: 0.5, // bosses enter Bloodlust at 50% HP
+  // + no healing: no First Aid card, no full heal after a boss
 };
 
 /** Spawn pacing (d = difficulty). Lower numbers = calmer. No regular spawns during a boss fight. */

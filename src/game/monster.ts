@@ -9,6 +9,8 @@ export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover'
 export interface Monster {
   id: number; kind: MonsterKind; def: MonsterDef;
   x: number; y: number; hp: number; maxHp: number; expValue: number;
+  /** ATK of this monster (def.dmg × mode multiplier). */
+  dmg: number;
   faceX: number; faceY: number;
   state: MonsterState; t: number;
   atkCd: number; dashCd: number; dashHit: boolean;
@@ -22,7 +24,7 @@ export interface Monster {
   stepCd: number; veilCd: number; veiled: boolean; veilLeft: number; castT: number;
   // Eclipse Twins: Luna.link = Sol (owner of the shared HP), Sol.partner = Luna
   link: Monster | null; partner: Monster | null; hidden: boolean;
-  eclipseIdx: number; coreLeft: number; vuln: number;
+  eclipseIdx: number; coreLeft: number; coreMax: number; vuln: number;
   marks: { x: number; y: number; t: number }[];
   /** Silences this Bomber's fuse sound. */
   stopSound: (() => void) | null;
@@ -31,13 +33,13 @@ export interface Monster {
 export function createMonster(id: number, kind: MonsterKind, x: number, y: number): Monster {
   const def = MONSTERS[kind];
   return {
-    id, kind, def, x, y, hp: def.hp, maxHp: def.hp, expValue: def.exp, faceX: 1, faceY: 0,
+    id, kind, def, x, y, hp: def.hp, maxHp: def.hp, expValue: def.exp, dmg: def.dmg, faceX: 1, faceY: 0,
     state: 'chase', t: 0, atkCd: rand(0, 0.5), dashCd: rand(0.5, 1.5), dashHit: false,
     lockX: 1, lockY: 0, flash: 0, wobble: Math.random() * 10,
     dashLeft: 0, dashLen: 0, slamCd: 0, rampCd: 0, enraged: false,
     novaCd: 0, novaWarn: 0, beamCd: 0, beamWarn: 0, beamT: 0, beamAng: 0, beamLen: 0, beamTick: 0, spiralT: 0, spiralAng: 0,
     stepCd: 0, veilCd: 0, veiled: false, veilLeft: 0, castT: 1,
-    link: null, partner: null, hidden: false, eclipseIdx: 0, coreLeft: 0, vuln: 0, marks: [],
+    link: null, partner: null, hidden: false, eclipseIdx: 0, coreLeft: 0, coreMax: 1, vuln: 0, marks: [],
     stopSound: null,
   };
 }
@@ -96,13 +98,13 @@ export function updateMonster(w: World, m: Monster, dt: number) {
       if (m.t <= 0) {
         m.state = 'chase'; m.atkCd = def.cooldown;
         if (m.kind === 'spitter') {
-          w.acids.push({ x: m.x + nx * def.radius, y: m.y + ny * def.radius, vx: nx * ACID.speed, vy: ny * ACID.speed, dist: 0, maxDist: ACID.maxDist, dmg: def.dmg, radius: ACID.radius, color: '#7fe02a' });
+          w.acids.push({ x: m.x + nx * def.radius, y: m.y + ny * def.radius, vx: nx * ACID.speed, vy: ny * ACID.speed, dist: 0, maxDist: ACID.maxDist, dmg: m.dmg, radius: ACID.radius, color: '#7fe02a' });
           if (dist < p.vision) audio.sfx('spit', 0.1);
         } else {
           // melee: 1 tile reach in the locked facing direction
           const facingDot = nx * m.lockX + ny * m.lockY;
           if (dist <= touch + def.attackRange && facingDot > 0.35) {
-            w.hurtPlayer(def.dmg, m.x, m.y, m.kind === 'brute');
+            w.hurtPlayer(m.dmg, m.x, m.y, m.kind === 'brute');
           }
           m.faceX = m.lockX; m.faceY = m.lockY;
         }
@@ -121,7 +123,7 @@ export function updateMonster(w: World, m: Monster, dt: number) {
       m.x += m.lockX * SPRINTER_DASH.speed * dt; m.y += m.lockY * SPRINTER_DASH.speed * dt;
       if (!m.dashHit && Math.hypot(p.x - m.x, p.y - m.y) <= touch + 0.1) {
         m.dashHit = true;
-        w.hurtPlayer(def.dmg, m.x, m.y, false);
+        w.hurtPlayer(m.dmg, m.x, m.y, false);
       }
       if (Math.random() < 0.6) w.particles.push({ x: m.x, y: m.y, vx: rand(-0.5, 0.5), vy: rand(-0.5, 0.5), life: 0.25, max: 0.25, color: def.color, size: 0.1 });
       if (m.t <= 0) { m.state = 'recover'; m.t = SPRINTER_DASH.recover; m.dashCd = SPRINTER_DASH.cooldown; }
@@ -131,7 +133,7 @@ export function updateMonster(w: World, m: Monster, dt: number) {
       m.t -= dt;
       if (Math.random() < 0.5) w.particles.push({ x: m.x + rand(-0.1, 0.1), y: m.y - def.radius, vx: rand(-0.6, 0.6), vy: -1.5, life: 0.3, max: 0.3, color: '#ffd23c', size: 0.08 });
       if (m.t <= 0) {
-        if (dist <= def.attackRange + PR) w.hurtPlayer(def.dmg, m.x, m.y, false);
+        if (dist <= def.attackRange + PR) w.hurtPlayer(m.dmg, m.x, m.y, false);
         for (let i = 0; i < 40; i++) {
           const a = Math.random() * Math.PI * 2, v = rand(1, 7);
           w.particles.push({ x: m.x, y: m.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.45, max: 0.45, color: i % 3 ? '#ff7a2a' : '#ffe27a', size: 0.18 });
