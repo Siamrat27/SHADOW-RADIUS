@@ -1,5 +1,5 @@
 import {
-  ACID, BRUTE_KNOCKBACK, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, PLAYER_BASE, SPAWN_RING,
+  ACID, BRUTE_KNOCKBACK, DIFFICULTY, MAP_SIZE, UNLOCKS, MONSTERS, MonsterDef, MonsterKind, PLAYER_BASE, SPAWN_RING,
   SPRINTER_DASH, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
@@ -166,7 +166,7 @@ export class Game {
 
   private difficulty() {
     const dist = Math.hypot(this.p.x - START.x, this.p.y - START.y);
-    return this.elapsed / 60 + dist / 20;
+    return this.elapsed / DIFFICULTY.timeDiv + dist / DIFFICULTY.distDiv;
   }
 
   // ---------------------------------------------------------------- update
@@ -244,9 +244,9 @@ export class Game {
 
   private pickKind(d: number): MonsterKind {
     const w: [MonsterKind, number][] = [['zombie', 10]];
-    if (d >= 0.5) w.push(['sprinter', Math.min(7, 1 + 2 * (d - 0.5))]);
-    if (d >= 1.0) w.push(['spitter', Math.min(6, 1.5 + 1.5 * (d - 1))]);
-    if (d >= 1.5) w.push(['brute', Math.min(5, 1 + (d - 1.5))]);
+    for (const u of UNLOCKS) {
+      if (this.elapsed >= u.minTime && d >= u.minD) w.push([u.kind, Math.min(u.max, u.base + u.grow * (d - u.minD))]);
+    }
     let r = Math.random() * w.reduce((s, [, v]) => s + v, 0);
     for (const [k, v] of w) { if ((r -= v) <= 0) return k; }
     return 'zombie';

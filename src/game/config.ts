@@ -51,6 +51,20 @@ export const ACID = { speed: 6, radius: 0.22, maxDist: 6.5 };
 
 export const SPAWN_RING = { min: 11, max: 14 }; // always outside vision (> 10 tiles)
 
+/** Difficulty d = elapsed / timeDiv + distance-from-start / distDiv. */
+export const DIFFICULTY = { timeDiv: 60, distDiv: 40 };
+
+/**
+ * When special monsters start appearing. A kind spawns only once BOTH the elapsed time (s)
+ * and difficulty are reached, so the early game is plain zombies no matter how far you walk.
+ * Weight vs. zombie (always 10) grows by `grow` per difficulty point up to `max`.
+ */
+export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; base: number; grow: number; max: number }[] = [
+  { kind: 'sprinter', minTime: 45, minD: 1.0, base: 0.6, grow: 0.8, max: 3.5 },
+  { kind: 'spitter', minTime: 75, minD: 1.5, base: 0.6, grow: 0.8, max: 3.5 },
+  { kind: 'brute', minTime: 110, minD: 2.0, base: 0.4, grow: 0.6, max: 2.5 },
+];
+
 /** Experience needed to go from `level` to `level + 1`. */
 export function expToNext(level: number): number {
   return Math.round(5 * Math.pow(level, 1.4));
