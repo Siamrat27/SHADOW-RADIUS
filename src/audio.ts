@@ -161,6 +161,24 @@ class AudioEngine {
   }
 
   // ------------------------------------------------------------ sfx
+  /**
+   * Bomber fuse: beeps that speed up over `dur` seconds, on their own channel.
+   * Returns a function that silences it at once (call it when the Bomber dies), or null if muted.
+   */
+  fuse(dur: number): (() => void) | null {
+    const ctx = this.ctx;
+    if (!ctx || this.muted) return null;
+    const bus = ctx.createGain();
+    bus.connect(this.sfxBus);
+    const t = ctx.currentTime;
+    let at = 0, gapS = 0.32;
+    while (at < dur - 0.1) {
+      this.osc('square', 1320, 1320, t + at, 0.05, this.env(t + at, 0.07, 0.002, 0.05, bus));
+      at += gapS; gapS = Math.max(0.07, gapS * 0.78);
+    }
+    return () => { bus.gain.setValueAtTime(0, ctx.currentTime); bus.disconnect(); };
+  }
+
   /** Plays a named effect; `gap` (s) throttles rapid repeats such as hits. */
   sfx(name: SfxName, gap = 0) {
     const ctx = this.ctx;
@@ -221,14 +239,6 @@ class AudioEngine {
           this.osc('square', 660, 660, t + i * 0.36 + 0.18, 0.16, this.env(t + i * 0.36 + 0.18, 0.1, 0.005, 0.16, o));
         }
         break;
-      case 'fuse': { // 2 s of beeps that speed up (Bomber)
-        let at = 0, gapS = 0.32;
-        while (at < 1.9) {
-          this.osc('square', 1320, 1320, t + at, 0.05, this.env(t + at, 0.07, 0.002, 0.05, o));
-          at += gapS; gapS = Math.max(0.07, gapS * 0.78);
-        }
-        break;
-      }
       case 'boom':
         this.osc('sine', 160, 28, t, 0.6, this.env(t, 1, 0.002, 0.6, o));
         this.noiseHit(t, 0.55, 'lowpass', 1400, 0.8, o);
@@ -244,7 +254,7 @@ class AudioEngine {
   }
 }
 
-export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'fuse' | 'boom' | 'bossdown' | 'gameover';
+export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'boom' | 'bossdown' | 'gameover';
 
 // ------------------------------------------------------------ tracks (A minor, original patterns)
 const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {

@@ -4,7 +4,7 @@
 // After the roster ends it loops with stronger stats.
 import { audio } from '../audio';
 import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, WARDEN } from './config';
-import type { Monster } from './monster';
+import { type Monster, silence } from './monster';
 import { PR, Summon, World, clamp, rand } from './world';
 
 export function gaugeNeed(stage: number) {
@@ -27,6 +27,7 @@ function bossAtk(m: Monster, stage: number) {
 /** Gauge full: despawn every monster, shake the screen and open a summoning circle near the player. */
 export function startBossSummon(w: World) {
   for (const m of w.monsters) for (let i = 0; i < 6; i++) w.burst(m.x, m.y, '#2a0b10', 1);
+  w.monsters.forEach(silence);
   w.monsters.length = 0;
   w.acids.length = 0;
   const kind = bossKindFor(w.stage);

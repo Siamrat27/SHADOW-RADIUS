@@ -18,6 +18,8 @@ export interface Monster {
   dashLeft: number; dashLen: number; slamCd: number; rampCd: number; enraged: boolean;
   novaCd: number; novaWarn: number; beamCd: number; beamWarn: number; beamT: number; beamAng: number; beamLen: number; beamTick: number;
   spiralT: number; spiralAng: number;
+  /** Silences this Bomber's fuse sound. */
+  stopSound: (() => void) | null;
 }
 
 export function createMonster(id: number, kind: MonsterKind, x: number, y: number): Monster {
@@ -28,6 +30,7 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
     lockX: 1, lockY: 0, flash: 0, wobble: Math.random() * 10,
     dashLeft: 0, dashLen: 0, slamCd: 0, rampCd: 0, enraged: false,
     novaCd: 0, novaWarn: 0, beamCd: 0, beamWarn: 0, beamT: 0, beamAng: 0, beamLen: 0, beamTick: 0, spiralT: 0, spiralAng: 0,
+    stopSound: null,
   };
 }
 
@@ -61,7 +64,7 @@ export function updateMonster(w: World, m: Monster, dt: number) {
       if (m.kind === 'bomber') {
         // sprint right up next to the player, then plant and light the fuse
         const gap = dist - touch;
-        if (gap <= BOMBER.stopGap) { m.state = 'fuse'; m.t = def.windup; if (dist < 16) audio.sfx('fuse', 0.25); }
+        if (gap <= BOMBER.stopGap) { m.state = 'fuse'; m.t = def.windup; if (dist < 16) m.stopSound = audio.fuse(def.windup); }
         else {
           const step = Math.min(def.speed * dt, gap - BOMBER.stopGap * 0.5);
           m.x += nx * step; m.y += ny * step; m.faceX = nx; m.faceY = ny;
@@ -128,6 +131,7 @@ export function updateMonster(w: World, m: Monster, dt: number) {
         w.shake = Math.max(w.shake, 0.35);
         if (dist < 16) audio.sfx('boom', 0.08);
         m.hp = 0; // removed without calling kill() → no EXP / gauge
+        silence(m);
       }
       break;
     }
@@ -139,6 +143,12 @@ export function updateMonster(w: World, m: Monster, dt: number) {
   }
   m.x = clamp(m.x, def.radius, MAP_SIZE - def.radius);
   m.y = clamp(m.y, def.radius, MAP_SIZE - def.radius);
+}
+
+/** Stops any sound the monster is still making (call whenever it leaves the world). */
+export function silence(m: Monster) {
+  m.stopSound?.();
+  m.stopSound = null;
 }
 
 /** Pushes overlapping monsters apart and keeps them out of the player (the boss shoves the player instead). */

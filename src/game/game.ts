@@ -8,7 +8,7 @@ import {
   DIFFICULTY, LEVELUP_GRACE, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
-import { Monster, createMonster, drawMonster, pickKind, separate, updateMonster } from './monster';
+import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
 import { Bullet, Player, createPlayer, damagePlayer, drawPlayer, updatePlayer } from './player';
 import { Acid, Banner, FloatText, Particle, Point, Summon, World, clamp, rand } from './world';
 
@@ -91,6 +91,7 @@ export class Game implements World {
 
   destroy() {
     this.destroyed = true;
+    this.monsters.forEach(silence);
     cancelAnimationFrame(this.raf);
     this.input.destroy();
     window.removeEventListener('resize', this.resize);
@@ -272,7 +273,11 @@ export class Game implements World {
     }
 
     // recycle monsters left far behind
-    this.monsters = this.monsters.filter((m) => m.def.boss || Math.hypot(m.x - p.x, m.y - p.y) < 32);
+    this.monsters = this.monsters.filter((m) => {
+      const keep = m.def.boss || Math.hypot(m.x - p.x, m.y - p.y) < 32;
+      if (!keep) silence(m);
+      return keep;
+    });
     if (this.banner && (this.banner.life -= dt) <= 0) this.banner = null;
 
     if (p.hp <= 0) {
@@ -336,6 +341,7 @@ export class Game implements World {
   }
 
   private kill(m: Monster) {
+    silence(m);
     this.kills++;
     this.exp += m.expValue;
     this.levelExp += m.expValue;
