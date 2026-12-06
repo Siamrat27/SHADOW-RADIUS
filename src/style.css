@@ -126,3 +126,26 @@ tr.me td { background: rgba(255, 194, 74, .12); }
 .stats b { font-size: 20px; }
 .stats small { color: var(--muted); }
 .gameover .play { margin-top: 10px; font-size: 24px; }
+
+/* ---------- developer mode (admin only) ---------- */
+.dev-btn { border-color: rgba(255, 179, 71, .55) !important; color: var(--amber) !important; }
+.card.dev { width: min(720px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+.card.dev h3 { margin: 18px 0 8px; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: var(--amber); font-weight: 500; }
+.boss-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.boss-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 10px 12px; }
+.boss-pick i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.boss-pick small { font-size: 11px; color: var(--text); opacity: .8; }
+.boss-pick.sel { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(255, 194, 74, .35), 0 0 18px rgba(255, 194, 74, .15); }
+.dev-row, .stat-grid { display: grid; gap: 10px; margin-top: 10px; }
+.dev-row { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); align-items: end; }
+.stat-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.card.dev label { font-size: 12px; color: var(--muted); }
+.card.dev input[type=number], .card.dev select { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font: inherit; color: #fff;
+  background: #0d0b0e; border: 1px solid #3a3236; border-radius: 4px; }
+.card.dev input:focus, .card.dev select:focus { outline: none; border-color: var(--amber); }
+.card.dev label.check { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; padding-bottom: 8px; }
+.card.dev label.check input { width: 18px; height: 18px; accent-color: var(--amber); }
+.presets { margin-top: 0; flex-wrap: wrap; }
+.presets button { border: 1px solid #3a3236; font-size: 12px; padding: 6px 10px; }
+.card.dev .play { margin-top: 16px; }
+.hotkeys { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: 12px; color: var(--muted); margin-top: 14px; }

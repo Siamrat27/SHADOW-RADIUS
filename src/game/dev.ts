@@ -1,0 +1,63 @@
+// Developer test mode (admin accounts only): jump straight into a boss fight with custom stats.
+// Dev runs never submit scores.
+import { BOSS_ROSTER, BossKind, PLAYER_BASE } from './config';
+
+export interface DevStats {
+  maxHp: number;
+  dmg: number;
+  fireRate: number;
+  speed: number;
+  multishot: number;
+  pierce: number;
+  vision: number;
+  dashCooldown: number;
+}
+
+export interface DevOptions {
+  /** Boss to fight right away, or null for a normal run from `stage`. */
+  boss: BossKind | null;
+  /** Roster loop (0 = first time the boss appears; each loop adds HP/ATK). */
+  loop: number;
+  /** Starting stage for a normal run (boss = null). */
+  stage: number;
+  god: boolean;
+  bossHpMult: number;
+  stats: DevStats;
+}
+
+/** [key, description, short HUD label] */
+export const DEV_HOTKEYS: [string, string, string][] = [
+  ['G', 'God mode เปิด/ปิด', 'God'],
+  ['B', 'เรียกบอสของ Stage นี้ทันที', 'Boss'],
+  ['K', 'ฆ่าบอส (ไป Stage ถัดไป)', 'Kill'],
+  ['L', 'Level up +1 (เลือกการ์ด)', 'Lv+1'],
+  ['H', 'ฟื้น HP เต็ม', 'Heal'],
+];
+
+const KEY = 'sr_dev_options';
+
+export function defaultDevOptions(): DevOptions {
+  const b = PLAYER_BASE;
+  return {
+    boss: BOSS_ROSTER[0], loop: 0, stage: 1, god: true, bossHpMult: 1,
+    stats: { maxHp: b.hp, dmg: b.dmg, fireRate: b.fireRate, speed: b.speed, multishot: b.multishot, pierce: b.pierce, vision: b.vision, dashCooldown: b.dashCooldown },
+  };
+}
+
+export function loadDevOptions(): DevOptions {
+  const d = defaultDevOptions();
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    if (s && typeof s === 'object') return { ...d, ...s, stats: { ...d.stats, ...(s.stats ?? {}) } };
+  } catch { /* ignore */ }
+  return d;
+}
+
+export function saveDevOptions(o: DevOptions) {
+  localStorage.setItem(KEY, JSON.stringify(o));
+}
+
+/** Stage at which `boss` appears on roster loop `loop`. */
+export function stageFor(boss: BossKind, loop: number) {
+  return loop * BOSS_ROSTER.length + BOSS_ROSTER.indexOf(boss) + 1;
+}

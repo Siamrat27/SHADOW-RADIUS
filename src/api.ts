@@ -39,7 +39,7 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
   return data as T;
 }
 
-export interface Me { username: string; best_score: number; games: number; rank: number; }
+export interface Me { username: string; is_admin?: boolean; best_score: number; games: number; rank: number; }
 export interface Captcha { id: string; question: string; }
 export interface LeaderRow { rank: number; username: string; score: number; kills: number; level: number; duration_s: number; created_at: string; }
 

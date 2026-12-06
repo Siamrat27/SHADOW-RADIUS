@@ -2,7 +2,8 @@ import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
 import { Game, GameStats } from './game/game';
-import { MONSTERS } from './game/config';
+import { BOSS, BOSS_ROSTER, BossKind, MONSTERS, PLAYER_BASE } from './game/config';
+import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -15,6 +16,9 @@ type Session = { kind: 'user'; me: Me } | { kind: 'guest'; best: number; games: 
 let session: Session = null;
 let game: Game | null = null;
 let runId: string | null = null;
+/** Options of the current developer run (null = normal game). */
+let currentDev: DevOptions | null = null;
+const isAdmin = () => session?.kind === 'user' && !!session.me.is_admin;
 
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -80,7 +84,8 @@ function menu() {
       <div class="row">
         <button data-act="board">🏆 Leaderboard</button>
         <button class="ghost" data-act="logout">ออกจากระบบ</button>
-      </div>`;
+      </div>
+      ${m.is_admin ? '<button class="dev-btn wide" data-act="dev">🛠 DEV MODE</button>' : ''}`;
   } else {
     who = session?.kind === 'guest' && session.games
       ? `<p class="who">👻 Guest · Best รอบนี้ <b>${session.best.toLocaleString()}</b> <span class="muted">(ไม่บันทึก)</span></p>`
@@ -111,6 +116,7 @@ async function onMenu(act: string) {
     case 'play':
       if (!session) session = { kind: 'guest', best: 0, games: 0 };
       return startGame();
+    case 'dev': return isAdmin() ? devMenu() : menu();
     case 'board': return leaderboard();
     case 'login': return authForm('login');
     case 'register': return authForm('register');
@@ -177,6 +183,73 @@ function authForm(mode: 'login' | 'register', error = '') {
   });
 }
 
+// ------------------------------------------------------------------ developer menu (admin only)
+const STAT_FIELDS: [keyof DevStats, string, number][] = [
+  ['maxHp', 'HP สูงสุด', 1], ['dmg', 'ATK', 1], ['fireRate', 'ยิง/วินาที', 0.1], ['speed', 'ความเร็ว', 0.1],
+  ['multishot', 'กระสุน/ครั้ง', 1], ['pierce', 'ทะลุ', 1], ['vision', 'ระยะมอง', 1], ['dashCooldown', 'Dash CD (s)', 0.1],
+];
+/** Rough player builds for balance checks: fresh start, ~Lv 10, ~Lv 20. */
+const PRESETS: Record<string, DevStats> = {
+  'เริ่มเกม': defaultDevOptions().stats,
+  'กลางเกม ~Lv10': { maxHp: 26, dmg: 4, fireRate: 4.3, speed: 3.6, multishot: 2, pierce: 1, vision: 12, dashCooldown: 1.6 },
+  'ท้ายเกม ~Lv20': { maxHp: 32, dmg: 6, fireRate: 6.2, speed: 4.4, multishot: 3, pierce: 2, vision: 16, dashCooldown: 1.3 },
+};
+
+function devMenu() {
+  backdrop();
+  const o = loadDevOptions();
+  const render = () => {
+    const bossCards = [...BOSS_ROSTER, null].map((k) => {
+      const sel = o.boss === k ? ' sel' : '';
+      if (!k) return `<button type="button" class="boss-pick${sel}" data-boss=""><b>ไม่มีบอส</b><small>เล่นปกติเริ่มที่ Stage ที่เลือก</small></button>`;
+      const d = MONSTERS[k];
+      const hp = Math.round(Math.round(d.hp * (1 + BOSS.hpGrowth * o.loop)) * o.bossHpMult);
+      const atk = d.dmg + BOSS.atkGrowth * o.loop;
+      return `<button type="button" class="boss-pick${sel}" data-boss="${k}"><i style="background:${d.color}"></i><b>${d.name}</b>
+        <small>Stage ${stageFor(k, o.loop)} · HP ${hp} · ATK ${atk} · Speed ${d.speed}</small><small class="muted">${esc(d.skill ?? '')}</small></button>`;
+    }).join('');
+    show(`
+      <form class="card dev">
+        <h2>🛠 DEV MODE</h2>
+        <p class="muted small">ทดสอบระบบและความสมดุล · รอบนี้ไม่บันทึกคะแนน</p>
+        <h3>บอส</h3>
+        <div class="boss-grid">${bossCards}</div>
+        <div class="dev-row">
+          ${o.boss ? `<label>รอบของบอส<select name="loop">${[0, 1, 2, 3, 4].map((l) => `<option value="${l}"${l === o.loop ? ' selected' : ''}>รอบ ${l + 1}${l ? ` (HP +${Math.round(BOSS.hpGrowth * l * 100)}%, ATK +${BOSS.atkGrowth * l})` : ' (ปกติ)'}</option>`).join('')}</select></label>`
+            : `<label>เริ่มที่ Stage<input name="stage" type="number" min="1" max="50" step="1" value="${o.stage}"></label>`}
+          <label>HP บอส ×<input name="bossHpMult" type="number" min="0.1" max="20" step="0.1" value="${o.bossHpMult}"></label>
+          <label class="check"><input name="god" type="checkbox"${o.god ? ' checked' : ''}> HP ∞ (God mode)</label>
+        </div>
+        <h3>ค่าพลังผู้เล่น</h3>
+        <div class="row presets">${Object.keys(PRESETS).map((n) => `<button type="button" class="ghost" data-preset="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+        <div class="stat-grid">
+          ${STAT_FIELDS.map(([key, label, step]) => `<label>${label}<input name="${key}" type="number" min="${key === 'pierce' ? 0 : step}" step="${step}" value="${o.stats[key]}"></label>`).join('')}
+        </div>
+        <p class="muted small">ค่าเริ่มต้นของเกม: HP ${PLAYER_BASE.hp} · ATK ${PLAYER_BASE.dmg} · ยิง ${PLAYER_BASE.fireRate}/s · ความเร็ว ${PLAYER_BASE.speed}</p>
+        <button type="submit" class="play"><span>⚔</span> ${o.boss ? 'สู้บอสเลย' : 'เริ่มเล่น'}</button>
+        <div class="hotkeys">${DEV_HOTKEYS.map(([k, d]) => `<span><kbd>${k}</kbd> ${esc(d)}</span>`).join('')}</div>
+        <button type="button" class="ghost wide" data-act="back">← กลับเมนู</button>
+      </form>`);
+    const form = $('form') as HTMLFormElement;
+    const read = () => {
+      const fd = new FormData(form);
+      const num = (k: string, def: number) => { const v = parseFloat(String(fd.get(k))); return Number.isFinite(v) ? v : def; };
+      if (fd.has('loop')) o.loop = num('loop', 0);
+      if (fd.has('stage')) o.stage = Math.max(1, Math.round(num('stage', 1)));
+      o.bossHpMult = Math.max(0.1, num('bossHpMult', 1));
+      o.god = fd.get('god') === 'on';
+      for (const [k] of STAT_FIELDS) o.stats[k] = Math.max(k === 'pierce' ? 0 : 0.1, num(k, o.stats[k]));
+      saveDevOptions(o);
+    };
+    ui.querySelectorAll<HTMLButtonElement>('[data-boss]').forEach((b) => b.addEventListener('click', () => { read(); o.boss = (b.dataset.boss || null) as BossKind | null; render(); }));
+    ui.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.addEventListener('click', () => { read(); o.stats = { ...PRESETS[b.dataset.preset!] }; saveDevOptions(o); render(); }));
+    form.addEventListener('change', () => { read(); render(); });
+    $('[data-act=back]').addEventListener('click', menu);
+    form.addEventListener('submit', (e) => { e.preventDefault(); read(); startGame(structuredClone(o)); });
+  };
+  render();
+}
+
 // ------------------------------------------------------------------ leaderboard
 async function leaderboard() {
   const fromGameOver = !!game && !!lastStats;
@@ -204,9 +277,11 @@ async function leaderboard() {
 
 // ------------------------------------------------------------------ game
 let lastStats: GameStats | null = null;
-let submitState: { status: 'saving' | 'saved' | 'error' | 'guest'; msg?: string } = { status: 'guest' };
+let submitState: { status: 'saving' | 'saved' | 'error' | 'guest' | 'dev'; msg?: string } = { status: 'guest' };
 
-function startGame() {
+function startGame(dev: DevOptions | null = null) {
+  if (dev && !isAdmin()) dev = null;
+  currentDev = dev;
   stopGame();
   scene.stop();
   hide();
@@ -215,7 +290,7 @@ function startGame() {
   audio.unlock();
   audio.music('battle');
   runId = null;
-  if (session?.kind === 'user') {
+  if (session?.kind === 'user' && !dev) {
     api.startRun().then((id) => { runId = id; }).catch(() => { runId = null; });
   }
   game = new Game(canvas, {
@@ -240,18 +315,20 @@ function startGame() {
           <h2>⏸ พักเกม</h2>
           <div class="stack">
             <button class="primary" data-act="resume">เล่นต่อ (Esc)</button>
-            <button class="ghost" data-act="quit">ยอมแพ้ & กลับเมนู</button>
+            <button class="ghost" data-act="quit">${currentDev ? '🛠 กลับ DEV MENU' : 'ยอมแพ้ & กลับเมนู'}</button>
           </div>
           ${CONTROLS}
         </div>`, 'dim');
       $('[data-act=resume]').addEventListener('click', () => game?.setPaused(false));
-      $('[data-act=quit]').addEventListener('click', menu);
+      $('[data-act=quit]').addEventListener('click', () => (currentDev ? devMenu() : menu()));
     },
     onGameOver(stats) {
       lastStats = stats;
       audio.music(null);
       audio.sfx('gameover');
-      if (session?.kind === 'guest') {
+      if (currentDev) {
+        submitState = { status: 'dev' };
+      } else if (session?.kind === 'guest') {
         session.best = Math.max(session.best, stats.score);
         session.games++;
         submitState = { status: 'guest' };
@@ -261,7 +338,7 @@ function startGame() {
       }
       setTimeout(() => { if (lastStats === stats) gameOverScreen(stats); }, 900);
     },
-  });
+  }, dev);
 }
 
 async function submit(stats: GameStats) {
@@ -282,7 +359,8 @@ async function submit(stats: GameStats) {
 
 function gameOverScreen(s: GameStats) {
   let saveLine = '';
-  if (submitState.status === 'guest') saveLine = `<p class="muted">👻 Guest ไม่บันทึกคะแนน · <a href="#" data-act="register">สมัครสมาชิก</a> เพื่อขึ้น Leaderboard</p>`;
+  if (submitState.status === 'dev') saveLine = `<p class="muted">🛠 DEV run · ไม่บันทึกคะแนน</p>`;
+  else if (submitState.status === 'guest') saveLine = `<p class="muted">👻 Guest ไม่บันทึกคะแนน · <a href="#" data-act="register">สมัครสมาชิก</a> เพื่อขึ้น Leaderboard</p>`;
   else if (submitState.status === 'saving') saveLine = `<p class="muted">กำลังบันทึกคะแนน…</p>`;
   else if (submitState.status === 'saved' && session?.kind === 'user') {
     const m = session.me;
@@ -301,12 +379,14 @@ function gameOverScreen(s: GameStats) {
       ${saveLine}
       <button class="play" data-act="again"><span>↻</span> PLAY AGAIN</button>
       <div class="row">
-        <button data-act="board">🏆 Leaderboard</button>
+        ${currentDev ? '<button class="dev-btn" data-act="dev">🛠 DEV MENU</button>' : '<button data-act="board">🏆 Leaderboard</button>'}
         <button class="ghost" data-act="menu">เมนูหลัก</button>
       </div>
     </div>`, 'dim');
-  $('[data-act=again]').addEventListener('click', startGame);
-  $('[data-act=board]').addEventListener('click', leaderboard);
+  const dev = currentDev;
+  $('[data-act=again]').addEventListener('click', () => startGame(dev));
+  ui.querySelector('[data-act=dev]')?.addEventListener('click', devMenu);
+  ui.querySelector('[data-act=board]')?.addEventListener('click', leaderboard);
   $('[data-act=menu]').addEventListener('click', menu);
   ui.querySelector('[data-act=register]')?.addEventListener('click', (e) => { e.preventDefault(); session = null; authForm('register'); });
 }

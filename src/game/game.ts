@@ -3,6 +3,7 @@
 import { audio } from '../audio';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, rollCards } from './card';
+import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
   DIFFICULTY, LEVELUP_GRACE, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
 } from './config';
@@ -69,15 +70,21 @@ export class Game implements World {
   private choices: Card[] = [];
   /** Seconds left of the post-level-up freeze (monsters/projectiles don't act). */
   private freeze = 0;
+  // --- developer mode
+  private god = false;
+  private devDmgTaken = 0;
+  private bossFightT = 0;
+  private seenBoss: Monster | null = null;
 
-  constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks) {
+  constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks, readonly dev: DevOptions | null = null) {
     this.ctx = canvas.getContext('2d')!;
     this.input = new Input(canvas);
     window.addEventListener('resize', this.resize);
     window.addEventListener('blur', this.onBlur);
     this.resize();
     this.zoom = this.targetZoom();
-    for (let i = 0; i < 6; i++) this.spawn('zombie');
+    if (dev) this.applyDev(dev);
+    else for (let i = 0; i < 6; i++) this.spawn('zombie');
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -116,10 +123,37 @@ export class Game implements World {
     }
   }
 
+  // ---------------------------------------------------------------- developer mode
+  private applyDev(d: DevOptions) {
+    Object.assign(this.p, d.stats);
+    this.p.hp = this.p.maxHp;
+    this.god = d.god;
+    if (d.boss) {
+      this.stage = stageFor(d.boss, d.loop);
+      startBossSummon(this);
+    } else {
+      this.stage = Math.max(1, Math.floor(d.stage));
+      for (let i = 0; i < 6; i++) this.spawn('zombie');
+    }
+  }
+
+  private devKeys() {
+    const k = (c: string) => this.input.consume(c);
+    if (k('KeyG')) { this.god = !this.god; this.addText(this.p.x, this.p.y - 1, this.god ? 'GOD ON' : 'GOD OFF', '#ffd27a'); }
+    if (k('KeyH')) this.p.hp = this.p.maxHp;
+    if (k('KeyB') && !this.boss && !this.summon) startBossSummon(this);
+    if (k('KeyK') && this.boss) { const b = this.boss; b.hp = 0; this.kill(b); this.monsters = this.monsters.filter((m) => m.hp > 0); }
+    if (k('KeyL')) { this.levelExp = 0; this.level++; this.pendingLevels++; }
+  }
+
   // ---------------------------------------------------------------- World API
   hurtPlayer(dmg: number, fromX: number, fromY: number, knockback: boolean): boolean {
     if (this.state !== 'running' || this.freeze > 0) return false;
-    return damagePlayer(this, dmg, fromX, fromY, knockback);
+    const before = this.p.hp;
+    const hit = damagePlayer(this, dmg, fromX, fromY, knockback);
+    if (hit && this.dev) this.devDmgTaken += before - this.p.hp;
+    if (this.god) this.p.hp = this.p.maxHp; // damage still shows and is counted, but you never die
+    return hit;
   }
 
   /** Picks a spot on the ring just outside the player's vision. */
@@ -178,6 +212,7 @@ export class Game implements World {
     if (this.state === 'levelup') {
       for (let i = 0; i < 3; i++) if (this.input.consume('Digit' + (i + 1)) || this.input.consume('Numpad' + (i + 1))) { this.chooseUpgrade(i); break; }
     }
+    if (this.dev && this.state === 'running') this.devKeys();
     if (this.state === 'running') this.update(dt);
     else this.updateFx(dt * 0.2);
     this.zoom += (this.targetZoom() - this.zoom) * Math.min(1, dt * 3);
@@ -224,6 +259,15 @@ export class Game implements World {
     }
     this.updateBullets(dt);
     this.updateFx(dt);
+    if (this.dev) {
+      if (this.boss && this.boss !== this.seenBoss) {
+        // a new boss just arrived: apply the HP multiplier and restart the fight timer
+        this.seenBoss = this.boss;
+        this.boss.maxHp = this.boss.hp = Math.max(1, Math.round(this.boss.maxHp * this.dev.bossHpMult));
+        this.bossFightT = 0; this.devDmgTaken = 0;
+      }
+      if (this.boss) this.bossFightT += dt;
+    }
 
     // recycle monsters left far behind
     this.monsters = this.monsters.filter((m) => m.def.boss || Math.hypot(m.x - p.x, m.y - p.y) < 32);
@@ -543,6 +587,22 @@ export class Game implements World {
     ctx.fillText(`☠ Kills ${this.kills}`, pad + 56, by + 12);
     ctx.fillStyle = threat >= 6 ? '#ff6b6b' : threat >= 3 ? '#ffc46b' : '#9fe0a0';
     ctx.fillText(`⚠ Threat Lv ${threat}`, pad + 56, by + 32);
+    if (this.dev) this.drawDevHud();
+  }
+
+  private drawDevHud() {
+    const { ctx, p, w, h } = this;
+    const lines = [
+      `GOD ${this.god ? 'ON' : 'OFF'} · ATK ${p.dmg} · FireRate ${p.fireRate.toFixed(1)} · Shots ${p.multishot}`,
+      `Boss fight ${this.bossFightT.toFixed(1)}s · Damage taken ${this.devDmgTaken}${this.boss ? ` · Boss HP ${Math.ceil(this.boss.hp)}/${this.boss.maxHp}` : ''}`,
+      DEV_HOTKEYS.map(([key, , short]) => `[${key}] ${short}`).join('  '),
+    ];
+    const bw = 430, bh = 18 + lines.length * 18, x = w - bw - 16, y = h - bh - 16;
+    panel(ctx, x, y, bw, bh);
+    ctx.textAlign = 'left'; ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillStyle = '#ffb347'; ctx.fillText('🛠 DEV MODE · ไม่บันทึกคะแนน', x + 10, y + 12);
+    ctx.font = '12px ui-monospace, monospace';
+    lines.forEach((l, i) => { ctx.fillStyle = i === 2 ? '#9aa' : '#eee'; ctx.fillText(l, x + 10, y + 30 + i * 18); });
   }
 }
 
