@@ -1028,7 +1028,21 @@ export class Game {
       ctx.fillStyle = '#ffd27a';
       ctx.fillText(`STAGE ${this.stage}`, w / 2, gy + 4);
       bar(ctx, gx, gy + 13, gw, 16, f, f > 0.85 ? '#ff7a3a' : '#e0a020', '#2a1e08');
-      ctx.fillStyle = '#fff'; ctx.fillText(`${Math.floor(f * 100)}%  ·  ฆ่ามอนสเตอร์เพื่อเรียกบอส`, w / 2, gy + 21);
+      // tick marks every 25%
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      for (let i = 1; i < 4; i++) ctx.fillRect(gx + (gw * i) / 4 - 1, gy + 13, 2, 16);
+      ctx.fillStyle = '#fff'; ctx.fillText(`${Math.floor(f * 100)}%`, w / 2, gy + 21);
+      // boss skull at the end of the bar — glows as the gauge nears full
+      const near = clamp((f - 0.6) / 0.4, 0, 1);
+      const pulse = near > 0 ? 0.5 + 0.5 * Math.sin(performance.now() / (220 - 140 * near)) : 0;
+      const sx = gx + gw + 2, sy = gy + 21;
+      ctx.fillStyle = `rgba(255,60,60,${0.15 + 0.5 * near * pulse})`;
+      ctx.beginPath(); ctx.arc(sx, sy, 15, 0, 7); ctx.fill();
+      ctx.font = '20px system-ui, sans-serif';
+      ctx.globalAlpha = 0.45 + 0.55 * near;
+      ctx.fillText('💀', sx, sy + 1);
+      ctx.globalAlpha = 1;
+      ctx.font = 'bold 12px system-ui, sans-serif';
     }
     const t = Math.floor(this.elapsed);
     ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = '#fff';
