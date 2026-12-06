@@ -1,7 +1,7 @@
 // Regular monsters (Zombie, Sprinter, Brute, Spitter, Bomber): data, AI, spawn choice, crowding and drawing.
 // The boss shares the Monster shape but its AI and drawing live in boss.ts.
 import { audio } from '../audio';
-import { ACID, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
+import { ACID, THORN, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
 import { PR, World, clamp, rand } from './world';
 
 export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse' | 'fade' | 'gather' | 'core' | 'stun';
@@ -80,6 +80,10 @@ export function updateMonster(w: World, m: Monster, dt: number) {
           m.x += nx * step; m.y += ny * step; m.faceX = nx; m.faceY = ny;
           if (Math.random() < 0.8) w.particles.push({ x: m.x, y: m.y, vx: rand(-0.5, 0.5), vy: rand(-0.5, 0.5), life: 0.3, max: 0.3, color: '#ff9a3c', size: 0.12 });
         }
+      } else if (m.kind === 'thornback') {
+        // keeps crawling toward you; within range it bristles and fires a thorn ring every 1.5 s
+        if (dist <= def.attackRange && m.atkCd <= 0) { m.state = 'windup'; m.t = def.windup; }
+        else if (dist > touch + 0.2) moveToward(def.speed);
       } else if (m.kind === 'spitter') {
         // stop walking once in range, then spit
         if (dist <= def.attackRange) {
@@ -97,7 +101,14 @@ export function updateMonster(w: World, m: Monster, dt: number) {
       if (m.kind === 'spitter') { m.faceX = nx; m.faceY = ny; }
       if (m.t <= 0) {
         m.state = 'chase'; m.atkCd = def.cooldown;
-        if (m.kind === 'spitter') {
+        if (m.kind === 'thornback') {
+          m.spiralAng += Math.PI / THORN.count; // shift the gaps every volley
+          for (let i = 0; i < THORN.count; i++) {
+            const a = m.spiralAng + (i / THORN.count) * Math.PI * 2;
+            w.acids.push({ x: m.x + Math.cos(a) * def.radius, y: m.y + Math.sin(a) * def.radius, vx: Math.cos(a) * THORN.speed, vy: Math.sin(a) * THORN.speed, dist: 0, maxDist: THORN.maxDist, dmg: m.dmg, radius: THORN.radius, color: '#d8f06a' });
+          }
+          if (dist < p.vision) audio.sfx('spit', 0.1);
+        } else if (m.kind === 'spitter') {
           w.acids.push({ x: m.x + nx * def.radius, y: m.y + ny * def.radius, vx: nx * ACID.speed, vy: ny * ACID.speed, dist: 0, maxDist: ACID.maxDist, dmg: m.dmg, radius: ACID.radius, color: '#7fe02a' });
           if (dist < p.vision) audio.sfx('spit', 0.1);
         } else {
@@ -199,7 +210,7 @@ export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
   const x = m.x, y = m.y + bob;
 
   // telegraphs
-  if (m.state === 'windup' && m.kind !== 'spitter') {
+  if (m.state === 'windup' && m.kind !== 'spitter' && m.kind !== 'thornback') {
     const k = 1 - m.t / def.windup;
     const a = Math.atan2(m.lockY, m.lockX);
     ctx.fillStyle = `rgba(255,40,40,${0.15 + 0.35 * k})`;
@@ -392,6 +403,43 @@ export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
     const dr = (now * 1.3 + m.id * 0.37) % 1;
     ctx.globalAlpha = 1 - dr; dot([mo[0], mo[1] + dr * 0.35], 0.04, '#b8ff4a'); ctx.globalAlpha = 1;
     eyes(r * 0.45, r * 0.28, r * 0.09, angry ? '#ff3030' : '#f2ff8a');
+  } else if (m.kind === 'thornback') {
+    const k = m.state === 'windup' ? 1 - m.t / def.windup : 0;
+    // stubby legs
+    ctx.strokeStyle = flash ? '#fff' : '#2e3a1e'; ctx.lineWidth = 0.09; ctx.lineCap = 'round';
+    for (const sd of [-1, 1]) for (const f of [0.35, -0.35]) {
+      const st = Math.sin(m.wobble * 2 + f * 4 + sd) * r * 0.12;
+      ctx.beginPath(); ctx.moveTo(...P(r * f, r * 0.55 * sd)); ctx.lineTo(...P(r * f + st, r * 0.95 * sd)); ctx.stroke();
+    }
+    // ring of thorns around the shell, bristling out as it charges
+    const spikes = 14, spin = m.spiralAng;
+    ctx.fillStyle = flash ? '#fff' : k > 0 ? `rgb(${200 + 55 * k},${230},${110 - 60 * k})` : '#c9c08a';
+    for (let i = 0; i < spikes; i++) {
+      const a = spin + (i / spikes) * Math.PI * 2, len = r * (1.25 + 0.35 * k), w0 = 0.16;
+      ctx.beginPath();
+      ctx.moveTo(bx + Math.cos(a - w0) * r * 0.85, y + Math.sin(a - w0) * r * 0.85);
+      ctx.lineTo(bx + Math.cos(a) * len, y + Math.sin(a) * len);
+      ctx.lineTo(bx + Math.cos(a + w0) * r * 0.85, y + Math.sin(a + w0) * r * 0.85);
+      ctx.fill();
+    }
+    // charge glow
+    if (k > 0) { ctx.globalAlpha = 0.25 + 0.35 * k; dot([bx, y], r * (1.1 + 0.4 * k), '#d8f06a'); ctx.globalAlpha = 1; }
+    // domed shell with plates
+    const g = ctx.createRadialGradient(bx - r * 0.3, y - r * 0.35, r * 0.1, bx, y, r);
+    g.addColorStop(0, flash ? '#fff' : shade(def.color, 40)); g.addColorStop(1, color);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, y, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = outline; ctx.lineWidth = 0.05; ctx.stroke();
+    ctx.strokeStyle = 'rgba(20,28,10,0.6)'; ctx.lineWidth = 0.04;
+    ctx.beginPath(); ctx.arc(bx, y, r * 0.5, 0, 7); ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3;
+      ctx.beginPath(); ctx.moveTo(bx + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5); ctx.lineTo(bx + Math.cos(a) * r * 0.95, y + Math.sin(a) * r * 0.95); ctx.stroke();
+    }
+    // armoured head poking out the front
+    const hp = P(r * 0.85, 0);
+    dot(hp, r * 0.3, flash ? '#fff' : '#3d4a26');
+    ctx.strokeStyle = outline; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.arc(hp[0], hp[1], r * 0.3, 0, 7); ctx.stroke();
+    eyes(r * 0.95, r * 0.12, r * 0.06, angry ? '#ff3030' : '#e8ff6a');
   } else if (m.kind === 'bomber') {
     const fuse = m.state === 'fuse', k = fuse ? 1 - m.t / def.windup : 0;
     // hot glow while the fuse burns

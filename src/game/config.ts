@@ -34,7 +34,7 @@ export const DROPS = {
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
 export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 5, speed: 22, range: 22, size: 0.4 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
 export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol';
 
@@ -65,6 +65,8 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   sprinter: { name: 'Sprinter', speed: 5, dmg: 1, hp: 3, exp: 2, gauge: 2, skill: 'Dash', radius: 0.32, color: '#d6b43c', attackRange: 1, windup: 0.3, cooldown: 0.9 },
   brute: { name: 'Brute', speed: 0.5, dmg: 3, hp: 20, exp: 5, gauge: 5, skill: 'Knockback', radius: 0.66, color: '#8a3f74', attackRange: 1, windup: 0.8, cooldown: 1.6 },
   spitter: { name: 'Spitter', speed: 1.5, dmg: 2, hp: 4, exp: 3, gauge: 3, skill: 'Acid Spit', radius: 0.36, color: '#93d94f', attackRange: 5, windup: 0.6, cooldown: 2.2 },
+  // Very slow and tough; fires a ring of thorns around itself every 1.5 s (windup + cooldown). Appears from stage 4.
+  thornback: { name: 'Thornback', speed: 0.35, dmg: 2, hp: 30, exp: 6, gauge: 5, skill: 'Thorn Burst', radius: 0.62, color: '#5a6b3a', attackRange: 10, windup: 0.4, cooldown: 1.1 },
   // Rushes next to you, then explodes after a 2 s fuse (2-tile radius). Self-destruct gives no EXP.
   bomber: { name: 'Bomber', speed: 10, dmg: 10, hp: 1, exp: 4, gauge: 3, skill: 'Self-Destruct', radius: 0.34, color: '#e0632a', attackRange: 2, windup: 2, cooldown: 0 },
   // Stage 1 boss — Body Size 3x3 (radius 1.5)
@@ -175,6 +177,8 @@ export const BOMBER = { stopGap: 0.5 };
 export const SPRINTER_DASH = { triggerRange: 3, telegraph: 0.6, speed: 11, duration: 0.3, recover: 0.5, cooldown: 3 };
 export const BRUTE_KNOCKBACK = { dist: 2, time: 0.2 };
 export const ACID = { speed: 6, radius: 0.22, maxDist: 6.5 };
+/** Thornback's Thorn Burst: `count` thorns in a ring; each volley is turned half a gap so the safe lanes move. */
+export const THORN = { count: 10, speed: 3.2, radius: 0.2, maxDist: 8 };
 
 export const SPAWN_RING = { min: 11, max: 14 }; // always outside vision (> 10 tiles)
 
@@ -191,6 +195,7 @@ export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; minSta
   { kind: 'spitter', minTime: 75, minD: 1.5, base: 0.6, grow: 0.8, max: 3.5 },
   { kind: 'brute', minTime: 110, minD: 2.0, base: 0.4, grow: 0.6, max: 2.5 },
   { kind: 'bomber', minTime: 0, minD: 0, minStage: 3, base: 0.8, grow: 0.3, max: 2 },
+  { kind: 'thornback', minTime: 0, minD: 0, minStage: 4, base: 0.6, grow: 0.25, max: 1.6 },
 ];
 
 /** After picking a level-up card, monsters, projectiles and the boss stay frozen this long (s). */
