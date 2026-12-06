@@ -48,13 +48,14 @@ type UpStat = Exclude<keyof PlayerStats, 'dashCooldown'>;
 const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
 /** A card that raises one stat (added or multiplied), clamped to its cap. */
-function up(id: string, icon: string, name: string, desc: string, stat: UpStat, f: (v: number) => number, extra?: (s: PlayerStats) => void): Card {
+function up(id: string, icon: string, name: string, desc: string, stat: UpStat, f: (v: number) => number,
+  extra?: (s: PlayerStats, heal: (n: number) => void, gained: number) => void): Card {
   const cap = STAT_CAPS[stat];
   const next = (s: PlayerStats) => Math.min(cap, f(s[stat]));
   return {
     id, icon, name, desc,
     available: (s) => s[stat] < cap - 1e-6,
-    apply: (s) => { s[stat] = Math.max(s[stat], next(s)); extra?.(s); },
+    apply: (s, heal) => { const before = s[stat]; s[stat] = Math.max(s[stat], next(s)); extra?.(s, heal, s[stat] - before); },
     preview: (s) => `${fmt(s[stat])} → ${fmt(next(s))}${Number.isFinite(cap) ? ` (max ${fmt(cap)})` : ''}`,
   };
 }
@@ -68,7 +69,8 @@ export const CARDS: Card[] = [
   up('multishot', '⋔', 'Split Shot', 'ยิงเพิ่ม +1 นัดต่อครั้ง (กระจาย)', 'multishot', (v) => v + 1),
   up('pierce', '➹', 'Piercing', 'กระสุนทะลุศัตรูได้ +1 ตัว', 'pierce', (v) => v + 1),
   up('speed', '👟', 'Swift Feet', 'ความเร็วเคลื่อนที่ +10%', 'speed', (v) => v + PLAYER_BASE.speed * 0.1),
-  up('maxhp', '❤', 'Vitality', 'HP สูงสุด +3', 'maxHp', (v) => v + 3),
+  // the extra max HP comes filled: current HP rises by the same amount
+  up('maxhp', '❤', 'Vitality', 'HP สูงสุด +3 และ HP ปัจจุบัน +3', 'maxHp', (v) => v + 3, (_s, heal, gained) => heal(gained)),
   {
     id: 'dashcd', icon: '⚡', name: 'Quick Step', desc: 'คูลดาวน์ Dash −20%',
     available: (s) => s.dashCooldown > STAT_CAPS.dashCooldown + 1e-6,
