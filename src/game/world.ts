@@ -3,6 +3,7 @@
 import { MonsterKind, PLAYER_BASE } from './config';
 import type { Monster } from './monster';
 import type { Player } from './player';
+import type { FxState } from './bossfx';
 
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; }
 /** Hostile projectile (Spitter acid, boss orbs). */
@@ -25,6 +26,8 @@ export interface World {
   summon: Summon | null;
   shake: number;
   banner: Banner | null;
+  /** Visual-only boss effects (rings, cracks, flashes …). */
+  fx: FxState;
   hurtPlayer(dmg: number, fromX: number, fromY: number, knockback: boolean): boolean;
   /** Unavoidable hit (ignores dash / i-frames) that can't take the player below 1 HP. */
   crushPlayer(dmg: number): void;

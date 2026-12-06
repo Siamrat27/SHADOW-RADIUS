@@ -56,6 +56,8 @@ export interface MonsterDef {
   boss?: boolean;
   /** Name shown on the boss bar / banner when it differs from `name` (twin bosses). */
   title?: string;
+  /** Boss intro subtitle. */
+  epithet?: string;
 }
 
 export const MONSTERS: Record<MonsterKind, MonsterDef> = {
@@ -66,14 +68,14 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Rushes next to you, then explodes after a 2 s fuse (2-tile radius). Self-destruct gives no EXP.
   bomber: { name: 'Bomber', speed: 10, dmg: 10, hp: 1, exp: 4, gauge: 3, skill: 'Self-Destruct', radius: 0.34, color: '#e0632a', attackRange: 2, windup: 2, cooldown: 0 },
   // Stage 1 boss — Body Size 3x3 (radius 1.5)
-  juggernaut: { name: 'Dread Juggernaut', speed: 3, dmg: 5, hp: 150, exp: 50, gauge: 0, skill: 'Cleave / Rampage Dash / Seismic Slam / Bloodlust', radius: 1.5, color: '#5b3a2e', attackRange: 1, windup: 0.6, cooldown: 1.2, boss: true },
+  juggernaut: { name: 'Dread Juggernaut', speed: 3, dmg: 5, hp: 150, exp: 50, gauge: 0, skill: 'Cleave / Rampage Dash / Seismic Slam / Bloodlust', radius: 1.5, color: '#5b3a2e', attackRange: 1, windup: 0.6, cooldown: 1.2, boss: true, epithet: 'ป้อมปราการเดินได้ ผู้บดขยี้ทุกสิ่ง' },
   // Stage 2 boss — slow, tanky, hits hard. Body Size ~3x3
   // Stage 3 boss — fast hunter: scythe sweeps, teleports behind you, turns invisible
-  reaper: { name: 'Hollow Reaper', speed: 3.2, dmg: 8, hp: 600, exp: 150, gauge: 0, skill: 'Reaper Sweep / Shadow Step / Veil / Bloodlust', radius: 1.2, color: '#1d2b2e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
+  reaper: { name: 'Hollow Reaper', speed: 3.2, dmg: 8, hp: 600, exp: 150, gauge: 0, skill: 'Reaper Sweep / Shadow Step / Veil / Bloodlust', radius: 1.2, color: '#1d2b2e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้เก็บเกี่ยววิญญาณจากเงามืด' },
   // Stage 4 boss — Eclipse Twins. One shared HP pool (stored on Sol); hit either twin.
-  sol: { name: 'Sol', title: 'Eclipse Twins', speed: 3, dmg: 9, hp: 1600, exp: 200, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Twin Fang / Solar Lunge / Total Eclipse', radius: 1.2, color: '#c98a1e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
+  sol: { name: 'Sol', title: 'Eclipse Twins', epithet: 'สุริยะและจันทรา ผู้กลืนกินแสงสุดท้าย', speed: 3, dmg: 9, hp: 1600, exp: 200, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Twin Fang / Solar Lunge / Total Eclipse', radius: 1.2, color: '#c98a1e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
   luna: { name: 'Luna', title: 'Eclipse Twins', speed: 1.8, dmg: 6, hp: 1600, exp: 0, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Moon Bolt / Crescent Rain / Total Eclipse', radius: 1.0, color: '#8f86c9', attackRange: 0, windup: 0, cooldown: 0, boss: true },
-  warden: { name: 'Abyss Warden', speed: 1.2, dmg: 7, hp: 320, exp: 100, gauge: 0, skill: 'Orb Nova / Abyss Beam / Bloodlust', radius: 1.6, color: '#2b2350', attackRange: 0, windup: 0, cooldown: 0, boss: true },
+  warden: { name: 'Abyss Warden', speed: 1.2, dmg: 7, hp: 320, exp: 100, gauge: 0, skill: 'Orb Nova / Abyss Beam / Bloodlust', radius: 1.6, color: '#2b2350', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ดวงตาแห่งห้วงเหว ผู้จ้องมองไม่เคยหลับ' },
 };
 
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */

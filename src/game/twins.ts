@@ -9,9 +9,11 @@ import { MAP_SIZE, TWINS } from './config';
 import { bossAtk } from './boss';
 import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
+import { fxDecal, fxFlash, fxGhost, fxRing, fxSlash } from './bossfx';
 
 const E = TWINS.eclipse;
 const GOLD = '#ffc24a', SILVER = '#cfc8ff';
+const i2c = (a: number) => (Math.floor(a * 10) % 2 ? GOLD : SILVER);
 
 /** Called right after Sol spawns: brings Luna in beside it and links the pair. */
 export function spawnLuna(w: World, sol: Monster) {
@@ -41,6 +43,10 @@ function startGather(w: World, sol: Monster) {
   if (luna) { luna.state = 'gather'; luna.marks.length = 0; }
   w.banner = { text: '⚠ TOTAL ECLIPSE ⚠', sub: 'ยิงแกนให้โดนครบก่อนระเบิด!', color: '#ffc24a', life: 2.5 };
   w.shake = 0.6;
+  const mx = luna ? (sol.x + luna.x) / 2 : sol.x, my = luna ? (sol.y + luna.y) / 2 : sol.y;
+  fxRing(w.fx, mx, my, 7, GOLD, 0.9, 0.3);
+  fxRing(w.fx, mx, my, 5, SILVER, 0.7, 0.2);
+  fxFlash(w.fx, '#000000', 0.35);
   audio.sfx('warning');
 }
 
@@ -79,6 +85,11 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
       sol.spiralT = 0.3; sol.novaCd = 0.8; sol.spiralAng = Math.random() * 7;
       w.shake = 0.8;
       for (let i = 0; i < 50; i++) w.burst(mx, my, i % 2 ? GOLD : SILVER, 1);
+      fxRing(w.fx, mx, my, 9, GOLD, 0.8, 0.4);
+      fxRing(w.fx, mx, my, 6, '#ffffff', 0.5, 0.15);
+      fxDecal(w.fx, mx, my, 4, 'crack', GOLD, 8);
+      fxDecal(w.fx, mx, my, 3.5, 'scorch', 'rgba(20,10,0,0.85)', 8);
+      fxFlash(w.fx, GOLD, 0.4);
       audio.sfx('roar');
     }
     return true;
@@ -92,6 +103,7 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
       sol.spiralT += E.ring.every;
       sol.spiralAng += 0.27;
       for (let i = 0; i < E.ring.count; i++) shoot(w, sol.x, sol.y, sol.spiralAng + (i / E.ring.count) * Math.PI * 2, E.ring.speed, Math.max(1, Math.round(atk * E.ring.mult)), 0.24, i % 2 ? GOLD : SILVER);
+      fxRing(w.fx, sol.x, sol.y, 2.6, i2c(sol.spiralAng), 0.3, 0.12);
       audio.sfx('spit', 0.2);
     }
     sol.novaCd -= dt;
@@ -105,6 +117,10 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
       w.banner = { text: 'ECLIPSE BROKEN', sub: `มึน ${E.stun} วินาที · รับดาเมจ +${Math.round((E.vulnMult - 1) * 100)}%`, color: '#7dffb0', life: 2 };
       for (let i = 0; i < 60; i++) w.burst(sol.x, sol.y, i % 2 ? GOLD : '#fff', 1);
       w.shake = 0.6;
+      fxFlash(w.fx, '#ffffff', 0.55);
+      fxRing(w.fx, sol.x, sol.y, 10, '#7dffb0', 0.8, 0.35);
+      fxRing(w.fx, sol.x, sol.y, 6, GOLD, 0.6, 0.25);
+      fxRing(w.fx, sol.x, sol.y, 3, '#ffffff', 0.4, 0.15);
       audio.sfx('bossdown');
       sol.vuln = E.stun;
       split(w, sol, E.stun);
@@ -116,6 +132,10 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
         w.particles.push({ x: sol.x, y: sol.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.7, max: 0.7, color: i % 3 ? '#1a0f05' : GOLD, size: 0.3 });
       }
       w.shake = 1.4;
+      fxFlash(w.fx, '#ffffff', 1);
+      for (const [rad, life, col] of [[18, 1.1, GOLD], [13, 0.9, '#ff4d5e'], [8, 0.7, '#ffffff'], [24, 1.4, SILVER]] as [number, number, string][]) fxRing(w.fx, sol.x, sol.y, rad, col, life, 0.6);
+      fxDecal(w.fx, sol.x, sol.y, 7, 'scorch', 'rgba(15,6,0,0.9)', 10);
+      fxDecal(w.fx, sol.x, sol.y, 8, 'crack', '#ff9a3a', 10);
       w.banner = { text: 'ECLIPSE BURST', sub: '', color: '#ff4d5e', life: 1.6 };
       audio.sfx('boom'); audio.sfx('roar');
       split(w, sol, 0);
@@ -163,6 +183,9 @@ export function updateSol(w: World, m: Monster, dt: number) {
           const a = a0 + rand(-S.fang.halfAngle, S.fang.halfAngle), rr = rand(def.radius, reach);
           w.particles.push({ x: m.x + Math.cos(a) * rr, y: m.y + Math.sin(a) * rr, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3, life: 0.25, max: 0.25, color: GOLD, size: 0.13 });
         }
+        const fcol = m.enraged ? '#ff4d5e' : GOLD;
+        fxSlash(w.fx, m.x, m.y, a0 + (m.dashLeft === 2 ? -0.15 : 0.15), reach, S.fang.halfAngle * 2, fcol, 0.25, 0.6);
+        fxSlash(w.fx, m.x, m.y, a0, reach * 0.72, S.fang.halfAngle * 2, '#fff3c0', 0.2, 0.3);
         audio.sfx('slash', 0.1);
         m.dashLeft--;
         if (m.dashLeft > 0) { m.t = m.castT = S.fang.second; m.lockX = nx; m.lockY = ny; }
@@ -174,7 +197,11 @@ export function updateSol(w: World, m: Monster, dt: number) {
       m.t -= dt;
       if (m.t > 0.25) { m.lockX = nx; m.lockY = ny; }
       m.faceX = m.lockX; m.faceY = m.lockY;
-      if (m.t <= 0) { m.state = 'dash'; m.dashLen = 0; m.dashHit = false; audio.sfx('dash'); }
+      if (m.t <= 0) {
+        m.state = 'dash'; m.dashLen = 0; m.dashHit = false; audio.sfx('dash');
+        fxRing(w.fx, m.x, m.y, 3, GOLD, 0.4, 0.25);
+        fxFlash(w.fx, GOLD, 0.1);
+      }
       break;
     }
     case 'dash': {
@@ -185,9 +212,12 @@ export function updateSol(w: World, m: Monster, dt: number) {
         w.hurtPlayer(Math.round(atk * S.lunge.mult), m.x, m.y, true);
       }
       if (Math.random() < 0.8) w.particles.push({ x: m.x, y: m.y, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.3, max: 0.3, color: GOLD, size: 0.16 });
+      fxGhost(w.fx, m.x, m.y, def.radius, m.enraged ? '#ff4d5e' : '#ff9a2a', 0.3);
+      if (Math.random() < 0.25) fxDecal(w.fx, m.x + rand(-0.4, 0.4), m.y + rand(-0.4, 0.4), 1.1, 'scorch', 'rgba(40,14,0,0.7)', 3);
       const r = def.radius;
       if (m.dashLen >= S.lunge.dist || m.x <= r || m.y <= r || m.x >= MAP_SIZE - r || m.y >= MAP_SIZE - r) {
         m.state = 'recover'; m.t = S.lunge.recover; m.rampCd = S.lunge.cooldown;
+        fxRing(w.fx, m.x, m.y, 3.5, GOLD, 0.45, 0.3);
       }
       break;
     }
@@ -217,6 +247,9 @@ export function updateLuna(w: World, m: Monster, dt: number) {
       const a = Math.random() * Math.PI * 2, v = rand(1, 4);
       w.particles.push({ x: k.x, y: k.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.35, max: 0.35, color: i % 2 ? SILVER : '#7a6cff', size: 0.16 });
     }
+    fxRing(w.fx, k.x, k.y, L.rain.radius * 1.5, SILVER, 0.4, 0.22);
+    fxRing(w.fx, k.x, k.y, L.rain.radius * 0.9, '#7a6cff', 0.3, 0.15);
+    fxDecal(w.fx, k.x, k.y, L.rain.radius * 0.9, 'crack', '#a89cff', 3);
     audio.sfx('slam', 0.15);
     return false;
   });
@@ -243,6 +276,7 @@ export function updateLuna(w: World, m: Monster, dt: number) {
     if (m.novaWarn <= 0) {
       const a0 = Math.atan2(dy, dx);
       for (let i = 0; i < L.bolt.count; i++) shoot(w, m.x + nx * def.radius, m.y + ny * def.radius, a0 + (i - (L.bolt.count - 1) / 2) * L.bolt.spread, L.bolt.speed, Math.max(1, Math.round(atk * L.bolt.mult)), L.bolt.radius, SILVER, L.bolt.maxDist);
+      fxRing(w.fx, m.x + nx * def.radius, m.y + ny * def.radius, 1.4, SILVER, 0.25, 0.12);
       audio.sfx('spit', 0.1);
     }
   } else if (m.novaCd <= 0 && dist < L.bolt.maxDist) {
@@ -269,6 +303,22 @@ export function drawSol(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.strokeStyle = gather ? `rgba(255,220,120,${0.5 + 0.5 * pulse})` : `rgba(220,200,255,${0.12 + 0.1 * pulse})`;
     ctx.lineWidth = gather ? 0.25 : 0.06;
     ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(luna.x, luna.y); ctx.stroke();
+    // crackling arcs along the bond
+    const dx = luna.x - m.x, dy = luna.y - m.y, len = Math.hypot(dx, dy) || 1;
+    const qx = -dy / len, qy = dx / len, segs = Math.max(4, Math.round(len / 0.8));
+    ctx.save();
+    ctx.shadowColor = gather ? GOLD : SILVER; ctx.shadowBlur = 12;
+    ctx.lineWidth = gather ? 0.1 : 0.04; ctx.lineJoin = 'round';
+    for (let arc = 0; arc < (gather ? 3 : 1); arc++) {
+      ctx.strokeStyle = arc % 2 ? `rgba(255,230,160,${0.5 + 0.4 * pulse})` : `rgba(230,220,255,${(gather ? 0.7 : 0.35) * (0.5 + 0.5 * pulse)})`;
+      ctx.beginPath(); ctx.moveTo(m.x, m.y);
+      for (let i = 1; i < segs; i++) {
+        const t = i / segs, off = (Math.random() - 0.5) * (gather ? 0.9 : 0.5) * Math.sin(t * Math.PI);
+        ctx.lineTo(m.x + dx * t + qx * off, m.y + dy * t + qy * off);
+      }
+      ctx.lineTo(luna.x, luna.y); ctx.stroke();
+    }
+    ctx.restore();
   }
   if (m.state === 'core') { drawCore(ctx, m); return; }
 
@@ -279,6 +329,12 @@ export function drawSol(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.arc(m.x, m.y, reach, a - S.fang.halfAngle, a + S.fang.halfAngle); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = `rgba(255,190,90,${0.4 + 0.5 * k})`; ctx.lineWidth = 0.06;
     ctx.beginPath(); ctx.arc(m.x, m.y, reach, a - S.fang.halfAngle, a + S.fang.halfAngle); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,230,150,${0.2 + 0.5 * k})`; ctx.lineWidth = 0.05;
+    for (const off of [-0.5, 0, 0.5]) {
+      const sa = a + off * S.fang.halfAngle;
+      ctx.beginPath(); ctx.moveTo(m.x + Math.cos(sa) * r, m.y + Math.sin(sa) * r);
+      ctx.lineTo(m.x + Math.cos(sa) * (r + (reach - r) * k), m.y + Math.sin(sa) * (r + (reach - r) * k)); ctx.stroke();
+    }
   }
   if (m.state === 'telegraph') {
     const k = 1 - m.t / m.castT;
@@ -286,15 +342,56 @@ export function drawSol(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.setLineDash([0.4, 0.25]);
     ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + m.lockX * (S.lunge.dist + r), m.y + m.lockY * (S.lunge.dist + r)); ctx.stroke();
     ctx.setLineDash([]);
+    const L2 = S.lunge.dist + r, hw = r * (0.6 + 0.4 * k);
+    const lx = -m.lockY, ly = m.lockX;
+    ctx.strokeStyle = `rgba(255,120,40,${0.4 + 0.5 * k})`; ctx.lineWidth = 0.05;
+    for (const sd of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(m.x + lx * hw * sd, m.y + ly * hw * sd);
+      ctx.lineTo(m.x + m.lockX * L2 + lx * hw * sd, m.y + m.lockY * L2 + ly * hw * sd); ctx.stroke();
+    }
+    ctx.strokeStyle = `rgba(255,240,200,${0.3 + 0.6 * k})`; ctx.lineWidth = 0.09;
+    for (let i = 0; i < 5; i++) {
+      const t = ((i / 5) + now / 500) % 1, cx = m.x + m.lockX * L2 * t, cy = m.y + m.lockY * L2 * t;
+      ctx.beginPath();
+      ctx.moveTo(cx + lx * hw * 0.6 - m.lockX * 0.4, cy + ly * hw * 0.6 - m.lockY * 0.4);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx - lx * hw * 0.6 - m.lockX * 0.4, cy - ly * hw * 0.6 - m.lockY * 0.4);
+      ctx.stroke();
+    }
+  }
+  // solar flare corona behind the body
+  {
+    const hot = m.enraged, fl = m.state === 'dash' || m.state === 'telegraph' ? 1.5 : 1;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + now / 1400;
+      const l = r * (1.35 + 0.35 * Math.sin(now / 110 + i * 2.3)) * fl;
+      const w0 = 0.2;
+      ctx.fillStyle = hot ? 'rgba(255,60,60,0.35)' : 'rgba(255,150,40,0.35)';
+      ctx.beginPath();
+      ctx.moveTo(m.x + Math.cos(a - w0) * r * 0.9, m.y + Math.sin(a - w0) * r * 0.9);
+      ctx.quadraticCurveTo(m.x + Math.cos(a) * l * 0.9, m.y + Math.sin(a) * l * 0.9 - 0.15, m.x + Math.cos(a) * l, m.y + Math.sin(a) * l);
+      ctx.quadraticCurveTo(m.x + Math.cos(a) * l * 0.9, m.y + Math.sin(a) * l * 0.9 + 0.15, m.x + Math.cos(a + w0) * r * 0.9, m.y + Math.sin(a + w0) * r * 0.9);
+      ctx.fill();
+    }
+    ctx.restore();
   }
   drawTwinBody(ctx, m, GOLD, '#7a4a0e', now);
   // twin blades
   const fx = m.faceX, fy = m.faceY, px = -fy, py = fx;
-  ctx.strokeStyle = m.state === 'windup' ? '#fff3c0' : '#e8d9a8'; ctx.lineWidth = 0.13; ctx.lineCap = 'round';
+  ctx.save();
+  ctx.shadowColor = m.enraged ? '#ff2a4a' : GOLD; ctx.shadowBlur = m.state === 'windup' ? 14 : 8;
+  ctx.lineCap = 'round';
   for (const s of [-1, 1]) {
     const bx = m.x + px * r * 0.8 * s, by = m.y + py * r * 0.8 * s;
-    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + fx * r * 1.1 + px * r * 0.25 * s, by + fy * r * 1.1 + py * r * 0.25 * s); ctx.stroke();
+    const ex = bx + fx * r * 1.35 + px * r * 0.35 * s, ey = by + fy * r * 1.35 + py * r * 0.35 * s;
+    ctx.strokeStyle = '#6a3c08'; ctx.lineWidth = 0.2;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = m.state === 'windup' ? '#fff3c0' : '#ffd77a'; ctx.lineWidth = 0.1;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
   }
+  ctx.restore();
 }
 
 export function drawLuna(ctx: CanvasRenderingContext2D, m: Monster) {
@@ -308,8 +405,34 @@ export function drawLuna(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.beginPath(); ctx.arc(k.x, k.y, L.rain.radius * f, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(220,210,255,0.8)'; ctx.lineWidth = 0.05;
     ctx.beginPath(); ctx.arc(k.x, k.y, L.rain.radius, 0, 7); ctx.stroke();
+    // a crescent shard plunging from the sky onto the mark
+    const h = (1 - f) * (1 - f) * 9;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, f * 2);
+    ctx.strokeStyle = 'rgba(200,190,255,0.35)'; ctx.lineWidth = 0.12;
+    ctx.beginPath(); ctx.moveTo(k.x, k.y - h - 1.6); ctx.lineTo(k.x, k.y - h); ctx.stroke();
+    ctx.shadowColor = SILVER; ctx.shadowBlur = 12;
+    ctx.fillStyle = '#eeeaff';
+    ctx.beginPath(); ctx.arc(k.x, k.y - h, 0.38, 0, 7); ctx.fill();
+    ctx.fillStyle = '#2a2350';
+    ctx.beginPath(); ctx.arc(k.x + 0.16, k.y - h - 0.08, 0.32, 0, 7); ctx.fill();
+    ctx.restore();
   }
   if (m.hidden) return;
+  // cold halo with turning runes
+  ctx.save();
+  ctx.shadowColor = m.enraged ? '#ff4d6d' : SILVER; ctx.shadowBlur = 12;
+  ctx.strokeStyle = m.enraged ? 'rgba(255,110,140,0.55)' : 'rgba(210,200,255,0.5)'; ctx.lineWidth = 0.05;
+  ctx.beginPath(); ctx.arc(m.x, m.y, r * 1.75, 0, 7); ctx.stroke();
+  ctx.setLineDash([0.15, 0.3]);
+  ctx.beginPath(); ctx.arc(m.x, m.y, r * 2.0, now / 1500, now / 1500 + 7); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = m.enraged ? 'rgba(255,140,170,0.8)' : 'rgba(230,225,255,0.8)';
+  for (let i = 0; i < 6; i++) {
+    const a = -now / 1200 + (i / 6) * Math.PI * 2, rx = m.x + Math.cos(a) * r * 1.75, ry = m.y + Math.sin(a) * r * 1.75;
+    ctx.beginPath(); ctx.moveTo(rx, ry - 0.14); ctx.lineTo(rx + 0.08, ry); ctx.lineTo(rx, ry + 0.14); ctx.lineTo(rx - 0.08, ry); ctx.fill();
+  }
+  ctx.restore();
   drawTwinBody(ctx, m, SILVER, '#3a3170', now);
   // orbiting crescent + bolt charge
   const a = now / 500;
@@ -319,8 +442,13 @@ export function drawLuna(ctx: CanvasRenderingContext2D, m: Monster) {
   ctx.fillStyle = '#05070a'; ctx.beginPath(); ctx.arc(cx + 0.12, cy - 0.06, 0.26, 0, 7); ctx.fill();
   if (m.novaWarn > 0) {
     const k = 1 - m.novaWarn / L.bolt.windup;
+    ctx.save();
+    ctx.shadowColor = SILVER; ctx.shadowBlur = 14;
     ctx.fillStyle = `rgba(230,225,255,${0.4 + 0.5 * k})`;
     ctx.beginPath(); ctx.arc(m.x + m.faceX * r, m.y + m.faceY * r, 0.15 + 0.25 * k, 0, 7); ctx.fill();
+    ctx.strokeStyle = `rgba(200,190,255,${0.6 * k})`; ctx.lineWidth = 0.04;
+    ctx.beginPath(); ctx.arc(m.x + m.faceX * r, m.y + m.faceY * r, 0.9 * (1 - k) + 0.3, 0, 7); ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -376,9 +504,47 @@ function drawCore(ctx: CanvasRenderingContext2D, m: Monster) {
     const a = (i / 16) * Math.PI * 2 + now / 600, l = R * (1.15 + 0.25 * Math.sin(now / 90 + i * 1.7));
     ctx.beginPath(); ctx.moveTo(m.x + Math.cos(a) * R, m.y + Math.sin(a) * R); ctx.lineTo(m.x + Math.cos(a) * l, m.y + Math.sin(a) * l); ctx.stroke();
   }
-  // black sun
+  // light being sucked into it
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 18; i++) {
+    const a = i * 2.39996 + now / 2000, t = ((now / 700 + i * 0.37) % 1);
+    const d0 = R * (4.5 - 3.2 * t), d1 = d0 + 0.7;
+    ctx.strokeStyle = i % 2 ? `rgba(255,200,90,${0.5 * t})` : `rgba(200,190,255,${0.5 * t})`; ctx.lineWidth = 0.06;
+    ctx.beginPath(); ctx.moveTo(m.x + Math.cos(a) * d1, m.y + Math.sin(a) * d1); ctx.lineTo(m.x + Math.cos(a) * d0, m.y + Math.sin(a) * d0); ctx.stroke();
+  }
+  ctx.restore();
+  // turning rune rings
+  ctx.save();
+  ctx.strokeStyle = `rgba(255,210,120,${0.4 + 0.4 * k})`; ctx.lineWidth = 0.05;
+  for (const [rad, dir, n] of [[R * 2.1, 1, 12], [R * 2.6, -1, 18]] as [number, number, number][]) {
+    ctx.beginPath(); ctx.arc(m.x, m.y, rad, 0, 7); ctx.stroke();
+    for (let i = 0; i < n; i++) {
+      const a = dir * now / 900 + (i / n) * Math.PI * 2;
+      const rx = m.x + Math.cos(a) * rad, ry = m.y + Math.sin(a) * rad;
+      ctx.beginPath(); ctx.moveTo(rx - Math.cos(a) * 0.2, ry - Math.sin(a) * 0.2); ctx.lineTo(rx + Math.cos(a) * 0.2, ry + Math.sin(a) * 0.2); ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // black sun (throbs faster as the burst nears)
+  const throb = 1 + 0.05 * Math.sin(now / (120 - 80 * k));
+  ctx.save();
+  ctx.shadowColor = GOLD; ctx.shadowBlur = 14;
   ctx.fillStyle = m.flash > 0 ? '#3a2a10' : '#05070a';
-  ctx.beginPath(); ctx.arc(m.x, m.y, R, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(m.x, m.y, R * throb, 0, 7); ctx.fill();
+  ctx.restore();
+  // cracks spread across it as the shield fails
+  const broken = 1 - clamp(m.coreLeft / m.coreMax, 0, 1);
+  if (broken > 0) {
+    ctx.strokeStyle = `rgba(160,255,200,${0.5 + 0.5 * broken})`; ctx.lineWidth = 0.05;
+    const nc = Math.ceil(broken * 7);
+    for (let i = 0; i < nc; i++) {
+      let a = i * 0.9 + 0.3, d = 0, cx = m.x, cy = m.y;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      while (d < R * 0.95) { d += 0.3; a += Math.sin(i * 7 + d * 5) * 0.4; cx = m.x + Math.cos(a) * d; cy = m.y + Math.sin(a) * d; ctx.lineTo(cx, cy); }
+      ctx.stroke();
+    }
+  }
   // shield ring (what's left to break)
   const shield = clamp(m.coreLeft / m.coreMax, 0, 1);
   ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 0.18;

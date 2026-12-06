@@ -2,11 +2,12 @@
 // Player / monster / boss / card logic lives in their own modules.
 import { audio } from '../audio';
 import { forceEclipse } from './twins';
+import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, updateFx } from './bossfx';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  DIFFICULTY, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
+  BOSS, DIFFICULTY, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
@@ -62,6 +63,9 @@ export class Game implements World {
   summon: Summon | null = null;
   shake = 0;
   banner: Banner | null = null;
+  fx: FxState = createFx();
+  /** Boss HP shown by the lagging 'recent damage' part of the boss bar. */
+  private bossTrail = 0;
 
   private bullets: Bullet[] = [];
   private texts: FloatText[] = [];
@@ -290,6 +294,8 @@ export class Game implements World {
     }
     this.updateBullets(dt);
     this.updateDrops(dt);
+    updateFx(this.fx, dt);
+    if (this.boss) this.bossTrail = Math.max(this.boss.hp, this.bossTrail - Math.max(this.boss.maxHp * 0.25, this.bossTrail - this.boss.hp) * dt * 1.5);
     this.updateFx(dt);
     if (this.dev) {
       if (this.boss && this.boss !== this.seenBoss) {
@@ -448,10 +454,25 @@ export class Game implements World {
     // world space: 1 unit = 1 tile
     ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (w / 2 - camX * S), dpr * (h / 2 - camY * S));
     this.drawGround();
+    drawGroundFx(ctx, this.fx);
 
     const visible = (x: number, y: number) => Math.hypot(x - p.x, y - p.y) < p.vision + 1;
 
     // acid
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (const a of this.acids) {
+      if (!visible(a.x, a.y)) continue;
+      // glow halo and a short streak behind the shot (visual only)
+      const sp = Math.hypot(a.vx, a.vy) || 1, tl = Math.min(0.9, sp * 0.06);
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = a.color; ctx.lineWidth = a.radius * 1.4;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x - (a.vx / sp) * tl, a.y - (a.vy / sp) * tl); ctx.stroke();
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(a.x, a.y, a.radius * 2, 0, 7); ctx.fill();
+    }
+    ctx.restore();
     for (const a of this.acids) {
       if (!visible(a.x, a.y)) continue;
       ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(a.x, a.y, a.radius, 0, 7); ctx.fill();
@@ -505,6 +526,7 @@ export class Game implements World {
       ctx.beginPath(); ctx.moveTo(b.x - (b.vx / l) * 0.35, b.y - (b.vy / l) * 0.35); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
 
+    drawAirFx(ctx, this.fx);
     if (this.state !== 'over') drawPlayer(ctx, p);
     if (frozen) { // shrinking ring = time left before monsters move again
       ctx.strokeStyle = 'rgba(140,200,255,0.8)'; ctx.lineWidth = 0.07;
@@ -528,6 +550,8 @@ export class Game implements World {
     fog.addColorStop(1, 'rgba(3,4,7,1)');
     ctx.fillStyle = fog;
     ctx.fillRect(0, 0, w, h);
+
+    drawScreenFx(ctx, this.fx, w, h, this.boss, !!this.boss && (this.boss.state === 'gather' || this.boss.state === 'core'));
 
     // low hp vignette
     if (p.hp / p.maxHp <= 0.3 && this.state !== 'over') {
@@ -634,24 +658,25 @@ export class Game implements World {
     // stage gauge / boss HP (top center)
     ctx.textAlign = 'center';
     const gw = Math.min(480, w * 0.5), gx = w / 2 - gw / 2, gy = pad;
-    panel(ctx, gx - 10, gy - 8, gw + 20, 72);
+    if (!this.boss) panel(ctx, gx - 10, gy - 8, gw + 20, 72);
     ctx.font = 'bold 12px system-ui, sans-serif';
     if (this.boss) {
       const b = this.boss;
-      ctx.fillStyle = b.enraged ? '#ff4040' : '#ff8a8a';
-      ctx.fillText(`STAGE ${this.stage} BOSS · ${(b.def.title ?? b.def.name).toUpperCase()}${b.enraged ? ' · BLOODLUST' : ''}`, w / 2, gy + 4);
-      bar(ctx, gx, gy + 13, gw, 16, b.hp / b.maxHp, b.enraged ? '#ff2a2a' : '#c4223b', '#2a0a10');
-      ctx.fillStyle = '#fff'; ctx.fillText(`${Math.max(0, Math.ceil(b.hp))} / ${b.maxHp}`, w / 2, gy + 21);
+      // phase marks on the bar: Bloodlust threshold (+ Eclipse thresholds for the twins)
+      const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
+      if (b.kind === 'sol') marks.push(...TWINS.eclipse.at);
+      drawBossBar(ctx, b, this.stage, this.bossTrail, w / 2, gy, gw, marks);
+      ctx.font = 'bold 12px system-ui, sans-serif';
       // shield panel under the bar: Reaper's Veil / Eclipse core
       const shield = b.veiled ? { text: 'VEILED · ยิงโดนเพื่อเปิดเผยตัว', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
         : b.state === 'core' ? { text: `ECLIPSE · ยิงโดนแกนอีก ${Math.max(0, b.coreLeft)} ครั้ง · ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / b.coreMax, color: '#7dffb0' }
         : b.vuln > 0 ? { text: `BROKEN · รับดาเมจ +${Math.round((TWINS.eclipse.vulnMult - 1) * 100)}%`, f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
         : null;
       if (shield) {
-        panel(ctx, gx + gw * 0.15, gy + 68, gw * 0.7, 34);
+        panel(ctx, gx + gw * 0.15, gy + 84, gw * 0.7, 34);
         ctx.fillStyle = shield.color; ctx.font = 'bold 11px system-ui, sans-serif';
-        ctx.fillText(shield.text, w / 2, gy + 79);
-        bar(ctx, gx + gw * 0.2, gy + 88, gw * 0.6, 7, shield.f, shield.color, '#0d2524');
+        ctx.fillText(shield.text, w / 2, gy + 95);
+        bar(ctx, gx + gw * 0.2, gy + 104, gw * 0.6, 7, shield.f, shield.color, '#0d2524');
         ctx.font = 'bold 12px system-ui, sans-serif';
       }
     } else if (this.summon) {
@@ -680,11 +705,11 @@ export class Game implements World {
       ctx.globalAlpha = 1;
       ctx.font = 'bold 12px system-ui, sans-serif';
     }
-    const t = Math.floor(this.elapsed);
+    const t = Math.floor(this.elapsed), infoY = this.boss ? gy + 68 : gy + 46;
     ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = '#fff';
-    ctx.fillText(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, w / 2 - 70, gy + 46);
+    ctx.fillText(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, w / 2 - 70, infoY);
     ctx.fillStyle = '#ffd27a';
-    ctx.fillText(`SCORE ${computeScore(this.exp, this.elapsed).toLocaleString()}`, w / 2 + 50, gy + 46);
+    ctx.fillText(`SCORE ${computeScore(this.exp, this.elapsed).toLocaleString()}`, w / 2 + 50, infoY);
 
     // minimap
     const mm = Math.min(140, w * 0.2), mx = w - mm - pad, my = pad;

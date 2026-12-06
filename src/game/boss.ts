@@ -7,9 +7,13 @@
 import { audio } from '../audio';
 import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, NIGHTMARE, REAPER, TWINS, WARDEN } from './config';
 import { drawLuna, drawSol, spawnLuna, updateLuna, updateSol } from './twins';
+import { fxDecal, fxFlash, fxGhost, fxIntro, fxRing, fxSlash } from './bossfx';
 import { drawReaper, updateReaper } from './reaper';
 import { type Monster, silence } from './monster';
 import { PR, Summon, World, clamp, rand } from './world';
+
+/** Accent colour per boss for the intro card. */
+const BOSS_COLOR: Partial<Record<string, string>> = { juggernaut: '#ff6a3a', warden: '#b26bff', reaper: '#6ff0e0', sol: '#ffc24a' };
 
 export function gaugeNeed(stage: number) {
   const n = stage - 1;
@@ -72,7 +76,12 @@ export function updateSummon(w: World, dt: number) {
   m.faceX = Math.sign(w.p.x - s.x) || 1; m.faceY = 0;
   w.boss = m;
   if (m.kind === 'sol') spawnLuna(w, m);
-  w.shake = 0.8;
+  w.shake = 1.2;
+  fxIntro(w.fx, (m.def.title ?? m.def.name).toUpperCase(), m.def.epithet ?? '', BOSS_COLOR[m.kind] ?? '#ff4d5e');
+  fxFlash(w.fx, '#fff', 0.6);
+  fxRing(w.fx, s.x, s.y, 9, '#ff3344', 0.8, 0.3);
+  fxRing(w.fx, s.x, s.y, 5, '#ffb347', 0.6, 0.2);
+  fxDecal(w.fx, s.x, s.y, 3.2, 'crack', '#ff5a2a', 9);
   for (let i = 0; i < 50; i++) w.burst(s.x, s.y, i % 2 ? '#ff3344' : '#5b3a2e', 1);
   audio.sfx('roar');
 }
@@ -81,6 +90,10 @@ export function updateSummon(w: World, dt: number) {
 export function onBossKilled(w: World, m: Monster) {
   w.boss = null;
   w.stage++;
+  fxFlash(w.fx, '#fff', 0.75);
+  fxRing(w.fx, m.x, m.y, 12, '#ffd27a', 1, 0.35);
+  fxRing(w.fx, m.x, m.y, 7, '#ff4d5e', 0.7, 0.25);
+  fxDecal(w.fx, m.x, m.y, 3.5, 'scorch', 'rgba(20,8,4,0.85)', 10);
   // twin bosses die together
   for (const o of w.monsters) if (o.link === m) { o.hp = 0; for (let i = 0; i < 60; i++) w.burst(o.x, o.y, i % 2 ? o.def.color : '#ffd27a', 1); }
   // clear every projectile still in flight, with a small pop where each one was
@@ -116,6 +129,7 @@ export function updateBoss(w: World, m: Monster, dt: number) {
     w.shake = 0.6;
     audio.sfx('roar');
   }
+  bossAura(w, m);
   if (m.kind === 'warden') updateWarden(w, m, dt);
   else if (m.kind === 'reaper') updateReaper(w, m, dt);
   else if (m.kind === 'sol') updateSol(w, m, dt);
@@ -123,6 +137,24 @@ export function updateBoss(w: World, m: Monster, dt: number) {
   else updateJuggernaut(w, m, dt);
   m.x = clamp(m.x, m.def.radius, MAP_SIZE - m.def.radius);
   m.y = clamp(m.y, m.def.radius, MAP_SIZE - m.def.radius);
+}
+
+/** Ambient smoke / embers rising off each boss (visual only). */
+const AURA: Record<string, [string, string]> = {
+  juggernaut: ['#2a1a12', '#ff6a2a'], warden: ['#2a1f55', '#d08bff'], reaper: ['#0a1214', '#6ff0e0'], sol: ['#6a3a08', '#ffd27a'], luna: ['#2a2450', '#e6e0ff'],
+};
+function bossAura(w: World, m: Monster) {
+  if (m.hidden || m.veiled) return;
+  const [smoke, ember] = AURA[m.kind] ?? ['#222', '#f44'];
+  const r = m.def.radius;
+  if (Math.random() < 0.45) {
+    const a = Math.random() * Math.PI * 2;
+    w.particles.push({ x: m.x + Math.cos(a) * r * 0.8, y: m.y + Math.sin(a) * r * 0.6, vx: rand(-0.3, 0.3), vy: rand(-1.4, -0.6), life: 0.9, max: 0.9, color: smoke, size: rand(0.18, 0.32) });
+  }
+  if (Math.random() < (m.enraged ? 0.7 : 0.2)) {
+    const a = Math.random() * Math.PI * 2;
+    w.particles.push({ x: m.x + Math.cos(a) * r, y: m.y + Math.sin(a) * r * 0.7, vx: rand(-0.5, 0.5), vy: rand(-2.6, -1), life: 0.6, max: 0.6, color: m.enraged ? '#ff3a1a' : ember, size: rand(0.06, 0.12) });
+  }
 }
 
 export function drawBoss(ctx: CanvasRenderingContext2D, m: Monster) {
@@ -169,6 +201,7 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
           w.hurtPlayer(Math.round(atk * B.cleave.mult), m.x, m.y, false);
         }
         audio.sfx('hit');
+        fxSlash(w.fx, m.x, m.y, Math.atan2(m.lockY, m.lockX), def.radius + B.cleave.length * 0.8, 1.7, m.enraged ? '#ff5a3a' : '#ffb070', 0.25, 0.5);
         const cx = m.x + m.lockX * (def.radius + 0.5), cy = m.y + m.lockY * (def.radius + 0.5);
         for (let i = 0; i < 12; i++) w.burst(cx - m.lockY * rand(-1.5, 1.5), cy + m.lockX * rand(-1.5, 1.5), '#c9a27a', 1);
       }
@@ -189,8 +222,9 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
         w.hurtPlayer(Math.round(atk * B.rampage.mult), m.x, m.y, true);
       }
       if (Math.random() < 0.8) w.particles.push({ x: m.x - m.lockX * def.radius, y: m.y - m.lockY * def.radius, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.35, max: 0.35, color: '#8a6a50', size: 0.18 });
+      if (Math.random() < 0.6) fxGhost(w.fx, m.x, m.y, def.radius, m.enraged ? '#ff3a1a' : '#a8502a', 0.3);
       const hitWall = m.x <= def.radius || m.y <= def.radius || m.x >= MAP_SIZE - def.radius || m.y >= MAP_SIZE - def.radius;
-      if (hitWall) w.shake = Math.max(w.shake, 0.3);
+      if (hitWall) { w.shake = Math.max(w.shake, 0.3); fxRing(w.fx, m.x, m.y, 3, '#ffb070', 0.35); }
       if (m.t <= 0 || hitWall) {
         m.dashLeft--;
         if (m.dashLeft > 0) { m.state = 'telegraph'; m.t = B.rampage.retarget; }
@@ -202,9 +236,13 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
       m.t -= dt;
       if (m.t <= 0) {
         m.state = 'recover'; m.t = 0.5; m.slamCd = B.slam.cooldown;
-        w.shake = Math.max(w.shake, 0.5);
+        w.shake = Math.max(w.shake, 0.7);
         audio.sfx('slam');
         const h = B.slam.size / 2;
+        fxRing(w.fx, m.x, m.y, h * 1.45, '#ffb070', 0.55, 0.35);
+        fxRing(w.fx, m.x, m.y, h * 0.9, '#ff4a2a', 0.4, 0.25);
+        fxDecal(w.fx, m.x, m.y, h, 'crack', '#ff6a2a', 8);
+        fxFlash(w.fx, '#ff8a4a', 0.18);
         for (let i = 0; i < 40; i++) {
           const e = rand(-h, h), side = Math.floor(Math.random() * 4);
           const px = side < 2 ? e : side === 2 ? -h : h, py = side < 2 ? (side ? h : -h) : e;
@@ -224,11 +262,34 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
 export function drawSummon(ctx: CanvasRenderingContext2D, s: Summon) {
   const k = clamp(1 - s.t / BOSS.summonDelay, 0, 1);
   const R = 2.2;
-  const spin = performance.now() / 400;
+  const now = performance.now();
+  const spin = now / 400;
+  // dark pool spreading under the circle
+  const pool = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, R * 1.8);
+  pool.addColorStop(0, `rgba(60,0,8,${0.5 + 0.4 * k})`); pool.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = pool; ctx.beginPath(); ctx.arc(s.x, s.y, R * 1.8, 0, 7); ctx.fill();
   ctx.fillStyle = `rgba(120,0,15,${0.25 + 0.35 * k})`;
   ctx.beginPath(); ctx.arc(s.x, s.y, R * k, 0, 7); ctx.fill();
+
+  ctx.save();
+  ctx.shadowColor = '#ff2a3a'; ctx.shadowBlur = 12;
   ctx.strokeStyle = `rgba(255,60,70,${0.5 + 0.5 * k})`; ctx.lineWidth = 0.08;
   ctx.beginPath(); ctx.arc(s.x, s.y, R, 0, 7); ctx.stroke();
+  // outer rune band, counter-rotating
+  ctx.lineWidth = 0.04;
+  ctx.beginPath(); ctx.arc(s.x, s.y, R * 1.25, 0, 7); ctx.stroke();
+  for (let i = 0; i < 16; i++) {
+    const a = -spin * 0.6 + (i / 16) * Math.PI * 2;
+    const rx = s.x + Math.cos(a) * R * 1.125, ry = s.y + Math.sin(a) * R * 1.125;
+    const t = a + Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(rx - Math.cos(t) * 0.12, ry - Math.sin(t) * 0.12);
+    ctx.lineTo(rx + Math.cos(a) * 0.1, ry + Math.sin(a) * 0.1);
+    ctx.lineTo(rx + Math.cos(t) * 0.12, ry + Math.sin(t) * 0.12);
+    ctx.stroke();
+  }
+  // pentagram
+  ctx.lineWidth = 0.08;
   ctx.beginPath();
   for (let i = 0; i <= 5; i++) {
     const a = spin + (i * 2 * Math.PI * 2) / 5;
@@ -236,32 +297,61 @@ export function drawSummon(ctx: CanvasRenderingContext2D, s: Summon) {
     if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
   }
   ctx.stroke();
+  ctx.restore();
+
+  // pillar of red light rising as the summon completes
+  if (k > 0.35) {
+    const q = (k - 0.35) / 0.65, H = 7 * q, wdt = R * (0.25 + 0.5 * q);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const beam = ctx.createLinearGradient(s.x, s.y, s.x, s.y - H);
+    beam.addColorStop(0, `rgba(255,60,70,${0.55 * q})`); beam.addColorStop(1, 'rgba(255,60,70,0)');
+    ctx.fillStyle = beam;
+    ctx.fillRect(s.x - wdt / 2, s.y - H, wdt, H);
+    ctx.fillStyle = `rgba(255,220,220,${0.4 * q})`;
+    ctx.fillRect(s.x - wdt / 8, s.y - H * 0.8, wdt / 4, H * 0.8);
+    // embers sucked upward
+    for (let i = 0; i < 10; i++) {
+      const t = ((now / 900 + i * 0.13) % 1), ex = s.x + Math.sin(i * 12.9 + now / 300) * wdt * 0.6;
+      ctx.fillStyle = `rgba(255,140,120,${(1 - t) * q})`;
+      ctx.beginPath(); ctx.arc(ex, s.y - H * t, 0.06, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 function drawJuggernaut(ctx: CanvasRenderingContext2D, m: Monster) {
-  const def = m.def, r = def.radius, B = BOSS;
-  // --- telegraphs on the ground
+  const def = m.def, r = def.radius, B = BOSS, now = performance.now();
+  // --- telegraphs on the ground (same areas as the hitboxes)
   if (m.state === 'windup') {
     const k = 1 - m.t / B.cleave.windup;
     const fx = m.lockX, fy = m.lockY, sx = -fy, sy = fx;
     const near = r - 0.2, far = r + B.cleave.length, hw = B.cleave.width / 2;
+    const P = (f: number, s: number) => [m.x + fx * f + sx * s, m.y + fy * f + sy * s] as const;
     ctx.fillStyle = `rgba(255,40,40,${0.18 + 0.4 * k})`;
     ctx.beginPath();
-    ctx.moveTo(m.x + fx * near + sx * hw, m.y + fy * near + sy * hw);
-    ctx.lineTo(m.x + fx * far + sx * hw, m.y + fy * far + sy * hw);
-    ctx.lineTo(m.x + fx * far - sx * hw, m.y + fy * far - sy * hw);
-    ctx.lineTo(m.x + fx * near - sx * hw, m.y + fy * near - sy * hw);
+    ctx.moveTo(...P(near, hw)); ctx.lineTo(...P(far, hw)); ctx.lineTo(...P(far, -hw)); ctx.lineTo(...P(near, -hw));
     ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = `rgba(255,200,140,${0.4 + 0.6 * k})`; ctx.lineWidth = 0.05; ctx.stroke();
+    // three claw marks raking forward
+    ctx.strokeStyle = `rgba(255,230,200,${0.3 + 0.6 * k})`; ctx.lineWidth = 0.07; ctx.lineCap = 'round';
+    for (const s of [-0.9, 0, 0.9]) { ctx.beginPath(); ctx.moveTo(...P(near + 0.1, s)); ctx.lineTo(...P(near + (far - near) * k, s * 1.1)); ctx.stroke(); }
   }
   if (m.state === 'telegraph') {
     const total = m.dashLeft === B.rampage.count ? B.rampage.telegraph : B.rampage.retarget;
     const k = Math.min(1, 1 - m.t / total);
-    ctx.strokeStyle = `rgba(255,60,40,${0.2 + 0.5 * k})`; ctx.lineWidth = r * 2;
+    ctx.strokeStyle = `rgba(255,60,40,${0.2 + 0.4 * k})`; ctx.lineWidth = r * 2;
     ctx.lineCap = 'butt';
     ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + m.lockX * m.dashLen, m.y + m.lockY * m.dashLen); ctx.stroke();
-    ctx.strokeStyle = `rgba(255,200,80,${0.5 + 0.5 * k})`; ctx.lineWidth = 0.06; ctx.setLineDash([0.4, 0.3]);
-    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + m.lockX * m.dashLen, m.y + m.lockY * m.dashLen); ctx.stroke();
-    ctx.setLineDash([]);
+    // chevrons racing along the charge path
+    const sx = -m.lockY, sy = m.lockX, step = 1.4, off = (now / 1000 * 6) % step;
+    ctx.strokeStyle = `rgba(255,210,120,${0.45 + 0.55 * k})`; ctx.lineWidth = 0.12; ctx.lineJoin = 'miter';
+    for (let d = r + off; d < m.dashLen; d += step) {
+      const cx = m.x + m.lockX * d, cy = m.y + m.lockY * d, w2 = r * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - m.lockX * 0.4 + sx * w2, cy - m.lockY * 0.4 + sy * w2); ctx.lineTo(cx, cy); ctx.lineTo(cx - m.lockX * 0.4 - sx * w2, cy - m.lockY * 0.4 - sy * w2);
+      ctx.stroke();
+    }
   }
   if (m.state === 'slam') {
     const k = 1 - m.t / B.slam.charge, h = B.slam.size / 2;
@@ -269,51 +359,91 @@ function drawJuggernaut(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.fillRect(m.x - h, m.y - h, h * 2, h * 2);
     ctx.fillStyle = `rgba(255,60,60,${0.25 + 0.3 * k})`;
     ctx.fillRect(m.x - h * k, m.y - h * k, h * 2 * k, h * 2 * k);
-    ctx.strokeStyle = 'rgba(255,90,90,0.9)'; ctx.lineWidth = 0.08;
+    ctx.strokeStyle = `rgba(255,${120 + 100 * k},90,0.95)`; ctx.lineWidth = 0.08 + 0.08 * k;
     ctx.strokeRect(m.x - h, m.y - h, h * 2, h * 2);
+    // fissures spreading out from the boss as it charges
+    ctx.strokeStyle = `rgba(255,170,60,${0.4 + 0.6 * k})`; ctx.lineWidth = 0.07;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.4, L = h * k * (0.8 + 0.2 * Math.sin(i * 3.1));
+      ctx.beginPath(); ctx.moveTo(m.x, m.y);
+      ctx.lineTo(m.x + Math.cos(a + 0.2) * L * 0.5, m.y + Math.sin(a + 0.2) * L * 0.5);
+      ctx.lineTo(m.x + Math.cos(a) * L, m.y + Math.sin(a) * L); ctx.stroke();
+    }
   }
-  // --- body (3x3 armored brute)
-  const shakeX = m.state === 'slam' ? rand(-0.06, 0.06) : 0;
-  const x = m.x + shakeX, y = m.y + Math.sin(m.wobble * 3) * 0.03;
-  if (m.enraged) {
-    const a = 0.35 + 0.2 * Math.sin(performance.now() / 90);
-    const g = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 1.6);
-    g.addColorStop(0, `rgba(255,0,0,${a})`); g.addColorStop(1, 'rgba(255,0,0,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, 7); ctx.fill();
-  }
-  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.75, r * 1.05, r * 0.45, 0, 0, 7); ctx.fill();
+  // --- body (3x3 armored siege brute)
+  const shakeX = m.state === 'slam' ? rand(-0.08, 0.08) : 0;
+  const lift = m.state === 'slam' ? -0.25 * (1 - m.t / B.slam.charge) : 0; // rears up before slamming
+  const x = m.x + shakeX, y = m.y + Math.sin(m.wobble * 3) * 0.03 + lift;
+  const glowA = m.enraged ? 0.45 + 0.2 * Math.sin(now / 90) : 0.18 + 0.06 * Math.sin(now / 400);
+  const g = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 1.8);
+  g.addColorStop(0, m.enraged ? `rgba(255,20,0,${glowA})` : `rgba(255,110,40,${glowA})`); g.addColorStop(1, 'rgba(255,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.8, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.ellipse(m.x, m.y + r * 0.8, r * 1.1, r * 0.45, 0, 0, 7); ctx.fill();
   const ang = Math.atan2(m.faceY, m.faceX);
   ctx.save();
   ctx.translate(x, y); ctx.rotate(ang);
   const flash = m.flash > 0;
-  // shoulders / fists
-  ctx.fillStyle = flash ? '#fff' : '#3b2620';
-  for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(r * 0.35, s * r * 0.95, r * 0.42, 0, 7); ctx.fill(); }
+  // fists with iron knuckles
+  for (const s of [-1, 1]) {
+    ctx.fillStyle = flash ? '#fff' : '#2e1d18';
+    ctx.beginPath(); ctx.arc(r * 0.45, s * r * 0.98, r * 0.42, 0, 7); ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : '#8a8580';
+    for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.arc(r * 0.8, s * r * 0.98 + i * r * 0.18, r * 0.07, 0, 7); ctx.fill(); }
+  }
+  // spiked pauldrons
+  ctx.fillStyle = flash ? '#fff' : '#4a4440';
+  for (const s of [-1, 1]) {
+    ctx.beginPath(); ctx.arc(-r * 0.1, s * r * 0.72, r * 0.42, 0, 7); ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : '#cfc6b8';
+    for (let i = 0; i < 3; i++) {
+      const a = s * (Math.PI / 2) + (i - 1) * 0.6, bx = -r * 0.1 + Math.cos(a) * r * 0.38, by = s * r * 0.72 + Math.sin(a) * r * 0.38;
+      ctx.beginPath(); ctx.moveTo(bx + Math.cos(a + 1.2) * 0.12, by + Math.sin(a + 1.2) * 0.12); ctx.lineTo(bx + Math.cos(a) * 0.38, by + Math.sin(a) * 0.38); ctx.lineTo(bx + Math.cos(a - 1.2) * 0.12, by + Math.sin(a - 1.2) * 0.12); ctx.fill();
+    }
+    ctx.fillStyle = flash ? '#fff' : '#4a4440';
+  }
   // torso
-  ctx.fillStyle = flash ? '#fff' : (m.enraged ? '#7a2a1e' : def.color);
-  ctx.beginPath(); ctx.roundRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7, r * 0.35); ctx.fill();
-  ctx.strokeStyle = '#1a0f0b'; ctx.lineWidth = 0.08; ctx.stroke();
-  // armor plates
-  ctx.fillStyle = flash ? '#fff' : '#7d7470';
-  ctx.fillRect(-r * 0.6, -r * 0.55, r * 0.5, r * 1.1);
-  ctx.fillStyle = flash ? '#fff' : '#9a918c';
-  ctx.fillRect(-r * 0.05, -r * 0.7, r * 0.35, r * 1.4);
-  // horns
+  ctx.fillStyle = flash ? '#fff' : (m.enraged ? '#6a1e14' : def.color);
+  ctx.beginPath(); ctx.roundRect(-r * 0.85, -r * 0.8, r * 1.7, r * 1.6, r * 0.35); ctx.fill();
+  ctx.strokeStyle = '#140a07'; ctx.lineWidth = 0.09; ctx.stroke();
+  // armor plates with rivets
+  ctx.fillStyle = flash ? '#fff' : '#6d6560';
+  ctx.beginPath(); ctx.roundRect(-r * 0.65, -r * 0.55, r * 0.55, r * 1.1, 0.08); ctx.fill();
+  ctx.fillStyle = flash ? '#fff' : '#8f8680';
+  ctx.beginPath(); ctx.roundRect(-r * 0.02, -r * 0.62, r * 0.38, r * 1.24, 0.08); ctx.fill();
+  ctx.fillStyle = '#2a2420';
+  for (const [px, py] of [[-0.55, -0.42], [-0.55, 0.42], [-0.2, -0.42], [-0.2, 0.42], [0.1, -0.5], [0.1, 0.5]]) { ctx.beginPath(); ctx.arc(px * r, py * r, 0.05, 0, 7); ctx.fill(); }
+  // molten furnace core in the chest (glows hotter in Bloodlust)
+  const heat = m.enraged ? 1 : 0.55 + 0.25 * Math.sin(now / 300);
+  ctx.shadowColor = '#ff6a1a'; ctx.shadowBlur = 14;
+  ctx.strokeStyle = `rgba(255,${140 + 80 * heat},40,${0.6 + 0.4 * heat})`; ctx.lineWidth = 0.06;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.3, -r * 0.1); ctx.lineTo(-r * 0.12, 0.02); ctx.lineTo(-r * 0.35, r * 0.18);
+  ctx.moveTo(-r * 0.12, 0.02); ctx.lineTo(r * 0.05, -r * 0.2);
+  ctx.stroke();
+  ctx.fillStyle = `rgba(255,${160 + 80 * heat},60,${0.7 + 0.3 * heat})`;
+  ctx.beginPath(); ctx.arc(-r * 0.12, 0.02, r * 0.12, 0, 7); ctx.fill();
+  ctx.shadowBlur = 0;
+  // horns (curved)
   ctx.fillStyle = '#e6dccb';
   for (const s of [-1, 1]) {
     ctx.beginPath();
-    ctx.moveTo(r * 0.45, s * r * 0.35); ctx.lineTo(r * 1.15, s * r * 0.75); ctx.lineTo(r * 0.55, s * r * 0.6); ctx.fill();
+    ctx.moveTo(r * 0.45, s * r * 0.3);
+    ctx.quadraticCurveTo(r * 1.0, s * r * 0.4, r * 1.25, s * r * 0.95);
+    ctx.quadraticCurveTo(r * 0.85, s * r * 0.65, r * 0.55, s * r * 0.58);
+    ctx.fill();
   }
-  // eyes
+  // helm visor + burning eyes
+  ctx.fillStyle = '#1a1210'; ctx.beginPath(); ctx.roundRect(r * 0.42, -r * 0.34, r * 0.32, r * 0.68, 0.06); ctx.fill();
   const eye = m.state === 'chase' && !m.enraged ? '#ffb347' : '#ff2020';
-  ctx.fillStyle = eye; ctx.shadowColor = eye; ctx.shadowBlur = 0.4;
-  for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(r * 0.6, s * r * 0.22, r * 0.11, 0, 7); ctx.fill(); }
+  ctx.fillStyle = eye; ctx.shadowColor = eye; ctx.shadowBlur = 14;
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(r * 0.62, s * r * 0.17, r * 0.06, r * 0.11, 0, 0, 7); ctx.fill(); }
   ctx.shadowBlur = 0;
   ctx.restore();
 }
 
 // ======================================================================= Abyss Warden
 const ORB_COLOR = '#b26bff';
+const hotColor = (m: Monster) => (m.enraged ? '#ff4d7a' : ORB_COLOR);
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 /** Length of a ray from (x, y) at angle `a` until it hits the map edge. */
@@ -364,6 +494,7 @@ function updateWarden(w: World, m: Monster, dt: number) {
       const off = Math.random() * Math.PI * 2;
       for (let i = 0; i < W.nova.count; i++) fireOrb(w, m, off + (i / W.nova.count) * Math.PI * 2, orbDmg);
       audio.sfx('spit');
+      fxRing(w.fx, m.x, m.y, 4, hotColor(m), 0.45, 0.25);
     }
   } else if (m.novaCd <= 0 && dist < W.nova.range) {
     m.novaWarn = W.nova.windup;
@@ -374,7 +505,7 @@ function updateWarden(w: World, m: Monster, dt: number) {
   if (m.beamWarn > 0) {
     m.beamWarn -= dt;
     if (m.beamWarn > W.beam.lockTime) m.beamAng = toPlayer; // tracks you, then locks just before firing
-    if (m.beamWarn <= 0) { m.beamT = W.beam.duration; m.beamTick = 0; audio.sfx('roar', 1); }
+    if (m.beamWarn <= 0) { m.beamT = W.beam.duration; m.beamTick = 0; audio.sfx('roar', 1); fxFlash(w.fx, m.enraged ? '#ff2a5a' : '#8a4aff', 0.22); fxRing(w.fx, m.x, m.y, 3.5, '#e0c2ff', 0.4); }
   } else if (m.beamT > 0) {
     m.beamT -= dt;
     const turn = W.beam.turnRate * dt;
@@ -386,6 +517,10 @@ function updateWarden(w: World, m: Monster, dt: number) {
       if (w.hurtPlayer(Math.round(atk * W.beam.mult), m.x, m.y, false)) m.beamTick = W.beam.tick;
     }
     if (Math.random() < 0.7) {
+      // the beam scorches the ground where it ends
+      const ex = m.x + bx * m.beamLen, ey = m.y + by * m.beamLen;
+      if (Math.random() < dt * 4) fxDecal(w.fx, ex, ey, 0.9, 'scorch', 'rgba(40,10,60,0.8)', 4);
+      for (let i = 0; i < 2; i++) w.particles.push({ x: ex, y: ey, vx: rand(-4, 4), vy: rand(-4, 4), life: 0.25, max: 0.25, color: i ? '#fff' : '#c08bff', size: 0.1 });
       const e = m.beamLen * Math.random();
       w.particles.push({ x: m.x + bx * e, y: m.y + by * e, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.3, max: 0.3, color: '#e0c2ff', size: 0.1 });
     }
@@ -424,6 +559,52 @@ function drawWarden(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.strokeStyle = '#fff'; ctx.lineWidth = W.beam.width * 0.35;
     ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(ex, ey); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey, 0.35 * flick, 0, 7); ctx.fill();
+    // two energy helices twisting around the beam
+    const len = m.beamLen, bx = Math.cos(m.beamAng), by = Math.sin(m.beamAng), sx = -by, sy = bx;
+    ctx.lineWidth = 0.07;
+    for (const ph of [0, Math.PI]) {
+      ctx.strokeStyle = hot ? 'rgba(255,160,190,0.8)' : 'rgba(220,190,255,0.8)';
+      ctx.beginPath();
+      for (let d = 0; d <= len; d += 0.35) {
+        const o = Math.sin(d * 1.6 - now / 60 + ph) * W.beam.width * 0.75;
+        const px = m.x + bx * d + sx * o, py = m.y + by * d + sy * o;
+        if (d) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+      }
+      ctx.stroke();
+    }
+    // muzzle bloom
+    const mg = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, r * 1.6);
+    mg.addColorStop(0, 'rgba(255,255,255,0.6)'); mg.addColorStop(1, 'rgba(160,90,255,0)');
+    ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(m.x, m.y, r * 1.6, 0, 7); ctx.fill();
+  }
+
+  // rotating rune circle on the ground
+  ctx.save();
+  ctx.translate(m.x, m.y + r * 0.3);
+  ctx.scale(1, 0.55);
+  ctx.rotate(now / 2500);
+  ctx.strokeStyle = hot ? 'rgba(255,60,100,0.5)' : 'rgba(150,100,255,0.45)'; ctx.lineWidth = 0.06;
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.75, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.5, 0, 7); ctx.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.save(); ctx.rotate(a); ctx.translate(r * 1.62, 0);
+    ctx.beginPath(); ctx.moveTo(-0.08, -0.1); ctx.lineTo(0.08, 0); ctx.lineTo(-0.08, 0.1); ctx.moveTo(0, -0.12); ctx.lineTo(0, 0.12); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+  // tentacles writhing under the body
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI * 0.15 + (i / 6) * Math.PI * 0.7, sw = Math.sin(now / 380 + i * 1.3);
+    const bx0 = x + Math.cos(a) * r * 0.6, by0 = y + Math.sin(a) * r * 0.6;
+    const ex = x + Math.cos(a + sw * 0.25) * r * 1.9, ey = y + Math.sin(a + sw * 0.25) * r * 1.7 + 0.3;
+    ctx.strokeStyle = hot ? '#3a0a18' : '#1a1430'; ctx.lineWidth = 0.26;
+    ctx.beginPath(); ctx.moveTo(bx0, by0);
+    ctx.quadraticCurveTo(x + Math.cos(a - sw * 0.4) * r * 1.4, y + Math.sin(a - sw * 0.4) * r * 1.3, ex, ey); ctx.stroke();
+    ctx.strokeStyle = hot ? 'rgba(255,80,120,0.6)' : 'rgba(150,110,255,0.5)'; ctx.lineWidth = 0.06;
+    ctx.beginPath(); ctx.moveTo(bx0, by0);
+    ctx.quadraticCurveTo(x + Math.cos(a - sw * 0.4) * r * 1.4, y + Math.sin(a - sw * 0.4) * r * 1.3, ex, ey); ctx.stroke();
   }
 
   // aura
@@ -461,10 +642,24 @@ function drawWarden(ctx: CanvasRenderingContext2D, m: Monster) {
   // the eye: grows bright before Orb Nova, iris tracks its target
   const charge = m.novaWarn > 0 ? 1 - m.novaWarn / W.nova.windup : 0;
   ctx.fillStyle = '#e9e1f7'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.62, r * 0.42, 0, 0, 7); ctx.fill();
+  // bloodshot veins
+  ctx.strokeStyle = hot ? 'rgba(220,20,50,0.75)' : 'rgba(170,40,80,0.55)'; ctx.lineWidth = 0.035;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.3, ex = x + Math.cos(a) * r * 0.58, ey = y + Math.sin(a) * r * 0.38;
+    ctx.beginPath(); ctx.moveTo(ex, ey);
+    ctx.quadraticCurveTo(x + Math.cos(a + 0.3) * r * 0.45, y + Math.sin(a + 0.3) * r * 0.3, x + Math.cos(a) * r * 0.32, y + Math.sin(a) * r * 0.22); ctx.stroke();
+  }
   const ix = x + m.faceX * r * 0.18, iy = y + m.faceY * r * 0.12;
   ctx.fillStyle = hot ? '#d1123a' : '#5b2bd6';
   ctx.beginPath(); ctx.arc(ix, iy, r * (0.3 + 0.08 * charge), 0, 7); ctx.fill();
   ctx.fillStyle = '#0a0612'; ctx.beginPath(); ctx.ellipse(ix, iy, r * 0.07, r * 0.22, 0, 0, 7); ctx.fill();
+  // occasional slow blink (never while charging)
+  const blink = charge === 0 && m.beamT <= 0 ? Math.max(0, Math.sin(now / 1700 + m.id) - 0.96) / 0.04 : 0;
+  if (blink > 0) {
+    ctx.fillStyle = m.def.color;
+    ctx.beginPath(); ctx.ellipse(x, y - r * 0.42 * (1 - blink), r * 0.66, r * 0.44 * blink + 0.01, 0, 0, Math.PI); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, y + r * 0.42 * (1 - blink), r * 0.66, r * 0.44 * blink + 0.01, 0, Math.PI, Math.PI * 2); ctx.fill();
+  }
   if (charge > 0) {
     ctx.strokeStyle = `rgba(200,150,255,${0.4 + 0.6 * charge})`; ctx.lineWidth = 0.1;
     ctx.beginPath(); ctx.arc(x, y, r * (1 + 0.6 * charge), 0, 7); ctx.stroke();

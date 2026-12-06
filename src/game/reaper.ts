@@ -8,6 +8,9 @@ import { MAP_SIZE, REAPER } from './config';
 import { bossAtk } from './boss';
 import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
+import { fxDecal, fxFlash, fxGhost, fxRing, fxSlash } from './bossfx';
+
+const TEAL = '#6ff0e0', BLOOD = '#ff2a4a';
 
 function startSweep(m: Monster, nx: number, ny: number, windup: number) {
   m.state = 'windup';
@@ -37,6 +40,9 @@ export function updateReaper(w: World, m: Monster, dt: number) {
       m.veiled = false;
       m.veilCd = R.veil.cooldown;
       smoke(w, m.x, m.y, 30);
+      fxRing(w.fx, m.x, m.y, 5, TEAL, 0.55, 0.25);
+      fxRing(w.fx, m.x, m.y, 2.6, '#ffffff', 0.35, 0.12);
+      fxFlash(w.fx, TEAL, 0.25);
       w.addText(m.x, m.y - def.radius - 0.4, 'REVEALED', '#6ff0e0');
       audio.sfx('vanish');
     }
@@ -45,6 +51,9 @@ export function updateReaper(w: World, m: Monster, dt: number) {
     m.veiled = true;
     m.veilLeft = m.maxHp * R.veil.breakFrac;
     smoke(w, m.x, m.y, 30);
+    fxRing(w.fx, m.x, m.y, 4, m.enraged ? BLOOD : TEAL, 0.7, 0.3);
+    fxGhost(w.fx, m.x, m.y, def.radius * 1.4, m.enraged ? BLOOD : TEAL, 0.6);
+    fxDecal(w.fx, m.x, m.y, 2.2, 'scorch', 'rgba(0,20,18,0.8)', 4);
     audio.sfx('vanish');
   }
 
@@ -55,6 +64,7 @@ export function updateReaper(w: World, m: Monster, dt: number) {
       if (m.stepCd <= 0 && dist > 2) {
         // ---- Skill 2: Shadow Step
         m.state = 'fade'; m.t = R.step.fade;
+        fxRing(w.fx, m.x, m.y, 2.5, m.enraged ? BLOOD : TEAL, 0.4, 0.2);
         audio.sfx('dash');
       } else if (dist <= R.sweep.triggerDist && m.atkCd <= 0) {
         startSweep(m, nx, ny, R.sweep.windup);
@@ -67,11 +77,19 @@ export function updateReaper(w: World, m: Monster, dt: number) {
       m.t -= dt;
       if (m.t <= 0) {
         smoke(w, m.x, m.y, 16);
+        const col = m.enraged ? BLOOD : TEAL;
+        fxGhost(w.fx, m.x, m.y, def.radius * 1.3, col, 0.5);
+        fxDecal(w.fx, m.x, m.y, 1.8, 'scorch', 'rgba(0,20,18,0.8)', 3);
         // reappear behind the player: opposite of where they are aiming
         const r = def.radius;
         m.x = clamp(p.x - p.aimX * R.step.behind, r, MAP_SIZE - r);
         m.y = clamp(p.y - p.aimY * R.step.behind, r, MAP_SIZE - r);
         smoke(w, m.x, m.y, 16);
+        // tear in the dark where it steps out
+        fxRing(w.fx, m.x, m.y, 3.2, col, 0.45, 0.28);
+        fxRing(w.fx, m.x, m.y, 1.6, '#ffffff', 0.3, 0.1);
+        fxDecal(w.fx, m.x, m.y, 2, 'scorch', 'rgba(0,20,18,0.85)', 3);
+        fxFlash(w.fx, col, 0.12);
         const ddx = p.x - m.x, ddy = p.y - m.y, d = Math.hypot(ddx, ddy) || 1;
         startSweep(m, ddx / d, ddy / d, R.step.windup);
         m.stepCd = m.enraged ? R.bloodlust.stepCooldown : R.step.cooldown;
@@ -93,7 +111,17 @@ export function updateReaper(w: World, m: Monster, dt: number) {
           const a = a0 - Math.PI / 2 + (i / 25) * Math.PI, rr = rand(1.5, S.radius);
           w.particles.push({ x: m.x + Math.cos(a) * rr, y: m.y + Math.sin(a) * rr, vx: -Math.sin(a) * 4, vy: Math.cos(a) * 4, life: 0.3, max: 0.3, color: m.enraged ? '#ff5a7a' : '#9ff8ec', size: 0.14 });
         }
-        w.shake = Math.max(w.shake, 0.25);
+        const col = m.enraged ? BLOOD : TEAL;
+        fxSlash(w.fx, m.x, m.y, a0, S.radius * 0.97, Math.PI, col, 0.34, 1.0);
+        fxSlash(w.fx, m.x, m.y, a0, S.radius * 0.7, Math.PI, '#ffffff', 0.26, 0.45);
+        fxSlash(w.fx, m.x, m.y, a0, S.radius * 0.45, Math.PI, col, 0.22, 0.35);
+        fxFlash(w.fx, col, 0.14);
+        // scar left on the floor along the arc
+        for (let i = 0; i < 5; i++) {
+          const a = a0 - Math.PI / 2 + ((i + 0.5) / 5) * Math.PI;
+          fxDecal(w.fx, m.x + Math.cos(a) * S.radius * 0.75, m.y + Math.sin(a) * S.radius * 0.75, 1.1, 'crack', col, 3);
+        }
+        w.shake = Math.max(w.shake, 0.32);
         audio.sfx('slash');
         m.state = 'recover'; m.t = S.recover; m.atkCd = S.cooldown;
       }
@@ -120,6 +148,33 @@ export function drawReaper(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.arc(m.x, m.y, SR * k, a - Math.PI / 2, a + Math.PI / 2); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = `rgba(255,120,140,${0.5 + 0.5 * k})`; ctx.lineWidth = 0.07;
     ctx.beginPath(); ctx.arc(m.x, m.y, SR, a - Math.PI / 2, a + Math.PI / 2); ctx.stroke();
+    // runic spokes and ticks along the rim
+    const now = performance.now() / 1000;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255,90,120,${0.25 + 0.35 * k})`; ctx.lineWidth = 0.04;
+    for (let i = 0; i <= 8; i++) {
+      const sa = a - Math.PI / 2 + (i / 8) * Math.PI;
+      ctx.beginPath(); ctx.moveTo(m.x + Math.cos(sa) * 1.2, m.y + Math.sin(sa) * 1.2);
+      ctx.lineTo(m.x + Math.cos(sa) * SR, m.y + Math.sin(sa) * SR); ctx.stroke();
+    }
+    for (let i = 0; i < 36; i++) {
+      const sa = a - Math.PI / 2 + (i / 35) * Math.PI;
+      const len = i % 4 === 0 ? 0.55 : 0.25;
+      ctx.beginPath(); ctx.moveTo(m.x + Math.cos(sa) * (SR - len), m.y + Math.sin(sa) * (SR - len));
+      ctx.lineTo(m.x + Math.cos(sa) * SR, m.y + Math.sin(sa) * SR); ctx.stroke();
+    }
+    // the ghost of the blade sweeping back and forth over the danger zone, faster as it nears
+    const sw = Math.sin(now * (4 + 10 * k)) * 0.5 + 0.5;
+    const ga = a - Math.PI / 2 + sw * Math.PI;
+    ctx.strokeStyle = `rgba(255,200,210,${0.15 + 0.4 * k})`; ctx.lineWidth = 0.12;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + Math.cos(ga) * SR, m.y + Math.sin(ga) * SR); ctx.stroke();
+    // final beat: whole edge flares
+    if (k > 0.8) {
+      ctx.shadowColor = '#ff2a4a'; ctx.shadowBlur = 14;
+      ctx.strokeStyle = `rgba(255,255,255,${(k - 0.8) * 4})`; ctx.lineWidth = 0.12;
+      ctx.beginPath(); ctx.arc(m.x, m.y, SR, a - Math.PI / 2, a + Math.PI / 2); ctx.stroke();
+    }
+    ctx.restore();
   }
 
   if (m.veiled) {
@@ -127,53 +182,137 @@ export function drawReaper(ctx: CanvasRenderingContext2D, m: Monster) {
   }
 
   const alpha = m.state === 'fade' ? Math.max(0, m.t / R.step.fade) : 1;
+  const now = performance.now() / 1000;
+  const glow = hot ? BLOOD : TEAL;
   ctx.save();
   ctx.globalAlpha = alpha;
   const x = m.x, y = m.y + Math.sin(m.wobble) * 0.08;
   const fx = m.faceX, fy = m.faceY, px = -fy, py = fx;
 
-  // ghostly aura + shadow
-  const g = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 1.8);
-  g.addColorStop(0, hot ? 'rgba(255,40,80,0.3)' : 'rgba(80,255,220,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.8, 0, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(m.x, m.y + r * 0.9, r * 0.9, r * 0.35, 0, 0, 7); ctx.fill();
+  // ground shadow + cold aura
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.ellipse(m.x, m.y + r * 0.9, r * 1.1, r * 0.4, 0, 0, 7); ctx.fill();
+  const g = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 2.4);
+  g.addColorStop(0, hot ? 'rgba(255,40,80,0.38)' : 'rgba(80,255,220,0.22)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, 7); ctx.fill();
+
+  // trapped souls circling it
+  for (let i = 0; i < 4; i++) {
+    const a = now * (hot ? 2.2 : 1.3) + (i / 4) * Math.PI * 2;
+    const rr = r * (1.55 + 0.15 * Math.sin(now * 3 + i));
+    const sx = x + Math.cos(a) * rr, sy = y + Math.sin(a) * rr * 0.8;
+    ctx.fillStyle = hot ? 'rgba(255,90,110,0.35)' : 'rgba(150,255,240,0.3)';
+    ctx.beginPath();
+    ctx.moveTo(sx + Math.sin(a) * 0.5, sy - Math.cos(a) * 0.5 * 0.8);
+    ctx.quadraticCurveTo(sx - 0.18, sy, sx, sy + 0.18);
+    ctx.quadraticCurveTo(sx + 0.18, sy, sx + Math.sin(a) * 0.5, sy - Math.cos(a) * 0.5 * 0.8);
+    ctx.fill();
+    ctx.fillStyle = hot ? '#ffd0d8' : '#e8fffb';
+    ctx.beginPath(); ctx.arc(sx, sy, 0.09, 0, 7); ctx.fill();
+  }
+
+  // tattered trailing cloak strips behind it
+  ctx.fillStyle = hot ? '#2a0a10' : '#0b1416';
+  for (let i = -2; i <= 2; i++) {
+    const bx = x - fx * r * 0.6 + px * i * r * 0.32, by = y - fy * r * 0.6 + py * i * r * 0.32;
+    const len = r * (1.1 + 0.25 * Math.sin(now * 5 + i * 1.7));
+    const tx = bx - fx * len + px * Math.sin(now * 4 + i) * 0.25, ty = by - fy * len + py * Math.sin(now * 4 + i) * 0.25;
+    ctx.beginPath();
+    ctx.moveTo(bx + px * 0.18, by + py * 0.18);
+    ctx.quadraticCurveTo((bx + tx) / 2 + px * 0.2, (by + ty) / 2 + py * 0.2, tx, ty);
+    ctx.quadraticCurveTo((bx + tx) / 2 - px * 0.2, (by + ty) / 2 - py * 0.2, bx - px * 0.18, by - py * 0.18);
+    ctx.fill();
+  }
 
   // scythe: handle along the side, blade swung forward (raised during wind-up)
   const raise = m.state === 'windup' ? 1 - m.t / m.castT : 0;
   const side = 1;
   const hx = x + px * r * 0.9 * side, hy = y + py * r * 0.9 * side;
   const ang = Math.atan2(fy, fx) - (0.4 + 1.2 * raise) * side;
-  const tx = hx + Math.cos(ang) * r * 1.8, ty = hy + Math.sin(ang) * r * 1.8;
-  ctx.strokeStyle = '#3b2a1e'; ctx.lineWidth = 0.12; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(hx - Math.cos(ang) * r * 0.5, hy - Math.sin(ang) * r * 0.5); ctx.lineTo(tx, ty); ctx.stroke();
-  ctx.fillStyle = hot ? '#ff9aa8' : '#d6fff8';
+  const tx = hx + Math.cos(ang) * r * 1.9, ty = hy + Math.sin(ang) * r * 1.9;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#1c120c'; ctx.lineWidth = 0.16;
+  ctx.beginPath(); ctx.moveTo(hx - Math.cos(ang) * r * 0.6, hy - Math.sin(ang) * r * 0.6); ctx.lineTo(tx, ty); ctx.stroke();
+  ctx.strokeStyle = '#4a3424'; ctx.lineWidth = 0.06;
+  ctx.beginPath(); ctx.moveTo(hx - Math.cos(ang) * r * 0.6, hy - Math.sin(ang) * r * 0.6); ctx.lineTo(tx, ty); ctx.stroke();
+  // bone wraps on the haft
+  ctx.strokeStyle = '#cfc6b0'; ctx.lineWidth = 0.05;
+  for (const t of [0.25, 0.55]) {
+    const wx = hx + Math.cos(ang) * r * 1.9 * t, wy = hy + Math.sin(ang) * r * 1.9 * t;
+    ctx.beginPath(); ctx.moveTo(wx + Math.cos(ang + 1.57) * 0.12, wy + Math.sin(ang + 1.57) * 0.12);
+    ctx.lineTo(wx - Math.cos(ang + 1.57) * 0.12, wy - Math.sin(ang + 1.57) * 0.12); ctx.stroke();
+  }
   const ba = ang + Math.PI / 2 * side;
+  const bladePath = (scale: number) => {
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.quadraticCurveTo(tx + Math.cos(ba) * r * 1.4 * scale + Math.cos(ang) * r * 0.7, ty + Math.sin(ba) * r * 1.4 * scale + Math.sin(ang) * r * 0.7,
+      tx + Math.cos(ba) * r * 2.0 * scale - Math.cos(ang) * r * 0.5, ty + Math.sin(ba) * r * 2.0 * scale - Math.sin(ang) * r * 0.5);
+    ctx.quadraticCurveTo(tx + Math.cos(ba) * r * 0.9 * scale, ty + Math.sin(ba) * r * 0.9 * scale, tx, ty);
+  };
+  ctx.save();
+  ctx.shadowColor = glow; ctx.shadowBlur = 10 + 12 * raise;
+  ctx.fillStyle = hot ? '#5a1020' : '#24403c';
+  bladePath(1); ctx.fill();
+  ctx.fillStyle = hot ? '#ff9aa8' : '#d6fff8';
+  bladePath(0.82); ctx.fill();
+  ctx.restore();
+  // gleam running along the edge
+  const gl = (now * 0.9) % 1;
+  ctx.fillStyle = `rgba(255,255,255,${0.8 * Math.sin(gl * Math.PI)})`;
   ctx.beginPath();
-  ctx.moveTo(tx, ty);
-  ctx.quadraticCurveTo(tx + Math.cos(ba) * r * 1.2 + Math.cos(ang) * r * 0.6, ty + Math.sin(ba) * r * 1.2 + Math.sin(ang) * r * 0.6, tx + Math.cos(ba) * r * 1.6 - Math.cos(ang) * r * 0.4, ty + Math.sin(ba) * r * 1.6 - Math.sin(ang) * r * 0.4);
-  ctx.quadraticCurveTo(tx + Math.cos(ba) * r * 0.8, ty + Math.sin(ba) * r * 0.8, tx, ty);
+  ctx.arc(tx + Math.cos(ba) * r * 1.6 * gl + Math.cos(ang) * r * 0.4 * Math.sin(gl * Math.PI), ty + Math.sin(ba) * r * 1.6 * gl + Math.sin(ang) * r * 0.4 * Math.sin(gl * Math.PI), 0.07, 0, 7);
   ctx.fill();
 
   // tattered cloak
   ctx.fillStyle = m.flash > 0 ? '#fff' : m.def.color;
   ctx.beginPath();
-  const n = 14;
+  const n = 18;
   for (let i = 0; i <= n; i++) {
     const a = (i / n) * Math.PI * 2;
-    const rr = r * (Math.sin(a) > 0.2 ? 1 + 0.12 * Math.sin(i * 2.7 + m.wobble * 3) : 0.95);
+    const jag = i % 2 ? 0.82 : 1;
+    const rr = r * (Math.sin(a) > 0.1 ? (1.05 + 0.14 * Math.sin(i * 2.7 + m.wobble * 3)) * jag : 0.95);
     const qx = x + Math.cos(a) * rr, qy = y + Math.sin(a) * rr;
     if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy);
   }
   ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = hot ? 'rgba(255,70,100,0.8)' : 'rgba(111,240,224,0.5)'; ctx.lineWidth = 0.06; ctx.stroke();
+  ctx.save();
+  ctx.shadowColor = glow; ctx.shadowBlur = 10;
+  ctx.strokeStyle = hot ? 'rgba(255,70,100,0.9)' : 'rgba(111,240,224,0.6)'; ctx.lineWidth = 0.06; ctx.stroke();
+  ctx.restore();
+  // rib-like folds
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.05;
+  for (let i = -1; i <= 1; i++) {
+    ctx.beginPath();
+    ctx.moveTo(x + px * i * r * 0.35 + fx * r * 0.1, y + py * i * r * 0.35 + fy * r * 0.1);
+    ctx.quadraticCurveTo(x + px * i * r * 0.5, y + py * i * r * 0.5 + r * 0.4, x + px * i * r * 0.4, y + py * i * r * 0.4 + r * 0.85);
+    ctx.stroke();
+  }
 
-  // hood + void face + eyes
+  // hood + skull in the void
   const hx2 = x + fx * r * 0.25, hy2 = y + fy * r * 0.25 - r * 0.15;
-  ctx.fillStyle = '#121c1e'; ctx.beginPath(); ctx.arc(hx2, hy2, r * 0.62, 0, 7); ctx.fill();
-  ctx.fillStyle = '#030606'; ctx.beginPath(); ctx.ellipse(hx2 + fx * r * 0.12, hy2 + fy * r * 0.12, r * 0.42, r * 0.36, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = hot ? '#ff2a4a' : '#6ff0e0';
-  for (const s of [-1, 1]) {
-    ctx.beginPath(); ctx.arc(hx2 + fx * r * 0.25 + px * r * 0.17 * s, hy2 + fy * r * 0.25 + py * r * 0.17 * s, r * 0.08, 0, 7); ctx.fill();
+  ctx.fillStyle = '#0d1517';
+  ctx.beginPath();
+  ctx.moveTo(hx2 - fx * r * 0.9 - fy * 0, hy2 - fy * r * 0.9 - r * 0.2); // hood point trailing back
+  ctx.arc(hx2, hy2, r * 0.66, Math.atan2(fy, fx) - 2.4, Math.atan2(fy, fx) + 2.4);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#020404'; ctx.beginPath(); ctx.ellipse(hx2 + fx * r * 0.12, hy2 + fy * r * 0.12, r * 0.44, r * 0.38, 0, 0, 7); ctx.fill();
+  const sx = hx2 + fx * r * 0.18, sy = hy2 + fy * r * 0.18;
+  ctx.fillStyle = 'rgba(210,205,190,0.85)';
+  ctx.beginPath(); ctx.ellipse(sx, sy - r * 0.03, r * 0.27, r * 0.25, 0, 0, 7); ctx.fill();
+  ctx.fillRect(sx - r * 0.13, sy + r * 0.12, r * 0.26, r * 0.13);
+  ctx.fillStyle = '#020404';
+  for (let i = -1; i <= 1; i++) ctx.fillRect(sx + i * r * 0.08 - r * 0.015, sy + r * 0.14, r * 0.03, r * 0.11);
+  ctx.beginPath(); ctx.moveTo(sx, sy + r * 0.02); ctx.lineTo(sx - r * 0.04, sy + r * 0.09); ctx.lineTo(sx + r * 0.04, sy + r * 0.09); ctx.fill();
+  // burning eye sockets
+  ctx.save();
+  ctx.shadowColor = glow; ctx.shadowBlur = 14;
+  const eyeR = r * (0.085 + 0.03 * Math.sin(now * 8));
+  for (const s2 of [-1, 1]) {
+    const ex = sx + r * 0.11 * s2, ey = sy - r * 0.05;
+    ctx.fillStyle = '#020404'; ctx.beginPath(); ctx.arc(ex, ey, r * 0.085, 0, 7); ctx.fill();
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(ex, ey, eyeR * 0.7, 0, 7); ctx.fill();
   }
   ctx.restore();
+  ctx.restore();
 }
+
