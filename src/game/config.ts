@@ -92,7 +92,7 @@ export const REAPER = {
   // long charge, big radius (was 4.5 tiles / 0.75 s)
   sweep: { radius: 9, mult: 1.0, windup: 1.5, recover: 0.4, cooldown: 1.8, triggerDist: 7 },
   // Skill 2: fades out, reappears behind the player (opposite where they aim) and sweeps at once
-  step: { fade: 0.3, behind: 2.4, windup: 0.9, cooldown: 7, first: 4 },
+  step: { fade: 0.3, behind: 2.4, windup: 1.1, cooldown: 7, first: 4 },
   // Skill 3: invisible and immune to HP damage until hits totalling breakFrac of its max HP land
   veil: { breakFrac: 0.07, cooldown: 14, first: 8 },
   // Bloodlust: Shadow Step far more often, moves faster
