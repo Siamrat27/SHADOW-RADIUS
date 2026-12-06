@@ -251,6 +251,13 @@ class AudioEngine {
         this.osc('sine', 880, 220, t, 0.45, this.env(t, 0.12, 0.02, 0.45, o));
         break;
       }
+      case 'rail': {
+        this.osc('sawtooth', 1800, 90, t, 0.35, this.env(t, 0.35, 0.002, 0.4, o));
+        this.osc('sine', 140, 40, t, 0.4, this.env(t, 0.8, 0.002, 0.45, o));
+        const f = this.noiseHit(t, 0.3, 'bandpass', 5000, 0.5, o, 2);
+        f.frequency.exponentialRampToValueAtTime(600, t + 0.28);
+        break;
+      }
       case 'boom':
         this.osc('sine', 160, 28, t, 0.6, this.env(t, 1, 0.002, 0.6, o));
         this.noiseHit(t, 0.55, 'lowpass', 1400, 0.8, o);
@@ -266,7 +273,7 @@ class AudioEngine {
   }
 }
 
-export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'boom' | 'slash' | 'vanish' | 'bossdown' | 'gameover';
+export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'boom' | 'slash' | 'vanish' | 'rail' | 'bossdown' | 'gameover';
 
 // ------------------------------------------------------------ tracks (A minor, original patterns)
 const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {

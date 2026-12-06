@@ -20,6 +20,9 @@ export const PLAYER_BASE = {
   pierce: 0,
 };
 
+/** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
+export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 5, speed: 22, range: 22, size: 0.4 };
+
 export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
 export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol';

@@ -6,6 +6,7 @@
 - **WASD / Arrow keys** — move (8 directions)
 - **Hold left click** — shoot toward the cursor
 - **Shift** — dash 1.5 tiles (1.5 s cooldown)
+- **E** — Rail Cannon: heavy shot (5× ATK) that pierces every monster (15 s cooldown)
 - **Esc / P** — pause
 - **1 / 2 / 3** — pick an upgrade on level up
 

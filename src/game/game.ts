@@ -6,7 +6,7 @@ import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateB
 import { Card, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  DIFFICULTY, GameMode, LEVELUP_GRACE, NIGHTMARE, REAPER, TWINS, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
+  DIFFICULTY, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
@@ -151,7 +151,7 @@ export class Game implements World {
     if (k('KeyB') && !this.boss && !this.summon) startBossSummon(this);
     if (k('KeyK') && this.boss) { const b = this.boss; b.hp = 0; this.kill(b); this.monsters = this.monsters.filter((m) => m.hp > 0); }
     if (k('KeyL')) { this.levelExp = 0; this.level++; this.pendingLevels++; }
-    if (k('KeyE') && this.boss) forceEclipse(this, this.boss);
+    if (k('KeyX') && this.boss) forceEclipse(this, this.boss);
   }
 
   // ---------------------------------------------------------------- World API
@@ -325,7 +325,7 @@ export class Game implements World {
       if (!alive) { this.burst(b.x, b.y, '#ffd27a', 3); continue; }
       for (const m of this.monsters) {
         if (m.hp <= 0 || m.hidden || b.hit.has(m.id)) continue;
-        const r = m.def.radius + 0.12;
+        const r = m.def.radius + (b.rail ? PLAYER_SKILL.size : 0.12);
         if (Math.abs(m.x - b.x) > r || Math.abs(m.y - b.y) > r) continue;
         if (Math.hypot(m.x - b.x, m.y - b.y) > r) continue;
         b.hit.add(m.id);
@@ -442,6 +442,18 @@ export class Game implements World {
     ctx.lineCap = 'round';
     for (const b of this.bullets) {
       const l = Math.hypot(b.vx, b.vy);
+      if (b.rail) { // Rail Cannon: long glowing slug
+        const tail = Math.min(b.dist, 3.5);
+        const tx = b.x - (b.vx / l) * tail, ty = b.y - (b.vy / l) * tail;
+        ctx.strokeStyle = 'rgba(120,240,255,0.35)'; ctx.lineWidth = PLAYER_SKILL.size * 2.2;
+        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = '#8ff4ff'; ctx.lineWidth = PLAYER_SKILL.size;
+        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = PLAYER_SKILL.size * 0.4;
+        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
+        if (Math.random() < 0.8) this.particles.push({ x: b.x, y: b.y, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.25, max: 0.25, color: '#9ff', size: 0.1 });
+        continue;
+      }
       ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 0.12;
       ctx.beginPath(); ctx.moveTo(b.x - (b.vx / l) * 0.35, b.y - (b.vy / l) * 0.35); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
@@ -629,9 +641,9 @@ export class Game implements World {
     ctx.fillStyle = Math.sin(performance.now() / 120) > 0 ? '#ff3344' : '#aa1122';
     for (const bp of marks) { ctx.beginPath(); ctx.arc(mx + bp.x * k, my + bp.y * k, 5, 0, 7); ctx.fill(); }
 
-    // bottom-left: dash + info
+    // bottom-left: dash + skill + info
     const by = h - pad - 52;
-    panel(ctx, pad - 8, by - 8, 250, 60);
+    panel(ctx, pad - 8, by - 8, 302, 60);
     const ready = p.dashCd <= 0;
     ctx.fillStyle = ready ? '#2a6fb0' : '#1b2633'; ctx.fillRect(pad, by, 44, 44);
     if (!ready) { ctx.fillStyle = '#2a6fb0'; const f = 1 - p.dashCd / p.dashCooldown; ctx.fillRect(pad, by + 44 * (1 - f), 44, 44 * f); }
@@ -639,11 +651,20 @@ export class Game implements World {
     ctx.fillText('SHIFT', pad + 22, by + 15);
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText(ready ? 'DASH' : p.dashCd.toFixed(1), pad + 22, by + 31);
+    // E: Rail Cannon
+    const sx = pad + 52, sReady = p.skillCd <= 0;
+    ctx.fillStyle = sReady ? '#13707a' : '#14262a'; ctx.fillRect(sx, by, 44, 44);
+    if (!sReady) { ctx.fillStyle = '#13707a'; const f = 1 - p.skillCd / PLAYER_SKILL.cooldown; ctx.fillRect(sx, by + 44 * (1 - f), 44, 44 * f); }
+    if (sReady) { ctx.strokeStyle = `rgba(140,245,255,${0.5 + 0.5 * Math.sin(performance.now() / 200)})`; ctx.lineWidth = 2; ctx.strokeRect(sx + 1, by + 1, 42, 42); }
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.fillText('E', sx + 22, by + 15);
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillText(sReady ? 'RAIL' : Math.ceil(p.skillCd).toString(), sx + 22, by + 31);
     ctx.textAlign = 'left'; ctx.font = '13px system-ui, sans-serif'; ctx.fillStyle = '#ddd';
     const threat = Math.floor(this.difficulty() * 2) + 1;
-    ctx.fillText(`☠ Kills ${this.kills}`, pad + 56, by + 12);
+    ctx.fillText(`☠ Kills ${this.kills}`, pad + 108, by + 12);
     ctx.fillStyle = threat >= 6 ? '#ff6b6b' : threat >= 3 ? '#ffc46b' : '#9fe0a0';
-    ctx.fillText(`⚠ Threat Lv ${threat}`, pad + 56, by + 32);
+    ctx.fillText(`⚠ Threat Lv ${threat}`, pad + 108, by + 32);
     if (this.dev) this.drawDevHud();
   }
 

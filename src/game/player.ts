@@ -1,7 +1,7 @@
 // The player: stats, movement, dash, shooting, taking damage and drawing.
 import { audio } from '../audio';
 import type { PlayerStats } from './card';
-import { BRUTE_KNOCKBACK, MAP_SIZE, PLAYER_BASE, START } from './config';
+import { BRUTE_KNOCKBACK, MAP_SIZE, PLAYER_BASE, PLAYER_SKILL, START } from './config';
 import type { Input } from './input';
 import { PR, World, clamp, rand } from './world';
 
@@ -9,11 +9,15 @@ export interface Player extends PlayerStats {
   x: number; y: number; hp: number;
   iframes: number; fireCd: number;
   dashCd: number; dashT: number; dashVx: number; dashVy: number;
+  /** Rail Cannon (E) cooldown left, seconds. */
+  skillCd: number;
   kbT: number; kbVx: number; kbVy: number;
   aimX: number; aimY: number;
 }
 
-export interface Bullet { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; pierce: number; hit: Set<number>; }
+export interface Bullet { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; pierce: number; hit: Set<number>;
+  /** Rail Cannon shot: wider hitbox, drawn as a beam. */
+  rail?: boolean; }
 
 export function createPlayer(): Player {
   return {
@@ -21,7 +25,7 @@ export function createPlayer(): Player {
     maxHp: PLAYER_BASE.hp, speed: PLAYER_BASE.speed, dmg: PLAYER_BASE.dmg, fireRate: PLAYER_BASE.fireRate,
     bulletSpeed: PLAYER_BASE.bulletSpeed, bulletRange: PLAYER_BASE.bulletRange, vision: PLAYER_BASE.vision,
     dashCooldown: PLAYER_BASE.dashCooldown, multishot: PLAYER_BASE.multishot, pierce: PLAYER_BASE.pierce,
-    iframes: 0, fireCd: 0, dashCd: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
+    iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
     aimX: 1, aimY: 0,
   };
 }
@@ -39,7 +43,7 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   const axis = input.axis();
   const ml = Math.hypot(axis.x, axis.y);
   const mx = ml ? axis.x / ml : 0, my = ml ? axis.y / ml : 0;
-  p.dashCd -= dt; p.iframes -= dt; p.fireCd -= dt;
+  p.dashCd -= dt; p.iframes -= dt; p.fireCd -= dt; p.skillCd -= dt;
 
   // Shift: dash 1 tile toward the movement direction (or the cursor when standing still)
   if ((input.consume('ShiftLeft') || input.consume('ShiftRight')) && p.dashCd <= 0 && p.kbT <= 0) {
@@ -55,6 +59,21 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   else { p.x += mx * p.speed * dt; p.y += my * p.speed * dt; }
   p.x = clamp(p.x, PR, MAP_SIZE - PR);
   p.y = clamp(p.y, PR, MAP_SIZE - PR);
+
+  // E: Rail Cannon — heavy shot that pierces everything
+  if (input.consume('KeyE') && p.skillCd <= 0) {
+    const S = PLAYER_SKILL, a = Math.atan2(p.aimY, p.aimX);
+    p.skillCd = S.cooldown;
+    bullets.push({
+      x: p.x + Math.cos(a) * 0.5, y: p.y + Math.sin(a) * 0.5,
+      vx: Math.cos(a) * S.speed, vy: Math.sin(a) * S.speed,
+      dist: 0, maxDist: S.range, dmg: Math.round(p.dmg * S.dmgMult), pierce: Infinity, hit: new Set(), rail: true,
+    });
+    p.kbT = 0.08; p.kbVx = -Math.cos(a) * 6; p.kbVy = -Math.sin(a) * 6; // recoil
+    w.shake = Math.max(w.shake, 0.3);
+    audio.sfx('rail');
+    for (let i = 0; i < 18; i++) w.particles.push({ x: p.x + Math.cos(a) * 0.6, y: p.y + Math.sin(a) * 0.6, vx: Math.cos(a + rand(-0.6, 0.6)) * rand(2, 8), vy: Math.sin(a + rand(-0.6, 0.6)) * rand(2, 8), life: 0.35, max: 0.35, color: i % 2 ? '#9ff' : '#fff', size: 0.12 });
+  }
 
   // hold left click: shoot toward the cursor
   if (input.mouseDown && p.fireCd <= 0) {
