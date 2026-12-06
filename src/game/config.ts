@@ -20,7 +20,7 @@ export const PLAYER_BASE = {
   pierce: 0,
 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'juggernaut' | 'warden';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'juggernaut' | 'warden';
 export type BossKind = 'juggernaut' | 'warden';
 
 export interface MonsterDef {
@@ -46,6 +46,8 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   sprinter: { name: 'Sprinter', speed: 5, dmg: 1, hp: 3, exp: 2, gauge: 2, skill: 'Dash', radius: 0.32, color: '#d6b43c', attackRange: 1, windup: 0.3, cooldown: 0.9 },
   brute: { name: 'Brute', speed: 0.5, dmg: 3, hp: 20, exp: 5, gauge: 5, skill: 'Knockback', radius: 0.66, color: '#8a3f74', attackRange: 1, windup: 0.8, cooldown: 1.6 },
   spitter: { name: 'Spitter', speed: 1.5, dmg: 2, hp: 4, exp: 3, gauge: 3, skill: 'Acid Spit', radius: 0.36, color: '#93d94f', attackRange: 5, windup: 0.6, cooldown: 2.2 },
+  // Rushes next to you, then explodes after a 2 s fuse (2-tile radius). Self-destruct gives no EXP.
+  bomber: { name: 'Bomber', speed: 20, dmg: 10, hp: 1, exp: 4, gauge: 3, skill: 'Self-Destruct', radius: 0.34, color: '#e0632a', attackRange: 2, windup: 2, cooldown: 0 },
   // Stage 1 boss — Body Size 3x3 (radius 1.5)
   juggernaut: { name: 'Dread Juggernaut', speed: 3, dmg: 5, hp: 150, exp: 50, gauge: 0, skill: 'Cleave / Rampage Dash / Seismic Slam / Bloodlust', radius: 1.5, color: '#5b3a2e', attackRange: 1, windup: 0.6, cooldown: 1.2, boss: true },
   // Stage 2 boss — slow, tanky, hits hard. Body Size ~3x3
@@ -79,8 +81,7 @@ export const WARDEN = {
   // turnRate: how fast the beam follows you (rad/s). lockTime: aim freezes this long before firing so you can step out
   beam: { warn: 1.1, lockTime: 0.45, duration: 3, mult: 0.6, tick: 0.4, turnRate: 0.4, width: 0.8, cooldown: 8, range: 18, maxLen: 40 },
   // Bloodlust: Orb Nova becomes a non-stop spiral until death
-  // + Abyss Beam lasts longer (same turn speed as normal)
-  bloodlust: { hpFrac: 0.3, every: 0.16, arms: 4, spin: 0.33, beamDuration: 5 },
+  bloodlust: { hpFrac: 0.3, every: 0.19, arms: 4, spin: 0.33 },
 };
 
 /** Spawn pacing (d = difficulty). Lower numbers = calmer. No regular spawns during a boss fight. */
@@ -91,6 +92,9 @@ export const SPAWN = {
 };
 
 /** Sprinter skill: telegraphs (delay) before dashing so the player can react. */
+/** Bomber: stops this close to you (tiles between bodies), then lights the fuse (windup) and blasts attackRange tiles. */
+export const BOMBER = { stopGap: 0.5 };
+
 export const SPRINTER_DASH = { triggerRange: 3, telegraph: 0.6, speed: 11, duration: 0.3, recover: 0.5, cooldown: 3 };
 export const BRUTE_KNOCKBACK = { dist: 2, time: 0.2 };
 export const ACID = { speed: 6, radius: 0.22, maxDist: 6.5 };
@@ -105,10 +109,11 @@ export const DIFFICULTY = { timeDiv: 60, distDiv: 40, perStage: 0.6 };
  * and difficulty are reached, so the early game is plain zombies no matter how far you walk.
  * Weight vs. zombie (always 10) grows by `grow` per difficulty point up to `max`.
  */
-export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; base: number; grow: number; max: number }[] = [
+export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; minStage?: number; base: number; grow: number; max: number }[] = [
   { kind: 'sprinter', minTime: 45, minD: 1.0, base: 0.6, grow: 0.8, max: 3.5 },
   { kind: 'spitter', minTime: 75, minD: 1.5, base: 0.6, grow: 0.8, max: 3.5 },
   { kind: 'brute', minTime: 110, minD: 2.0, base: 0.4, grow: 0.6, max: 2.5 },
+  { kind: 'bomber', minTime: 0, minD: 0, minStage: 3, base: 0.8, grow: 0.3, max: 2 },
 ];
 
 /** After picking a level-up card, monsters, projectiles and the boss stay frozen this long (s). */

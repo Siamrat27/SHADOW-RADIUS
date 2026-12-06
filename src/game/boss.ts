@@ -351,7 +351,7 @@ function updateWarden(w: World, m: Monster, dt: number) {
   if (m.beamWarn > 0) {
     m.beamWarn -= dt;
     if (m.beamWarn > W.beam.lockTime) m.beamAng = toPlayer; // tracks you, then locks just before firing
-    if (m.beamWarn <= 0) { m.beamT = m.enraged ? W.bloodlust.beamDuration : W.beam.duration; m.beamTick = 0; audio.sfx('roar', 1); }
+    if (m.beamWarn <= 0) { m.beamT = W.beam.duration; m.beamTick = 0; audio.sfx('roar', 1); }
   } else if (m.beamT > 0) {
     m.beamT -= dt;
     const turn = W.beam.turnRate * dt;

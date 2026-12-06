@@ -221,6 +221,18 @@ class AudioEngine {
           this.osc('square', 660, 660, t + i * 0.36 + 0.18, 0.16, this.env(t + i * 0.36 + 0.18, 0.1, 0.005, 0.16, o));
         }
         break;
+      case 'fuse': { // 2 s of beeps that speed up (Bomber)
+        let at = 0, gapS = 0.32;
+        while (at < 1.9) {
+          this.osc('square', 1320, 1320, t + at, 0.05, this.env(t + at, 0.07, 0.002, 0.05, o));
+          at += gapS; gapS = Math.max(0.07, gapS * 0.78);
+        }
+        break;
+      }
+      case 'boom':
+        this.osc('sine', 160, 28, t, 0.6, this.env(t, 1, 0.002, 0.6, o));
+        this.noiseHit(t, 0.55, 'lowpass', 1400, 0.8, o);
+        break;
       case 'bossdown':
         [57, 60, 64, 69, 72].forEach((n, i) => this.osc('sawtooth', midi(n), midi(n), t + i * 0.09, 0.5, this.env(t + i * 0.09, 0.12, 0.01, 0.5, o)));
         this.osc('sine', 100, 30, t, 0.8, this.env(t, 0.8, 0.003, 0.8, o));
@@ -232,7 +244,7 @@ class AudioEngine {
   }
 }
 
-export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'bossdown' | 'gameover';
+export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'fuse' | 'boom' | 'bossdown' | 'gameover';
 
 // ------------------------------------------------------------ tracks (A minor, original patterns)
 const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {

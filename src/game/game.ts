@@ -247,7 +247,7 @@ export class Game implements World {
         this.spawnTimer = SPAWN.interval(d);
         const maxAlive = SPAWN.maxAlive(d);
         const batch = SPAWN.batch(d);
-        for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(pickKind(this.elapsed, d));
+        for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(pickKind(this.elapsed, d, this.stage));
       }
       if (!bossPhase && this.gauge >= gaugeNeed(this.stage)) startBossSummon(this);
       updateSummon(this, dt);

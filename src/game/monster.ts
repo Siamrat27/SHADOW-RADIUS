@@ -1,10 +1,10 @@
-// Regular monsters (Zombie, Sprinter, Brute, Spitter): data, AI, spawn choice, crowding and drawing.
+// Regular monsters (Zombie, Sprinter, Brute, Spitter, Bomber): data, AI, spawn choice, crowding and drawing.
 // The boss shares the Monster shape but its AI and drawing live in boss.ts.
 import { audio } from '../audio';
-import { ACID, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
+import { ACID, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
 import { PR, World, clamp, rand } from './world';
 
-export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam';
+export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse';
 
 export interface Monster {
   id: number; kind: MonsterKind; def: MonsterDef;
@@ -32,10 +32,10 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
 }
 
 /** Weighted pick of which regular monster to spawn at difficulty `d`. */
-export function pickKind(elapsed: number, d: number): MonsterKind {
+export function pickKind(elapsed: number, d: number, stage: number): MonsterKind {
   const w: [MonsterKind, number][] = [['zombie', 10]];
   for (const u of UNLOCKS) {
-    if (elapsed >= u.minTime && d >= u.minD) w.push([u.kind, Math.min(u.max, u.base + u.grow * (d - u.minD))]);
+    if (elapsed >= u.minTime && d >= u.minD && stage >= (u.minStage ?? 1)) w.push([u.kind, Math.min(u.max, u.base + u.grow * (d - u.minD))]);
   }
   let r = Math.random() * w.reduce((s, [, v]) => s + v, 0);
   for (const [k, v] of w) { if ((r -= v) <= 0) return k; }
@@ -58,7 +58,16 @@ export function updateMonster(w: World, m: Monster, dt: number) {
   switch (m.state) {
     case 'chase': {
       m.faceX = nx; m.faceY = ny;
-      if (m.kind === 'spitter') {
+      if (m.kind === 'bomber') {
+        // sprint right up next to the player, then plant and light the fuse
+        const gap = dist - touch;
+        if (gap <= BOMBER.stopGap) { m.state = 'fuse'; m.t = def.windup; if (dist < 16) audio.sfx('fuse', 0.25); }
+        else {
+          const step = Math.min(def.speed * dt, gap - BOMBER.stopGap * 0.5);
+          m.x += nx * step; m.y += ny * step; m.faceX = nx; m.faceY = ny;
+          if (Math.random() < 0.8) w.particles.push({ x: m.x, y: m.y, vx: rand(-0.5, 0.5), vy: rand(-0.5, 0.5), life: 0.3, max: 0.3, color: '#ff9a3c', size: 0.12 });
+        }
+      } else if (m.kind === 'spitter') {
         // stop walking once in range, then spit
         if (dist <= def.attackRange) {
           if (m.atkCd <= 0) { m.state = 'windup'; m.t = def.windup; }
@@ -105,6 +114,21 @@ export function updateMonster(w: World, m: Monster, dt: number) {
       }
       if (Math.random() < 0.6) w.particles.push({ x: m.x, y: m.y, vx: rand(-0.5, 0.5), vy: rand(-0.5, 0.5), life: 0.25, max: 0.25, color: def.color, size: 0.1 });
       if (m.t <= 0) { m.state = 'recover'; m.t = SPRINTER_DASH.recover; m.dashCd = SPRINTER_DASH.cooldown; }
+      break;
+    }
+    case 'fuse': { // Bomber: stands still, then blows up (no EXP for the player)
+      m.t -= dt;
+      if (Math.random() < 0.5) w.particles.push({ x: m.x + rand(-0.1, 0.1), y: m.y - def.radius, vx: rand(-0.6, 0.6), vy: -1.5, life: 0.3, max: 0.3, color: '#ffd23c', size: 0.08 });
+      if (m.t <= 0) {
+        if (dist <= def.attackRange + PR) w.hurtPlayer(def.dmg, m.x, m.y, false);
+        for (let i = 0; i < 40; i++) {
+          const a = Math.random() * Math.PI * 2, v = rand(1, 7);
+          w.particles.push({ x: m.x, y: m.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.45, max: 0.45, color: i % 3 ? '#ff7a2a' : '#ffe27a', size: 0.18 });
+        }
+        w.shake = Math.max(w.shake, 0.35);
+        if (dist < 16) audio.sfx('boom', 0.08);
+        m.hp = 0; // removed without calling kill() → no EXP / gauge
+      }
       break;
     }
     case 'recover': {
@@ -170,6 +194,18 @@ export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.setLineDash([]);
   }
 
+  if (m.state === 'fuse') {
+    // blast area: fills up as the fuse burns, edge blinks faster near the end
+    const k = 1 - m.t / def.windup, R = def.attackRange;
+    const blink = Math.sin(performance.now() / (120 - 90 * k)) > 0;
+    ctx.fillStyle = `rgba(255,90,30,${0.1 + 0.15 * k})`;
+    ctx.beginPath(); ctx.arc(m.x, m.y, R, 0, 7); ctx.fill();
+    ctx.fillStyle = `rgba(255,60,20,${0.25 + 0.2 * k})`;
+    ctx.beginPath(); ctx.arc(m.x, m.y, R * k, 0, 7); ctx.fill();
+    ctx.strokeStyle = blink ? 'rgba(255,230,120,0.95)' : 'rgba(255,80,40,0.7)'; ctx.lineWidth = 0.08;
+    ctx.beginPath(); ctx.arc(m.x, m.y, R, 0, 7); ctx.stroke();
+  }
+
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(m.x, m.y + r * 0.8, r, r * 0.45, 0, 0, 7); ctx.fill();
 
   const shakeX = m.state === 'telegraph' ? rand(-0.04, 0.04) : 0;
@@ -177,6 +213,7 @@ export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
   let color = def.color;
   if (m.flash > 0) color = '#ffffff';
   else if (m.state === 'recover') color = '#8c7a3a';
+  else if (m.state === 'fuse' && Math.sin(performance.now() / (40 + 60 * (m.t / def.windup))) > 0) color = '#ff2a2a';
 
   // kind-specific extras (behind body)
   if (m.kind === 'spitter') {
@@ -196,6 +233,15 @@ export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
   ctx.fillStyle = color;
   ctx.beginPath(); ctx.arc(bx, y, r, 0, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 0.05; ctx.stroke();
+  if (m.kind === 'bomber') {
+    // fuse sticking out of the top + bands
+    ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 0.06;
+    ctx.beginPath(); ctx.moveTo(bx, y - r); ctx.quadraticCurveTo(bx + 0.12, y - r - 0.15, bx + 0.05, y - r - 0.28); ctx.stroke();
+    ctx.fillStyle = m.state === 'fuse' ? '#fff3a0' : '#ffb347';
+    ctx.beginPath(); ctx.arc(bx + 0.05, y - r - 0.3, m.state === 'fuse' ? 0.09 : 0.05, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,20,0,0.45)'; ctx.lineWidth = 0.05;
+    ctx.beginPath(); ctx.arc(bx, y, r * 0.65, 0, 7); ctx.stroke();
+  }
   if (m.kind === 'brute') {
     ctx.fillStyle = '#d9cfc0';
     const px = -m.faceY, py = m.faceX;
@@ -214,7 +260,7 @@ export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
   }
   // eyes
   const px = -m.faceY, py = m.faceX;
-  const eyeColor = m.state === 'telegraph' || m.state === 'windup' ? '#ff3030' : '#ffeb8a';
+  const eyeColor = m.state === 'telegraph' || m.state === 'windup' || m.state === 'fuse' ? '#ff3030' : '#ffeb8a';
   ctx.fillStyle = eyeColor;
   for (const s of [-1, 1]) {
     ctx.beginPath();
