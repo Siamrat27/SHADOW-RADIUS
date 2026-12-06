@@ -1,11 +1,12 @@
 // Game orchestration: main loop, spawning, bullets, level-ups, camera, fog and HUD.
 // Player / monster / boss / card logic lives in their own modules.
 import { audio } from '../audio';
+import { forceEclipse } from './twins';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  DIFFICULTY, LEVELUP_GRACE, REAPER, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
+  DIFFICULTY, LEVELUP_GRACE, REAPER, TWINS, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
@@ -145,9 +146,23 @@ export class Game implements World {
     if (k('KeyB') && !this.boss && !this.summon) startBossSummon(this);
     if (k('KeyK') && this.boss) { const b = this.boss; b.hp = 0; this.kill(b); this.monsters = this.monsters.filter((m) => m.hp > 0); }
     if (k('KeyL')) { this.levelExp = 0; this.level++; this.pendingLevels++; }
+    if (k('KeyE') && this.boss) forceEclipse(this, this.boss);
   }
 
   // ---------------------------------------------------------------- World API
+  crushPlayer(dmg: number) {
+    if (this.state !== 'running') return;
+    const p = this.p, before = p.hp;
+    p.hp = Math.max(Math.min(1, p.hp), p.hp - dmg); // can't kill outright
+    if (this.dev) this.devDmgTaken += before - p.hp;
+    if (this.god) p.hp = p.maxHp;
+    p.iframes = PLAYER_BASE.iframes;
+    this.shake = Math.max(this.shake, 1);
+    this.addText(p.x, p.y - 0.6, '-' + dmg, '#ff2a2a');
+    this.burst(p.x, p.y, '#ff5a5a', 20);
+    audio.sfx('hurt');
+  }
+
   hurtPlayer(dmg: number, fromX: number, fromY: number, knockback: boolean): boolean {
     if (this.state !== 'running' || this.freeze > 0) return false;
     const before = this.p.hp;
@@ -298,20 +313,26 @@ export class Game implements World {
       let alive = b.dist < b.maxDist && b.x > 0 && b.y > 0 && b.x < MAP_SIZE && b.y < MAP_SIZE;
       if (!alive) { this.burst(b.x, b.y, '#ffd27a', 3); continue; }
       for (const m of this.monsters) {
-        if (m.hp <= 0 || b.hit.has(m.id)) continue;
+        if (m.hp <= 0 || m.hidden || b.hit.has(m.id)) continue;
         const r = m.def.radius + 0.12;
         if (Math.abs(m.x - b.x) > r || Math.abs(m.y - b.y) > r) continue;
         if (Math.hypot(m.x - b.x, m.y - b.y) > r) continue;
         b.hit.add(m.id);
-        // a veiled Reaper takes no HP damage: hits only wear the Veil down
-        if (m.veiled) m.veilLeft -= b.dmg; else m.hp -= b.dmg;
+        // twins share one HP pool (on Sol); a stunned pair after a broken eclipse takes extra damage
+        const owner = m.link ?? m;
+        const dmg = owner.vuln > 0 ? Math.round(b.dmg * TWINS.eclipse.vulnMult) : b.dmg;
+        // shields soak hits instead of HP: the Reaper's Veil and the Eclipse core
+        const shielded = owner.veiled || owner.state === 'core';
+        if (owner.veiled) owner.veilLeft -= dmg;
+        else if (owner.state === 'core') owner.coreLeft -= dmg;
+        else owner.hp -= dmg;
         m.flash = 0.1;
         // tiny hit-push except heavy monsters
         if (m.kind !== 'brute' && !m.def.boss && m.state !== 'dash') { m.x += b.vx * 0.006; m.y += b.vy * 0.006; }
         audio.sfx('hit', 0.04);
-        this.addText(m.x, m.y - m.def.radius, String(b.dmg), m.veiled ? '#6ff0e0' : '#fff');
+        this.addText(m.x, m.y - m.def.radius, String(dmg), shielded ? '#6ff0e0' : owner.vuln > 0 ? '#ffd27a' : '#fff');
         this.burst(b.x, b.y, m.def.color, 3);
-        if (m.hp <= 0) this.kill(m);
+        if (owner.hp <= 0) this.kill(owner);
         if (b.pierce-- <= 0) { alive = false; break; }
       }
       if (alive) out.push(b);
@@ -398,7 +419,7 @@ export class Game implements World {
     // monsters
     const frozen = this.freeze > 0 && this.state === 'running';
     for (const m of this.monsters) {
-      if (Math.hypot(m.x - p.x, m.y - p.y) >= p.vision + 1 + m.def.radius) continue;
+      if (!m.def.boss && Math.hypot(m.x - p.x, m.y - p.y) >= p.vision + 1 + m.def.radius) continue;
       if (m.def.boss) drawBoss(ctx, m); else drawMonster(ctx, m);
       if (frozen) { // icy tint while frozen after level up
         ctx.fillStyle = 'rgba(140,200,255,0.35)';
@@ -532,15 +553,19 @@ export class Game implements World {
     if (this.boss) {
       const b = this.boss;
       ctx.fillStyle = b.enraged ? '#ff4040' : '#ff8a8a';
-      ctx.fillText(`STAGE ${this.stage} BOSS · ${b.def.name.toUpperCase()}${b.enraged ? ' · BLOODLUST' : ''}`, w / 2, gy + 4);
+      ctx.fillText(`STAGE ${this.stage} BOSS · ${(b.def.title ?? b.def.name).toUpperCase()}${b.enraged ? ' · BLOODLUST' : ''}`, w / 2, gy + 4);
       bar(ctx, gx, gy + 13, gw, 16, b.hp / b.maxHp, b.enraged ? '#ff2a2a' : '#c4223b', '#2a0a10');
       ctx.fillStyle = '#fff'; ctx.fillText(`${Math.max(0, Math.ceil(b.hp))} / ${b.maxHp}`, w / 2, gy + 21);
-      if (b.veiled) { // Hollow Reaper is invisible: show how much damage breaks the Veil
-        const total = b.maxHp * REAPER.veil.breakFrac;
+      // shield panel under the bar: Reaper's Veil / Eclipse core
+      const shield = b.veiled ? { text: 'VEILED · ยิงโดนเพื่อเปิดเผยตัว', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
+        : b.state === 'core' ? { text: `ECLIPSE · ทำลายแกนใน ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / (b.maxHp * TWINS.eclipse.shieldFrac), color: '#7dffb0' }
+        : b.vuln > 0 ? { text: `BROKEN · รับดาเมจ +${Math.round((TWINS.eclipse.vulnMult - 1) * 100)}%`, f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
+        : null;
+      if (shield) {
         panel(ctx, gx + gw * 0.15, gy + 68, gw * 0.7, 34);
-        ctx.fillStyle = '#6ff0e0'; ctx.font = 'bold 11px system-ui, sans-serif';
-        ctx.fillText('VEILED · ยิงโดนเพื่อเปิดเผยตัว', w / 2, gy + 79);
-        bar(ctx, gx + gw * 0.2, gy + 88, gw * 0.6, 7, b.veilLeft / total, '#6ff0e0', '#0d2524');
+        ctx.fillStyle = shield.color; ctx.font = 'bold 11px system-ui, sans-serif';
+        ctx.fillText(shield.text, w / 2, gy + 79);
+        bar(ctx, gx + gw * 0.2, gy + 88, gw * 0.6, 7, shield.f, shield.color, '#0d2524');
         ctx.font = 'bold 12px system-ui, sans-serif';
       }
     } else if (this.summon) {
@@ -584,11 +609,9 @@ export class Game implements World {
     ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, p.vision * k, 0, 7); ctx.stroke();
     ctx.fillStyle = '#4aa3ff'; ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, 3, 0, 7); ctx.fill();
-    const bp = this.boss?.veiled ? null : this.boss ?? this.summon;
-    if (bp) {
-      ctx.fillStyle = Math.sin(performance.now() / 120) > 0 ? '#ff3344' : '#aa1122';
-      ctx.beginPath(); ctx.arc(mx + bp.x * k, my + bp.y * k, 5, 0, 7); ctx.fill();
-    }
+    const marks: { x: number; y: number }[] = this.summon ? [this.summon] : this.monsters.filter((m) => m.def.boss && !m.veiled && !m.hidden);
+    ctx.fillStyle = Math.sin(performance.now() / 120) > 0 ? '#ff3344' : '#aa1122';
+    for (const bp of marks) { ctx.beginPath(); ctx.arc(mx + bp.x * k, my + bp.y * k, 5, 0, 7); ctx.fill(); }
 
     // bottom-left: dash + info
     const by = h - pad - 52;

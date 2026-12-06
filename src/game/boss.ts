@@ -2,9 +2,11 @@
 //   Stage 1 — Dread Juggernaut: Cleave, Rampage Dash, Seismic Slam, Bloodlust (+50% speed)
 //   Stage 2 — Abyss Warden:     Orb Nova, Abyss Beam (can overlap), Bloodlust (non-stop orb spiral)
 //   Stage 3 — Hollow Reaper:    see reaper.ts
+//   Stage 4 — Eclipse Twins:    see twins.ts (two bodies, one HP pool on Sol)
 // After the roster ends it loops with stronger stats.
 import { audio } from '../audio';
-import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, REAPER, WARDEN } from './config';
+import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, REAPER, TWINS, WARDEN } from './config';
+import { drawLuna, drawSol, spawnLuna, updateLuna, updateSol } from './twins';
 import { drawReaper, updateReaper } from './reaper';
 import { type Monster, silence } from './monster';
 import { PR, Summon, World, clamp, rand } from './world';
@@ -42,7 +44,7 @@ export function startBossSummon(w: World) {
   }
   w.summon = { x: clamp(x, r, MAP_SIZE - r), y: clamp(y, r, MAP_SIZE - r), t: BOSS.summonDelay };
   w.shake = 1.2;
-  w.banner = { text: '⚠ BOSS ⚠', sub: `STAGE ${w.stage} · ${MONSTERS[kind].name.toUpperCase()}`, color: '#ff4d5e', life: 3 };
+  w.banner = { text: '⚠ BOSS ⚠', sub: `STAGE ${w.stage} · ${(MONSTERS[kind].title ?? MONSTERS[kind].name).toUpperCase()}`, color: '#ff4d5e', life: 3 };
   audio.sfx('warning');
   audio.music('boss');
 }
@@ -67,6 +69,7 @@ export function updateSummon(w: World, dt: number) {
   m.stepCd = REAPER.step.first; m.veilCd = REAPER.veil.first; // Reaper openers
   m.faceX = Math.sign(w.p.x - s.x) || 1; m.faceY = 0;
   w.boss = m;
+  if (m.kind === 'sol') spawnLuna(w, m);
   w.shake = 0.8;
   for (let i = 0; i < 50; i++) w.burst(s.x, s.y, i % 2 ? '#ff3344' : '#5b3a2e', 1);
   audio.sfx('roar');
@@ -76,6 +79,8 @@ export function updateSummon(w: World, dt: number) {
 export function onBossKilled(w: World, m: Monster) {
   w.boss = null;
   w.stage++;
+  // twin bosses die together
+  for (const o of w.monsters) if (o.link === m) { o.hp = 0; for (let i = 0; i < 60; i++) w.burst(o.x, o.y, i % 2 ? o.def.color : '#ffd27a', 1); }
   // clear every projectile still in flight, with a small pop where each one was
   for (const a of w.acids) w.burst(a.x, a.y, a.color, 3);
   w.acids.length = 0;
@@ -99,9 +104,9 @@ export function updateBoss(w: World, m: Monster, dt: number) {
     if (pt) { w.burst(m.x, m.y, m.def.color, 20); m.x = pt.x; m.y = pt.y; audio.sfx('roar', 3); }
   }
   m.flash -= dt;
-  // Passive — Bloodlust (each boss reacts differently below)
-  const enrageAt = m.kind === 'warden' ? WARDEN.bloodlust.hpFrac : m.kind === 'reaper' ? REAPER.bloodlust.hpFrac : BOSS.bloodlust.hpFrac;
-  if (!m.enraged && m.hp < m.maxHp * enrageAt) {
+  // Passive — Bloodlust (each boss reacts differently below). Luna follows Sol's shared HP.
+  const enrageAt = m.kind === 'warden' ? WARDEN.bloodlust.hpFrac : m.kind === 'reaper' ? REAPER.bloodlust.hpFrac : m.kind === 'sol' ? TWINS.bloodlust.hpFrac : BOSS.bloodlust.hpFrac;
+  if (!m.link && !m.enraged && m.hp < m.maxHp * enrageAt) {
     m.enraged = true;
     w.banner = { text: 'BLOODLUST!', sub: '', color: '#ff2a2a', life: 2 };
     w.shake = 0.6;
@@ -109,6 +114,8 @@ export function updateBoss(w: World, m: Monster, dt: number) {
   }
   if (m.kind === 'warden') updateWarden(w, m, dt);
   else if (m.kind === 'reaper') updateReaper(w, m, dt);
+  else if (m.kind === 'sol') updateSol(w, m, dt);
+  else if (m.kind === 'luna') updateLuna(w, m, dt);
   else updateJuggernaut(w, m, dt);
   m.x = clamp(m.x, m.def.radius, MAP_SIZE - m.def.radius);
   m.y = clamp(m.y, m.def.radius, MAP_SIZE - m.def.radius);
@@ -117,6 +124,8 @@ export function updateBoss(w: World, m: Monster, dt: number) {
 export function drawBoss(ctx: CanvasRenderingContext2D, m: Monster) {
   if (m.kind === 'warden') drawWarden(ctx, m);
   else if (m.kind === 'reaper') drawReaper(ctx, m);
+  else if (m.kind === 'sol') drawSol(ctx, m);
+  else if (m.kind === 'luna') drawLuna(ctx, m);
   else drawJuggernaut(ctx, m);
 }
 

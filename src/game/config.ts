@@ -20,8 +20,9 @@ export const PLAYER_BASE = {
   pierce: 0,
 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'juggernaut' | 'warden' | 'reaper';
-export type BossKind = 'juggernaut' | 'warden' | 'reaper';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna';
+/** Kinds that start a boss fight (Luna arrives with Sol). */
+export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol';
 
 export interface MonsterDef {
   name: string;
@@ -39,6 +40,8 @@ export interface MonsterDef {
   windup: number; // s telegraph before an attack lands
   cooldown: number; // s between attacks
   boss?: boolean;
+  /** Name shown on the boss bar / banner when it differs from `name` (twin bosses). */
+  title?: string;
 }
 
 export const MONSTERS: Record<MonsterKind, MonsterDef> = {
@@ -53,11 +56,14 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Stage 2 boss — slow, tanky, hits hard. Body Size ~3x3
   // Stage 3 boss — fast hunter: scythe sweeps, teleports behind you, turns invisible
   reaper: { name: 'Hollow Reaper', speed: 3.2, dmg: 8, hp: 600, exp: 150, gauge: 0, skill: 'Reaper Sweep / Shadow Step / Veil / Bloodlust', radius: 1.2, color: '#1d2b2e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
+  // Stage 4 boss — Eclipse Twins. One shared HP pool (stored on Sol); hit either twin.
+  sol: { name: 'Sol', title: 'Eclipse Twins', speed: 3, dmg: 9, hp: 1600, exp: 200, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Twin Fang / Solar Lunge / Total Eclipse', radius: 1.2, color: '#c98a1e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
+  luna: { name: 'Luna', title: 'Eclipse Twins', speed: 1.8, dmg: 6, hp: 1600, exp: 0, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Moon Bolt / Crescent Rain / Total Eclipse', radius: 1.0, color: '#8f86c9', attackRange: 0, windup: 0, cooldown: 0, boss: true },
   warden: { name: 'Abyss Warden', speed: 1.2, dmg: 7, hp: 320, exp: 100, gauge: 0, skill: 'Orb Nova / Abyss Beam / Bloodlust', radius: 1.6, color: '#2b2350', attackRange: 0, windup: 0, cooldown: 0, boss: true },
 };
 
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */
-export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper'];
+export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol'];
 
 /** Stage Phase Gauge, boss scaling and Dread Juggernaut skills. DMG = ATK × multiplier. */
 export const BOSS = {
@@ -97,6 +103,30 @@ export const REAPER = {
   veil: { breakFrac: 0.07, cooldown: 14, first: 8 },
   // Bloodlust: Shadow Step far more often, moves faster
   bloodlust: { hpFrac: 0.3, stepCooldown: 2.2, speedMult: 1.6 },
+};
+
+/** Eclipse Twins (stage 4): Sol fights up close, Luna shoots from range. */
+export const TWINS = {
+  sol: {
+    fang: { reach: 2.4, halfAngle: 1.05, mult: 1.0, windup: 0.6, second: 0.35, triggerGap: 1.6, recover: 0.5, cooldown: 1.4 },
+    lunge: { telegraph: 0.8, speed: 14, dist: 6, mult: 1.2, minDist: 5, maxDist: 12, recover: 0.6, cooldown: 6 },
+  },
+  luna: {
+    keepMin: 7, keepMax: 9,
+    bolt: { count: 3, spread: 0.22, speed: 8, radius: 0.25, mult: 0.8, windup: 0.4, cooldown: 2.2, maxDist: 16 },
+    rain: { marks: 4, spread: 2.5, radius: 1.3, delay: 1.2, mult: 1.0, cooldown: 6 },
+  },
+  // Total Eclipse — the twins merge into a core; break its shield in time or eat Eclipse Burst
+  eclipse: {
+    at: [0.7, 0.4, 0.15], // HP fractions (the last one only comes after Bloodlust at 30%)
+    gatherSpeed: 8, gatherMax: 2,
+    channel: 4, shieldFrac: 0.06,
+    ring: { every: 0.55, count: 12, speed: 4.5, mult: 0.6 }, // core fires rings to harass you
+    aimed: { every: 1.1, count: 3, spread: 0.18, speed: 7, mult: 0.7 },
+    burstFrac: 0.8, // Eclipse Burst: 80% of your max HP, ignores dash, never kills outright (leaves 1 HP)
+    stun: 2.5, vulnMult: 1.5, // broken core: both stunned and take +50% damage
+  },
+  bloodlust: { hpFrac: 0.3, speedMult: 1.5 },
 };
 
 /** Spawn pacing (d = difficulty). Lower numbers = calmer. No regular spawns during a boss fight. */

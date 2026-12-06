@@ -24,6 +24,8 @@ export interface World {
   shake: number;
   banner: Banner | null;
   hurtPlayer(dmg: number, fromX: number, fromY: number, knockback: boolean): boolean;
+  /** Unavoidable hit (ignores dash / i-frames) that can't take the player below 1 HP. */
+  crushPlayer(dmg: number): void;
   spawn(kind: MonsterKind, at?: Point): Monster | null;
   ringPoint(radius: number): Point | null;
   burst(x: number, y: number, color: string, n?: number): void;

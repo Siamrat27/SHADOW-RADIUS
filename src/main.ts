@@ -205,7 +205,7 @@ function devMenu() {
       const d = MONSTERS[k];
       const hp = Math.round(Math.round(d.hp * (1 + BOSS.hpGrowth * o.loop)) * o.bossHpMult);
       const atk = d.dmg + BOSS.atkGrowth * o.loop;
-      return `<button type="button" class="boss-pick${sel}" data-boss="${k}"><i style="background:${d.color}"></i><b>${d.name}</b>
+      return `<button type="button" class="boss-pick${sel}" data-boss="${k}"><i style="background:${d.color}"></i><b>${d.title ?? d.name}</b>
         <small>Stage ${stageFor(k, o.loop)} · HP ${hp} · ATK ${atk} · Speed ${d.speed}</small><small class="muted">${esc(d.skill ?? '')}</small></button>`;
     }).join('');
     show(`

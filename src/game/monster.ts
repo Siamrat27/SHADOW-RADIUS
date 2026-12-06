@@ -4,7 +4,7 @@ import { audio } from '../audio';
 import { ACID, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
 import { PR, World, clamp, rand } from './world';
 
-export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse' | 'fade';
+export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse' | 'fade' | 'gather' | 'core' | 'stun';
 
 export interface Monster {
   id: number; kind: MonsterKind; def: MonsterDef;
@@ -20,6 +20,10 @@ export interface Monster {
   spiralT: number; spiralAng: number;
   // Hollow Reaper
   stepCd: number; veilCd: number; veiled: boolean; veilLeft: number; castT: number;
+  // Eclipse Twins: Luna.link = Sol (owner of the shared HP), Sol.partner = Luna
+  link: Monster | null; partner: Monster | null; hidden: boolean;
+  eclipseIdx: number; coreLeft: number; vuln: number;
+  marks: { x: number; y: number; t: number }[];
   /** Silences this Bomber's fuse sound. */
   stopSound: (() => void) | null;
 }
@@ -33,6 +37,7 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
     dashLeft: 0, dashLen: 0, slamCd: 0, rampCd: 0, enraged: false,
     novaCd: 0, novaWarn: 0, beamCd: 0, beamWarn: 0, beamT: 0, beamAng: 0, beamLen: 0, beamTick: 0, spiralT: 0, spiralAng: 0,
     stepCd: 0, veilCd: 0, veiled: false, veilLeft: 0, castT: 1,
+    link: null, partner: null, hidden: false, eclipseIdx: 0, coreLeft: 0, vuln: 0, marks: [],
     stopSound: null,
   };
 }
@@ -159,6 +164,7 @@ export function separate(w: World) {
   const ms = w.monsters, p = w.p;
   for (let i = 0; i < ms.length; i++) {
     const a = ms[i];
+    if (a.hidden) continue; // Luna merged into the eclipse core
     for (let j = i + 1; j < ms.length; j++) {
       const b = ms[j];
       const dx = b.x - a.x, dy = b.y - a.y;

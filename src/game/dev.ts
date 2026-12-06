@@ -32,6 +32,7 @@ export const DEV_HOTKEYS: [string, string, string][] = [
   ['K', 'ฆ่าบอส (ไป Stage ถัดไป)', 'Kill'],
   ['L', 'Level up +1 (เลือกการ์ด)', 'Lv+1'],
   ['H', 'ฟื้น HP เต็ม', 'Heal'],
+  ['E', 'Eclipse Twins: ใช้ Total Eclipse ทันที', 'Eclipse'],
 ];
 
 const KEY = 'sr_dev_options';
