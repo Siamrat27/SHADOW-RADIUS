@@ -85,7 +85,7 @@ export function updateBoss(w: World, m: Monster, dt: number) {
   // Passive — Bloodlust
   if (!m.enraged && m.hp < m.maxHp * B.bloodlust.hpFrac) {
     m.enraged = true;
-    w.banner = { text: 'BLOODLUST!', sub: 'Dread Juggernaut คลั่ง · Speed +50%', color: '#ff2a2a', life: 2 };
+    w.banner = { text: 'BLOODLUST!', sub: '', color: '#ff2a2a', life: 2 };
     w.shake = 0.6;
     audio.sfx('roar');
   }
