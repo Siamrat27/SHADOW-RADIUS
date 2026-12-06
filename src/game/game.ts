@@ -203,7 +203,10 @@ export class Game implements World {
 
   private loop = (now: number) => {
     if (this.destroyed) return;
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    // schedule first so one bad frame can never stop the loop
+    this.raf = requestAnimationFrame(this.loop);
+    // the first rAF timestamp can be slightly older than performance.now() from the constructor → never go negative
+    const dt = clamp((now - this.last) / 1000, 0, 0.05);
     this.last = now;
     if (this.input.consume('Escape') || this.input.consume('KeyP')) {
       if (this.state === 'running') this.setPaused(true);
@@ -217,7 +220,6 @@ export class Game implements World {
     else this.updateFx(dt * 0.2);
     this.zoom += (this.targetZoom() - this.zoom) * Math.min(1, dt * 3);
     this.render();
-    this.raf = requestAnimationFrame(this.loop);
   };
 
   private difficulty() {

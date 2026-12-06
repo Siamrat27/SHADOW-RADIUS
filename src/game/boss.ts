@@ -194,7 +194,7 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
 }
 
 export function drawSummon(ctx: CanvasRenderingContext2D, s: Summon) {
-  const k = 1 - s.t / BOSS.summonDelay;
+  const k = clamp(1 - s.t / BOSS.summonDelay, 0, 1);
   const R = 2.2;
   const spin = performance.now() / 400;
   ctx.fillStyle = `rgba(120,0,15,${0.25 + 0.35 * k})`;

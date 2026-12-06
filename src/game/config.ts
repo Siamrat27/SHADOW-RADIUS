@@ -77,7 +77,7 @@ export const WARDEN = {
   keepDist: 4, // stops approaching inside this range
   nova: { count: 16, mult: 0.6, speed: 5, radius: 0.26, windup: 0.5, cooldown: 3.2, range: 14, maxDist: 14 },
   // turnRate: how fast the beam follows you (rad/s). lockTime: aim freezes this long before firing so you can step out
-  beam: { warn: 1.1, lockTime: 0.45, duration: 3, mult: 0.6, tick: 0.4, turnRate: 0.25, width: 0.8, cooldown: 8, range: 18, maxLen: 40 },
+  beam: { warn: 1.1, lockTime: 0.45, duration: 3, mult: 0.6, tick: 0.4, turnRate: 0.42, width: 0.8, cooldown: 8, range: 18, maxLen: 40 },
   // Bloodlust: Orb Nova becomes a non-stop spiral until death
   bloodlust: { hpFrac: 0.3, every: 0.16, arms: 4, spin: 0.33 },
 };
