@@ -1,11 +1,24 @@
 // Procedural audio: every sound effect and music track is synthesized with the Web Audio API,
 // so there are no asset files to download and no licensing to worry about.
 
+/** Boss themes are dense; play them a touch quieter than the rest. */
+const BOSS_VOL = 0.85;
+
 export type TrackName = 'menu' | 'battle' | 'juggernaut' | 'warden' | 'reaper' | 'twins';
 type Step = (this: AudioEngine, ctx: AudioContext, out: AudioNode, step: number, t: number, sd: number) => void;
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 const PREF_KEY = 'sr_audio_muted';
+const VOL_KEY = 'sr_audio_volume';
+const MUSIC_BASE = 0.32, SFX_BASE = 0.55;
+
+function loadVolumes(): { music: number; sfx: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(VOL_KEY) ?? '{}');
+    const ok = (x: unknown) => (typeof x === 'number' && x >= 0 && x <= 1 ? x : 1);
+    return { music: ok(v.music), sfx: ok(v.sfx) };
+  } catch { return { music: 1, sfx: 1 }; }
+}
 
 class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -18,6 +31,8 @@ class AudioEngine {
   private wanted: TrackName | null = null;
   private playing: { name: TrackName; gain: GainNode; timer: number } | null = null;
   private lastPlay: Record<string, number> = {};
+  /** Player volume settings, 0..1 (Settings in the pause menu). */
+  private vol = loadVolumes();
 
   get isMuted() { return this.muted; }
 
@@ -33,8 +48,8 @@ class AudioEngine {
       this.master.connect(ctx.destination);
       const comp = ctx.createDynamicsCompressor();
       comp.connect(this.master);
-      this.musicBus = ctx.createGain(); this.musicBus.gain.value = 0.32; this.musicBus.connect(comp);
-      this.sfxBus = ctx.createGain(); this.sfxBus.gain.value = 0.55; this.sfxBus.connect(comp);
+      this.musicBus = ctx.createGain(); this.musicBus.gain.value = MUSIC_BASE * this.vol.music; this.musicBus.connect(comp);
+      this.sfxBus = ctx.createGain(); this.sfxBus.gain.value = SFX_BASE * this.vol.sfx; this.sfxBus.connect(comp);
       this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -45,6 +60,17 @@ class AudioEngine {
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     if (this.wanted && this.playing?.name !== this.wanted) this.startTrack(this.wanted);
+  }
+
+  get volume() { return { ...this.vol }; }
+
+  /** Sets music or sound-effect volume (0..1) and remembers it. */
+  setVolume(kind: 'music' | 'sfx', v: number) {
+    this.vol[kind] = Math.min(1, Math.max(0, v));
+    localStorage.setItem(VOL_KEY, JSON.stringify(this.vol));
+    if (!this.ctx) return;
+    const bus = kind === 'music' ? this.musicBus : this.sfxBus;
+    bus.gain.setTargetAtTime((kind === 'music' ? MUSIC_BASE : SFX_BASE) * this.vol[kind], this.ctx.currentTime, 0.05);
   }
 
   toggleMute() {
@@ -82,7 +108,7 @@ class AudioEngine {
     this.stopTrack();
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    gain.gain.setTargetAtTime(1, ctx.currentTime, 0.4);
+    gain.gain.setTargetAtTime(TRACKS[name].vol ?? 1, ctx.currentTime, 0.4);
     gain.connect(this.musicBus);
     const { bpm, step } = TRACKS[name];
     const sd = 60 / bpm / 4; // 16th note
@@ -357,7 +383,8 @@ class AudioEngine {
 export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'boom' | 'slash' | 'vanish' | 'rail' | 'pickup' | 'bossdown' | 'gameover';
 
 // ------------------------------------------------------------ tracks (A minor, original patterns)
-const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {
+/** `vol` scales a track against the others (boss themes sit a little lower). */
+const TRACKS: Record<TrackName, { bpm: number; step: Step; vol?: number }> = {
   // Dark ambient: slow pads, low drone and a sparse bell arpeggio.
   menu: {
     bpm: 70,
@@ -393,7 +420,7 @@ const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {
 
   // Dread Juggernaut — "Iron March": D Phrygian war machine. Taiko, anvils, distorted riff, brass wall.
   juggernaut: {
-    bpm: 104,
+    bpm: 104, vol: BOSS_VOL,
     step(_ctx, out, n, t, sd) {
       const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
       const shift = [0, 0, 1, 0, 0, 0, 3, 1][bar];
@@ -429,7 +456,7 @@ const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {
   // Abyss Warden — "Eye of the Deep": colossal horror. Half-time slam, heartbeat, tritone ostinato,
   // a vast dissonant choir and bells from the abyss.
   warden: {
-    bpm: 128,
+    bpm: 128, vol: BOSS_VOL,
     step(_ctx, out, n, t, sd) {
       const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
       const chords = [[47, 50, 53], [48, 51, 54], [47, 50, 53], [45, 49, 53]];
@@ -463,7 +490,7 @@ const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {
   // Hollow Reaper — "Harvest of Shades": a grand danse macabre in E harmonic minor (bars of 12 = triplet feel).
   // Funeral bells, galloping strings, a tragic brass theme and choir; the clock keeps ticking.
   reaper: {
-    bpm: 186,
+    bpm: 186, vol: BOSS_VOL,
     step(_ctx, out, n, t, sd) {
       const bar = Math.floor(n / 12) % 8, s = n % 12, hot = this.intense;
       const chords = [[52, 55, 59], [48, 52, 55], [45, 48, 52], [47, 51, 54]];
@@ -495,7 +522,7 @@ const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {
   // Eclipse Twins — "Twin Eclipse": a fast, grand duel in F# minor. Sol's blazing saw lead calls,
   // Luna's cold bell lead answers, over brass hits, choir and a pumping bass.
   twins: {
-    bpm: 168,
+    bpm: 168, vol: BOSS_VOL,
     step(_ctx, out, n, t, sd) {
       const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
       const root = [42, 42, 38, 40, 42, 42, 45, 44][bar];

@@ -211,3 +211,10 @@ button.mode-card.nightmare:hover { border-color: var(--blood-hi); box-shadow: 0 
 .lock-actions button { flex: 1; }
 .mode-card.locked:has(.lock-actions) { filter: none; opacity: 1; }
 .mode-card.locked:has(.lock-actions) .mode-art { filter: saturate(.3); }
+
+/* ---- settings (pause menu) */
+.settings .vol-list { display: flex; flex-direction: column; gap: 14px; margin: 8px 0 14px; }
+.vol-row { display: grid; grid-template-columns: 150px 1fr 52px; align-items: center; gap: 12px; text-align: left; }
+.vol-row b { text-align: right; font-variant-numeric: tabular-nums; }
+.vol-row input[type=range] { width: 100%; accent-color: #ff4d5e; cursor: pointer; }
+.vol-row.check { display: flex; gap: 10px; margin-bottom: 6px; cursor: pointer; }

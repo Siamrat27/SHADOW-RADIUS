@@ -363,6 +363,53 @@ async function leaderboard(mode: GameMode = 'normal') {
 let lastStats: GameStats | null = null;
 let submitState: { status: 'saving' | 'saved' | 'error' | 'guest' | 'dev'; msg?: string } = { status: 'guest' };
 
+function pauseMenu() {
+  show(`
+    <div class="card pause">
+      <h2>⏸ พักเกม</h2>
+      <div class="stack">
+        <button class="primary" data-act="resume">เล่นต่อ (Esc)</button>
+        <button class="ghost" data-act="settings">⚙ ตั้งค่า</button>
+        <button class="ghost" data-act="quit">${currentDev ? '🛠 กลับ DEV MENU' : 'ยอมแพ้ & กลับเมนู'}</button>
+      </div>
+      ${CONTROLS}
+    </div>`, 'dim');
+  $('[data-act=resume]').addEventListener('click', () => game?.setPaused(false));
+  $('[data-act=settings]').addEventListener('click', () => settingsMenu());
+  $('[data-act=quit]').addEventListener('click', () => (currentDev ? devMenu() : menu()));
+}
+
+function settingsMenu() {
+  const v = audio.volume;
+  const row = (id: string, label: string, val: number) => `
+    <label class="vol-row">
+      <span>${label}</span>
+      <input type="range" min="0" max="100" step="5" value="${Math.round(val * 100)}" data-vol="${id}">
+      <b data-out="${id}">${Math.round(val * 100)}%</b>
+    </label>`;
+  show(`
+    <div class="card pause settings">
+      <h2>⚙ ตั้งค่า</h2>
+      <div class="vol-list">
+        ${row('music', '🎵 เพลง', v.music)}
+        ${row('sfx', '💥 เสียงเอฟเฟกต์', v.sfx)}
+      </div>
+      <label class="vol-row check"><input type="checkbox" data-act="mute" ${audio.isMuted ? 'checked' : ''}> ปิดเสียงทั้งหมด (M)</label>
+      <p class="muted small">บันทึกไว้ในเครื่องนี้อัตโนมัติ</p>
+      <div class="stack"><button class="primary" data-act="back">← กลับ</button></div>
+    </div>`, 'dim');
+  for (const el of Array.from(document.querySelectorAll<HTMLInputElement>('[data-vol]'))) {
+    const kind = el.dataset.vol as 'music' | 'sfx';
+    el.addEventListener('input', () => {
+      audio.setVolume(kind, Number(el.value) / 100);
+      $(`[data-out=${kind}]`).textContent = `${el.value}%`;
+    });
+    if (kind === 'sfx') el.addEventListener('change', () => audio.sfx('pickup'));
+  }
+  $<HTMLInputElement>('[data-act=mute]').addEventListener('change', () => { audio.toggleMute(); refreshSoundBtn(); });
+  $('[data-act=back]').addEventListener('click', () => pauseMenu());
+}
+
 function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
   if (dev && !isAdmin()) dev = null;
   if (mode === 'nightmare' && !dev && !(session?.kind === 'user' && session.me.nightmare_unlocked)) mode = 'normal';
@@ -397,17 +444,7 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
     },
     onPause(paused) {
       if (!paused) { hide(); return; }
-      show(`
-        <div class="card pause">
-          <h2>⏸ พักเกม</h2>
-          <div class="stack">
-            <button class="primary" data-act="resume">เล่นต่อ (Esc)</button>
-            <button class="ghost" data-act="quit">${currentDev ? '🛠 กลับ DEV MENU' : 'ยอมแพ้ & กลับเมนู'}</button>
-          </div>
-          ${CONTROLS}
-        </div>`, 'dim');
-      $('[data-act=resume]').addEventListener('click', () => game?.setPaused(false));
-      $('[data-act=quit]').addEventListener('click', () => (currentDev ? devMenu() : menu()));
+      pauseMenu();
     },
     onGameOver(stats) {
       lastStats = stats;
