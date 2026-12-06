@@ -7,7 +7,9 @@ import type { FxState } from './bossfx';
 
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; }
 /** Hostile projectile (Spitter acid, boss orbs). */
-export interface Acid { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; radius: number; color: string; }
+export interface Acid { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; radius: number; color: string;
+  /** Lantern Wraith shots: a hit also curses the player. */
+  curse?: boolean; }
 export interface FloatText { x: number; y: number; text: string; color: string; life: number; }
 export interface Banner { text: string; sub: string; color: string; life: number; }
 export interface Summon { x: number; y: number; t: number; }
@@ -28,6 +30,10 @@ export interface World {
   banner: Banner | null;
   /** Visual-only boss effects (rings, cracks, flashes …). */
   fx: FxState;
+  /** Max vision this frame (Lantern Wraith darkness); reset to Infinity every frame before monsters update. */
+  lightCap: number;
+  /** Curse: mirrored movement, no Dash / Rail Cannon for `t` s. */
+  cursePlayer(t: number): void;
   hurtPlayer(dmg: number, fromX: number, fromY: number, knockback: boolean): boolean;
   /** Unavoidable hit (ignores dash / i-frames) that can't take the player below 1 HP. */
   crushPlayer(dmg: number): void;

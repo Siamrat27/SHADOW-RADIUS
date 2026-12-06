@@ -67,6 +67,15 @@ export const BOSSES: Entry[] = [
     name: 'Sol & Luna', also: ['luna'],
     atkText: `${MONSTERS.sol.dmg} / ${MONSTERS.luna.dmg}`, speedText: `${MONSTERS.sol.speed} / ${MONSTERS.luna.speed}`,
   }),
+  mk('wraith', [
+    { name: 'คำสาป', desc: 'โดนท่าไหนของมันก็ติดคำสาป 3 วิ: ปุ่มเดินสลับซ้าย-ขวา บน-ล่าง และใช้ Dash / Rail Cannon ไม่ได้' },
+    { name: 'Soul Flame', desc: 'ยิงเปลวไฟวิญญาณ 3 ลูกกระจายจากตะเกียง' },
+    { name: 'Snuff the Light', desc: 'ดูดแสง ระยะมองเห็นเหลือ 4 ช่อง 5 วินาที' },
+    { name: 'Wisp Swarm', desc: 'ปล่อยดวงวิญญาณ 6 ดวงลอยตาม แตะแล้วระเบิด ยิงนัดเดียวดับ' },
+    { name: 'Grasping Dead', desc: 'มือคนตายโผล่จากพื้นใต้ตัวและรอบๆ โดนแล้วติดอยู่กับที่ครึ่งวินาที' },
+    { name: 'Soul Chain', desc: 'เล็งโซ่แล้วลากเข้าหาตัว กด Dash เพื่อหลุด หรือเดินสวนแรงดึงไว้' },
+    { name: 'Last Light', desc: 'HP ต่ำกว่า 30% ทั้งฉากมืดถาวร ดวงวิญญาณเกิดไม่หยุด ยิงมันให้หนักเพื่อจุดตะเกียงชั่วคราว' },
+  ]),
 ];
 
 export const entrySeen = (e: Entry) => isSeen(e.kind) || !!e.also?.some(isSeen);

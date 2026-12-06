@@ -13,6 +13,8 @@ export interface Player extends PlayerStats {
   skillCd: number;
   /** Item buffs: seconds left of the shield and of the speed boost. */
   shieldT: number; hasteT: number;
+  /** Lantern Wraith: Curse (mirrored movement, no Dash / Rail) and Grasping Dead root, seconds left. */
+  curseT: number; rootT: number;
   kbT: number; kbVx: number; kbVy: number;
   aimX: number; aimY: number;
 }
@@ -27,7 +29,7 @@ export function createPlayer(): Player {
     maxHp: PLAYER_BASE.hp, speed: PLAYER_BASE.speed, dmg: PLAYER_BASE.dmg, fireRate: PLAYER_BASE.fireRate,
     bulletSpeed: PLAYER_BASE.bulletSpeed, bulletRange: PLAYER_BASE.bulletRange, vision: PLAYER_BASE.vision,
     dashCooldown: PLAYER_BASE.dashCooldown, multishot: PLAYER_BASE.multishot, pierce: PLAYER_BASE.pierce,
-    iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
+    iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, curseT: 0, rootT: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
     aimX: 1, aimY: 0,
   };
 }
@@ -44,12 +46,18 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   // movement (8 directions, diagonals normalized)
   const axis = input.axis();
   const ml = Math.hypot(axis.x, axis.y);
-  const mx = ml ? axis.x / ml : 0, my = ml ? axis.y / ml : 0;
-  p.dashCd -= dt; p.iframes -= dt; p.fireCd -= dt; p.skillCd -= dt; p.shieldT -= dt; p.hasteT -= dt;
+  p.dashCd -= dt; p.iframes -= dt; p.fireCd -= dt; p.skillCd -= dt; p.shieldT -= dt; p.hasteT -= dt; p.curseT -= dt; p.rootT -= dt;
+  const cursed = p.curseT > 0, rooted = p.rootT > 0;
+  // Curse mirrors movement; a root stops it
+  const inv = cursed ? -1 : 1;
+  const mx = rooted || !ml ? 0 : (axis.x / ml) * inv, my = rooted || !ml ? 0 : (axis.y / ml) * inv;
+  const blocked = (code: string) => { w.addText(p.x, p.y - 0.7, code, '#c58bff'); audio.sfx('click', 0.3); };
 
   // Shift: dash 1 tile toward the movement direction (or the cursor when standing still)
-  if ((input.consume('ShiftLeft') || input.consume('ShiftRight')) && p.dashCd <= 0 && p.kbT <= 0) {
-    const dx = ml ? mx : p.aimX, dy = ml ? my : p.aimY;
+  const dashPressed = input.consume('ShiftLeft') || input.consume('ShiftRight');
+  if (dashPressed && (cursed || rooted)) blocked(cursed ? 'CURSED' : 'ROOTED');
+  else if (dashPressed && p.dashCd <= 0 && p.kbT <= 0) {
+    const dx = mx || my ? mx : p.aimX, dy = mx || my ? my : p.aimY;
     const v = PLAYER_BASE.dashDist / PLAYER_BASE.dashTime;
     p.dashT = PLAYER_BASE.dashTime; p.dashVx = dx * v; p.dashVy = dy * v;
     p.dashCd = p.dashCooldown;
@@ -61,13 +69,15 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   else {
     const sp = p.speed * (p.hasteT > 0 ? DROPS.haste.mult : 1);
     p.x += mx * sp * dt; p.y += my * sp * dt;
-    if (p.hasteT > 0 && ml && Math.random() < 0.5) w.particles.push({ x: p.x - mx * 0.3, y: p.y - my * 0.3 + 0.2, vx: -mx + rand(-0.5, 0.5), vy: -my + rand(-0.5, 0.5), life: 0.3, max: 0.3, color: '#ffd23c', size: 0.09 });
+    if (p.hasteT > 0 && (mx || my) && Math.random() < 0.5) w.particles.push({ x: p.x - mx * 0.3, y: p.y - my * 0.3 + 0.2, vx: -mx + rand(-0.5, 0.5), vy: -my + rand(-0.5, 0.5), life: 0.3, max: 0.3, color: '#ffd23c', size: 0.09 });
   }
   p.x = clamp(p.x, PR, MAP_SIZE - PR);
   p.y = clamp(p.y, PR, MAP_SIZE - PR);
 
   // E: Rail Cannon — heavy shot that pierces everything
-  if (input.consume('KeyE') && p.skillCd <= 0) {
+  const railPressed = input.consume('KeyE');
+  if (railPressed && cursed) blocked('CURSED');
+  else if (railPressed && p.skillCd <= 0) {
     const S = PLAYER_SKILL, a = Math.atan2(p.aimY, p.aimX);
     p.skillCd = S.cooldown;
     bullets.push({
@@ -141,6 +151,28 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player) {
     ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.35, 0, 7); ctx.fill();
     ctx.strokeStyle = `rgba(160,245,255,${0.6 + 0.3 * pulse})`; ctx.lineWidth = 0.06;
     ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.35, 0, 7); ctx.stroke();
+  }
+  // Curse: violet runes circling the player; Root: ghostly hands gripping the feet
+  if (p.curseT > 0) {
+    const t = performance.now() / 1000;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, p.curseT * 2) * 0.85;
+    ctx.strokeStyle = '#b68bff'; ctx.lineWidth = 0.04;
+    ctx.setLineDash([0.12, 0.1]);
+    ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.5, t * 2, t * 2 + 7); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#d8c2ff';
+    for (let i = 0; i < 4; i++) { const a = -t * 3 + (i / 4) * Math.PI * 2; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * (PR + 0.5), p.y + Math.sin(a) * (PR + 0.5), 0.06, 0, 7); ctx.fill(); }
+    ctx.font = '0.4px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('☠', p.x, p.y - PR - 0.55 + Math.sin(t * 4) * 0.05);
+    ctx.restore();
+  }
+  if (p.rootT > 0) {
+    ctx.strokeStyle = 'rgba(220,215,240,0.85)'; ctx.lineWidth = 0.06; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4, bx = p.x + Math.cos(a) * PR * 1.2, by = p.y + 0.2 + Math.sin(a) * PR * 0.6;
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - Math.cos(a) * 0.15, by - 0.3); ctx.stroke();
+    }
   }
   // walk cycle from how far the player moved since the last frame
   const moved = Math.hypot(p.x - lastX, p.y - lastY);

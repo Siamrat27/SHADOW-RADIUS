@@ -4,7 +4,7 @@
 /** Boss themes are dense; play them a touch quieter than the rest. */
 const BOSS_VOL = 0.85;
 
-export type TrackName = 'menu' | 'battle' | 'juggernaut' | 'warden' | 'reaper' | 'twins';
+export type TrackName = 'menu' | 'battle' | 'juggernaut' | 'warden' | 'reaper' | 'twins' | 'wraith';
 type Step = (this: AudioEngine, ctx: AudioContext, out: AudioNode, step: number, t: number, sd: number) => void;
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
@@ -544,6 +544,41 @@ const TRACKS: Record<TrackName, { bpm: number; step: Step; vol?: number }> = {
       if ((bar % 2 === 1 || hot) && luna[s]) { this.lead(t, luna[s] + up, sd * 2.5, out, 0.6, 'triangle'); this.bell(t, luna[s] + up + 12, out, 0.4); }
       if ((bar === 3 || bar === 7) && s === 0) this.riser(t, sd * 16, out, 0.9);
       if (hot && s % 2 === 1) this.kick(t, out, 0.45);
+    },
+  },
+
+  // Lantern Wraith — "Last Lullaby": a music-box lullaby in C# minor over a slow, crushing half-time beat,
+  // ghost choir and whispers. In Last Light the music box falls silent; low brass carries the tune instead.
+  wraith: {
+    bpm: 92, vol: BOSS_VOL,
+    step(_ctx, out, n, t, sd) {
+      const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
+      const chords = [[49, 52, 56], [45, 49, 52], [42, 45, 49], [44, 48, 51]];
+      const ch = chords[Math.floor(bar / 2) % 4];
+      const mel = [[80, 0, 78, 76, 78, 0, 76, 73], [76, 0, 75, 73, 71, 0, 0, 0], [73, 0, 76, 80, 81, 0, 80, 78], [76, 0, 0, 0, 75, 0, 73, 0]][bar % 4];
+      if (s === 0 && bar % 4 === 0) this.impact(t, out, 1);
+      // half-time drums
+      if (s === 0 || s === 6 || s === 10) this.kick(t, out, s ? 0.8 : 1.1);
+      if (s === 8) { this.snare(t, out, 1.1); this.tom(t, 36, out, 0.8); }
+      if (bar % 4 === 3 && s >= 12) this.tom(t, 48 - (s - 12) * 3, out, 0.8);
+      // low string ostinato
+      if (s % 2 === 0) this.pluck(t, (s % 4 === 0 ? ch[0] : ch[2]) - 12, out, 0.6, 'sawtooth');
+      if (s === 0) this.bass(t, ch[0] - 24, sd * 16, out, 0.7);
+      // ghost choir
+      if (s === 0 && bar % 2 === 0) this.choir(t, [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[0] + 24], sd * 32, out, 1.2);
+      // the lullaby
+      const note = s % 2 === 0 ? mel[s / 2] : 0;
+      if (note) {
+        if (!hot) { this.bell(t, note + 12, out, 0.9); if (bar >= 4) this.bell(t, note, out, 0.4); }
+        else this.brass(t, [note - 24, note - 12], sd * 3, out, 0.7);
+      }
+      if (s === 4 && bar % 2 === 1) this.whoosh(t, sd * 12, out, hot ? 0.6 : 0.35);
+      if (bar === 7 && s === 0) this.riser(t, sd * 16, out, 0.9);
+      if (hot) {
+        if (s === 2 || s === 14) this.kick(t, out, 0.7);
+        if (s % 4 === 2) this.tick(t, out, false, 0.7);
+        if (s === 12) this.whoosh(t, sd * 4, out, 0.4);
+      }
     },
   },
 };

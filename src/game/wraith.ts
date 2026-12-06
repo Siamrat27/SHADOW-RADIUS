@@ -1,0 +1,378 @@
+// Stage 5 boss — Lantern Wraith. Floats at range and fights with darkness.
+//   Soul Flame (basic): a slow fan of cursed flames from the lantern.
+//   Snuff the Light: your vision shrinks to a few tiles for a while.
+//   Wisp Swarm: wisps drift after you and burst on contact (one shot kills each).
+//   Grasping Dead: hands burst from the ground under and around you; a hit roots you.
+//   Soul Chain: a telegraphed chain that drags you toward it (Dash snaps it; walking holds your ground).
+//   Every hit curses you: movement mirrored, no Dash / Rail Cannon.
+//   Bloodlust "Last Light": permanent darkness and endless wisps; hurting it relights the lantern for a while.
+import { audio } from '../audio';
+import { MAP_SIZE, WRAITH } from './config';
+import { bossAtk } from './boss';
+import { fxDecal, fxFlash, fxGhost, fxRing } from './bossfx';
+import type { Monster } from './monster';
+import { PR, World, clamp, rand } from './world';
+
+const PALE = '#bfe8ff', SOUL = '#8fd8ff', VOID = '#6a5cff';
+
+/** Where the chain ends (the player) — kept for drawing. */
+const chainTo = { x: 0, y: 0 };
+
+/** Set the Wraith's skill timers when it appears. */
+export function wraithOpeners(m: Monster) {
+  const W = WRAITH;
+  m.atkCd = 2; m.slamCd = W.snuff.first; m.novaCd = W.wisps.first; m.beamCd = W.hands.first; m.rampCd = W.chain.first;
+  m.spiralT = W.bloodlust.wispEvery; m.lastHp = m.hp;
+}
+
+/** Lantern position (held out to the side, a little forward). */
+function lantern(m: Monster) {
+  const px = -m.faceY, py = m.faceX, r = m.def.radius;
+  return { x: m.x + px * r * 0.95 + m.faceX * r * 0.35, y: m.y + py * r * 0.95 + m.faceY * r * 0.35 + Math.sin(m.wobble * 1.3) * 0.06 };
+}
+
+function spawnWisps(w: World, m: Monster, n: number, atk: number) {
+  const W = WRAITH.wisps;
+  const alive = w.monsters.filter((o) => o.kind === 'wisp').length;
+  const k = Math.min(n, W.max - alive);
+  for (let i = 0; i < k; i++) {
+    const a = Math.random() * Math.PI * 2, r = m.def.radius + 0.8;
+    const o = w.spawn('wisp', { x: clamp(m.x + Math.cos(a) * r, 1, MAP_SIZE - 1), y: clamp(m.y + Math.sin(a) * r, 1, MAP_SIZE - 1) });
+    if (!o) continue;
+    o.maxHp = o.hp = 1; // always one shot, even in Nightmare
+    o.dmg = Math.max(1, Math.round(atk * W.mult));
+    o.t = W.life;
+    o.wobble = Math.random() * 10;
+    fxGhost(w.fx, o.x, o.y, 0.5, SOUL, 0.4);
+  }
+  if (k > 0) audio.sfx('vanish', 0.2);
+}
+
+export function updateWraith(w: World, m: Monster, dt: number) {
+  const p = w.p, def = m.def, W = WRAITH, BL = W.bloodlust;
+  const dx = p.x - m.x, dy = p.y - m.y;
+  const dist = Math.hypot(dx, dy) || 0.0001;
+  const nx = dx / dist, ny = dy / dist;
+  const atk = bossAtk(m, w.stage);
+  m.atkCd -= dt; m.slamCd -= dt; m.novaCd -= dt; m.beamCd -= dt; m.rampCd -= dt; m.spiralT -= dt;
+  m.snuffT -= dt; m.flareT -= dt; m.wobble += dt * 2;
+
+  // ---- light: Snuff the Light, and Last Light (relit for a while by hurting it)
+  if (m.enraged && m.flareT <= 0) {
+    m.flareDmg += Math.max(0, m.lastHp - m.hp);
+    if (m.flareDmg >= m.maxHp * BL.flareFrac) {
+      m.flareT = BL.flareTime; m.flareDmg = 0;
+      const l = lantern(m);
+      fxFlash(w.fx, PALE, 0.45);
+      fxRing(w.fx, l.x, l.y, 10, PALE, 0.8, 0.3);
+      w.addText(m.x, m.y - def.radius - 0.6, 'LIGHT RESTORED', PALE);
+      audio.sfx('pickup');
+    }
+  }
+  m.lastHp = m.hp;
+  let cap = Infinity;
+  if (m.snuffT > 0) cap = W.snuff.light;
+  if (m.enraged) cap = Math.min(cap, BL.light);
+  if (m.flareT > 0) cap = Infinity;
+  w.lightCap = Math.min(w.lightCap, cap);
+
+  // ---- floating: hold range and drift sideways
+  m.faceX = nx; m.faceY = ny;
+  const speed = def.speed * (m.enraged ? BL.speedMult : 1) * (m.state === 'telegraph' ? 0.4 : 1);
+  let vx = 0, vy = 0;
+  if (dist < W.keepMin) { vx -= nx; vy -= ny; } else if (dist > W.keepMax) { vx += nx; vy += ny; }
+  vx += -ny * 0.6; vy += nx * 0.6;
+  const vl = Math.hypot(vx, vy) || 1;
+  m.x += (vx / vl) * speed * dt; m.y += (vy / vl) * speed * dt;
+  if (Math.random() < 0.3) fxGhost(w.fx, m.x - nx * 0.6, m.y - ny * 0.6 + 0.3, def.radius * 0.7, m.enraged ? VOID : SOUL, 0.35);
+
+  // ---- Soul Flame
+  if (m.atkCd <= 0 && dist < W.bolt.range) {
+    m.atkCd = W.bolt.every;
+    const B = W.bolt, l = lantern(m), a0 = Math.atan2(p.y - l.y, p.x - l.x);
+    for (let i = 0; i < B.count; i++) {
+      const a = a0 + (i - (B.count - 1) / 2) * B.spread;
+      w.acids.push({ x: l.x, y: l.y, vx: Math.cos(a) * B.speed, vy: Math.sin(a) * B.speed, dist: 0, maxDist: B.maxDist, dmg: Math.max(1, Math.round(atk * B.mult)), radius: B.radius, color: m.enraged ? '#a99bff' : SOUL, curse: true });
+    }
+    fxRing(w.fx, l.x, l.y, 1.4, PALE, 0.25, 0.12);
+    audio.sfx('spit', 0.1);
+  }
+
+  // ---- Snuff the Light (Last Light makes it pointless)
+  if (m.slamCd <= 0 && !m.enraged) {
+    m.slamCd = W.snuff.cooldown; m.snuffT = W.snuff.time;
+    const l = lantern(m);
+    fxFlash(w.fx, '#000000', 0.5);
+    fxRing(w.fx, l.x, l.y, 9, VOID, 0.7, 0.35);
+    fxRing(w.fx, p.x, p.y, 3, VOID, 0.5, 0.2);
+    w.addText(p.x, p.y - 0.9, 'SNUFFED', '#c58bff');
+    audio.sfx('vanish');
+  }
+
+  // ---- Wisp Swarm (+ a steady trickle during Last Light)
+  if (m.novaCd <= 0) { m.novaCd = W.wisps.cooldown; spawnWisps(w, m, W.wisps.count, atk); }
+  if (m.enraged && m.spiralT <= 0) { m.spiralT = BL.wispEvery; spawnWisps(w, m, BL.wispCount, atk); }
+
+  // ---- Grasping Dead
+  const H = W.hands;
+  if (m.beamCd <= 0 && dist < 16) {
+    m.beamCd = H.cooldown;
+    for (let i = 0; i < H.marks; i++) {
+      const a = Math.random() * Math.PI * 2, r = i === 0 ? 0 : rand(1.4, H.spread);
+      m.marks.push({ x: clamp(p.x + Math.cos(a) * r, 1, MAP_SIZE - 1), y: clamp(p.y + Math.sin(a) * r, 1, MAP_SIZE - 1), t: H.delay + i * 0.06 });
+    }
+  }
+  for (const k of m.marks) k.t -= dt;
+  m.marks = m.marks.filter((k) => {
+    if (k.t > 0) return true;
+    if (Math.hypot(p.x - k.x, p.y - k.y) <= H.radius + PR && w.hurtPlayer(Math.max(1, Math.round(atk * H.mult)), k.x, k.y, false)) {
+      p.rootT = Math.max(p.rootT, H.root);
+      w.cursePlayer(W.curse.time);
+    }
+    fxRing(w.fx, k.x, k.y, H.radius * 1.5, '#9a7bff', 0.4, 0.2);
+    fxDecal(w.fx, k.x, k.y, H.radius, 'crack', '#8fd8ff', 3);
+    for (let i = 0; i < 10; i++) w.particles.push({ x: k.x + rand(-0.5, 0.5), y: k.y + rand(-0.5, 0.5), vx: rand(-0.6, 0.6), vy: rand(-3, -1), life: 0.45, max: 0.45, color: i % 2 ? '#d8d0ff' : '#5a4aa0', size: 0.12 });
+    audio.sfx('slam', 0.15);
+    return false;
+  });
+
+  // ---- Soul Chain: aim → fly → drag
+  const C = W.chain;
+  if (m.state === 'chase' && m.rampCd <= 0 && m.chainT <= 0 && dist < C.range) {
+    m.state = 'telegraph'; m.t = m.castT = C.aim; m.lockX = nx; m.lockY = ny;
+  }
+  if (m.state === 'telegraph') {
+    m.t -= dt;
+    if (m.t > C.lock) { m.lockX = nx; m.lockY = ny; }
+    if (m.t <= 0) {
+      m.state = 'chase'; m.rampCd = C.cooldown;
+      const l = lantern(m);
+      const along = (p.x - l.x) * m.lockX + (p.y - l.y) * m.lockY;
+      const perp = Math.abs((p.x - l.x) * -m.lockY + (p.y - l.y) * m.lockX);
+      audio.sfx('dash');
+      if (along >= 0 && along <= C.range && perp <= C.width / 2 + PR && p.dashT <= 0) {
+        m.chainT = C.time;
+        w.addText(p.x, p.y - 0.9, 'CHAINED', PALE);
+        fxRing(w.fx, p.x, p.y, 1.6, PALE, 0.3, 0.15);
+        audio.sfx('slash');
+      }
+    }
+  }
+  if (m.chainT > 0) {
+    m.chainT -= dt;
+    chainTo.x = p.x; chainTo.y = p.y;
+    if (p.dashT > 0) {
+      m.chainT = 0;
+      w.addText(p.x, p.y - 0.9, 'BROKE FREE', '#7dffb0');
+      fxRing(w.fx, p.x, p.y, 2, '#7dffb0', 0.35, 0.15);
+    } else {
+      // drag toward the Wraith (slower than walking: you can hold your ground)
+      p.x = clamp(p.x - nx * C.pull * dt, PR, MAP_SIZE - PR);
+      p.y = clamp(p.y - ny * C.pull * dt, PR, MAP_SIZE - PR);
+      if (dist <= def.radius + PR + 0.15) {
+        m.chainT = 0;
+        if (w.hurtPlayer(Math.max(1, Math.round(atk * C.mult)), m.x, m.y, true)) w.cursePlayer(W.curse.time);
+        fxRing(w.fx, m.x, m.y, 3, VOID, 0.4, 0.25);
+      } else if (m.chainT <= 0) {
+        w.addText(p.x, p.y - 0.9, 'SNAP', PALE);
+      }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ drawing
+export function drawWraith(ctx: CanvasRenderingContext2D, m: Monster) {
+  const r = m.def.radius, now = performance.now() / 1000;
+  const hot = m.enraged;
+
+  drawWraithTelegraphs(ctx, m);
+  const l = lantern(m);
+  const x = m.x, y = m.y + Math.sin(m.wobble) * 0.12;
+  const fx = m.faceX, fy = m.faceY, px = -fy, py = fx;
+  ctx.save();
+  ctx.globalAlpha = 0.9;
+  // cold aura
+  const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 2.4);
+  g.addColorStop(0, hot ? 'rgba(110,90,255,0.35)' : 'rgba(140,210,255,0.25)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, 7); ctx.fill();
+  // long trailing cloak tail (drifts behind, like smoke)
+  ctx.fillStyle = hot ? 'rgba(60,50,120,0.75)' : 'rgba(120,160,190,0.55)';
+  ctx.beginPath();
+  const tail = r * 2.4;
+  ctx.moveTo(x + px * r * 0.85, y + py * r * 0.85);
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10, wv = Math.sin(now * 3 + t * 5) * 0.35 * t;
+    ctx.lineTo(x - fx * tail * t + px * (r * 0.85 * (1 - t) + wv), y - fy * tail * t + py * (r * 0.85 * (1 - t) + wv) + t * 0.3);
+  }
+  for (let i = 10; i >= 0; i--) {
+    const t = i / 10, wv = Math.sin(now * 3 + t * 5) * 0.35 * t;
+    ctx.lineTo(x - fx * tail * t - px * (r * 0.85 * (1 - t) - wv), y - fy * tail * t - py * (r * 0.85 * (1 - t) - wv) + t * 0.3);
+  }
+  ctx.closePath(); ctx.fill();
+  // body: tattered translucent robe
+  ctx.fillStyle = m.flash > 0 ? '#fff' : hot ? '#5d58a8' : m.def.color;
+  ctx.beginPath();
+  const n = 20;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const rr = r * (i % 2 ? 0.86 : 1) * (1 + 0.06 * Math.sin(now * 4 + i));
+    const qx = x + Math.cos(a) * rr, qy = y + Math.sin(a) * rr;
+    if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = hot ? 'rgba(150,130,255,0.8)' : 'rgba(210,240,255,0.6)'; ctx.lineWidth = 0.05; ctx.stroke();
+  // dangling chains
+  ctx.strokeStyle = 'rgba(200,220,235,0.55)'; ctx.lineWidth = 0.04;
+  for (const s of [-0.5, 0.2, 0.6]) {
+    const cx = x + px * r * s - fx * r * 0.2, cy = y + py * r * s + r * 0.4;
+    ctx.beginPath(); ctx.moveTo(cx, cy - r * 0.3);
+    ctx.quadraticCurveTo(cx + Math.sin(now * 2 + s * 5) * 0.12, cy + 0.2, cx, cy + 0.45); ctx.stroke();
+  }
+  // hood + hollow face
+  const hx = x + fx * r * 0.2, hy = y + fy * r * 0.2 - r * 0.2;
+  ctx.fillStyle = hot ? '#2a2250' : '#33495a';
+  ctx.beginPath(); ctx.arc(hx, hy, r * 0.62, 0, 7); ctx.fill();
+  ctx.fillStyle = '#020306';
+  ctx.beginPath(); ctx.ellipse(hx + fx * r * 0.14, hy + fy * r * 0.14, r * 0.42, r * 0.38, 0, 0, 7); ctx.fill();
+  // wailing mouth
+  ctx.fillStyle = 'rgba(140,200,255,0.35)';
+  ctx.beginPath(); ctx.ellipse(hx + fx * r * 0.2, hy + fy * r * 0.2 + r * 0.16, r * 0.08, r * 0.14 + 0.03 * Math.sin(now * 5), 0, 0, 7); ctx.fill();
+  // eyes
+  ctx.save();
+  ctx.shadowColor = hot ? '#ff3a6a' : SOUL; ctx.shadowBlur = 14;
+  ctx.fillStyle = hot ? '#ff4d7a' : '#e8f8ff';
+  for (const s of [-1, 1]) {
+    ctx.beginPath(); ctx.ellipse(hx + fx * r * 0.22 + px * r * 0.16 * s, hy + fy * r * 0.22 + py * r * 0.16 * s - r * 0.04, r * 0.07, r * 0.11, 0, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+  // skeletal arm holding the lantern
+  ctx.strokeStyle = '#d9dde4'; ctx.lineWidth = 0.07; ctx.lineCap = 'round';
+  const sx = x + px * r * 0.6, sy = y + py * r * 0.6;
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(l.x, l.y - 0.35); ctx.stroke();
+  ctx.restore();
+  drawLantern(ctx, m, l.x, l.y, now);
+}
+
+function drawLantern(ctx: CanvasRenderingContext2D, m: Monster, x: number, y: number, now: number) {
+  const hot = m.enraged, dark = hot && m.flareT <= 0;
+  const flick = 0.85 + 0.15 * Math.sin(now * 17) * Math.sin(now * 7);
+  // light pool
+  const glowR = (dark ? 1.6 : 2.6) * flick;
+  const g = ctx.createRadialGradient(x, y, 0.05, x, y, glowR);
+  g.addColorStop(0, dark ? 'rgba(160,140,255,0.55)' : 'rgba(190,235,255,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, glowR, 0, 7); ctx.fill();
+  // cage
+  ctx.strokeStyle = '#2c3440'; ctx.lineWidth = 0.05;
+  ctx.beginPath(); ctx.moveTo(x, y - 0.42); ctx.lineTo(x, y - 0.3); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y - 0.46, 0.06, 0, 7); ctx.stroke();
+  ctx.fillStyle = '#1b2028';
+  ctx.fillRect(x - 0.2, y - 0.32, 0.4, 0.06); ctx.fillRect(x - 0.2, y + 0.26, 0.4, 0.06);
+  // flame
+  ctx.save();
+  ctx.shadowColor = dark ? VOID : SOUL; ctx.shadowBlur = 16;
+  ctx.fillStyle = dark ? '#8f7bff' : '#c9f0ff';
+  ctx.beginPath();
+  ctx.moveTo(x, y - 0.22 * flick); ctx.quadraticCurveTo(x + 0.14, y + 0.05, x, y + 0.2); ctx.quadraticCurveTo(x - 0.14, y + 0.05, x, y - 0.22 * flick);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y + 0.06, 0.05, 0, 7); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(40,50,60,0.9)'; ctx.lineWidth = 0.035;
+  for (const s of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(x + s * 0.17, y - 0.27); ctx.lineTo(x + s * 0.17, y + 0.27); ctx.stroke(); }
+}
+
+
+/** Grasping Dead marks, Soul Chain aim and the chain itself (also drawn over the fog in the dark). */
+function drawWraithTelegraphs(ctx: CanvasRenderingContext2D, m: Monster) {
+  const W = WRAITH, now = performance.now() / 1000, l = lantern(m);
+  // Grasping Dead marks: a cold pool, then fingers clawing up
+  for (const k of m.marks) {
+    const f = clamp(1 - k.t / W.hands.delay, 0, 1), R = W.hands.radius;
+    ctx.fillStyle = `rgba(40,20,90,${0.25 + 0.3 * f})`;
+    ctx.beginPath(); ctx.arc(k.x, k.y, R, 0, 7); ctx.fill();
+    ctx.fillStyle = `rgba(150,130,255,${0.15 + 0.3 * f})`;
+    ctx.beginPath(); ctx.arc(k.x, k.y, R * f, 0, 7); ctx.fill();
+    ctx.strokeStyle = `rgba(200,190,255,${0.5 + 0.5 * f})`; ctx.lineWidth = 0.05;
+    ctx.beginPath(); ctx.arc(k.x, k.y, R, 0, 7); ctx.stroke();
+    if (f > 0.4) {
+      const g = (f - 0.4) / 0.6;
+      ctx.strokeStyle = `rgba(220,215,240,${g})`; ctx.lineWidth = 0.07; ctx.lineCap = 'round';
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + k.x;
+        const bx = k.x + Math.cos(a) * R * 0.55, by = k.y + Math.sin(a) * R * 0.55;
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(a) * 0.1, by - 0.45 * g); ctx.lineTo(bx + Math.cos(a) * 0.25, by - 0.6 * g); ctx.stroke();
+      }
+    }
+  }
+
+  // Soul Chain aim
+  if (m.state === 'telegraph') {
+    const k = 1 - m.t / m.castT, locked = m.t <= W.chain.lock;
+    const ex = l.x + m.lockX * W.chain.range, ey = l.y + m.lockY * W.chain.range;
+    ctx.strokeStyle = locked ? `rgba(255,255,255,${0.6 + 0.4 * Math.sin(now * 40)})` : `rgba(160,220,255,${0.2 + 0.4 * k})`;
+    ctx.lineWidth = W.chain.width * (locked ? 1 : 0.5);
+    ctx.setLineDash([0.35, 0.25]);
+    ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // Soul Chain holding you: a sagging line of links
+  if (m.chainT > 0) {
+    const n = 14;
+    ctx.save();
+    ctx.shadowColor = SOUL; ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#d8f2ff'; ctx.lineWidth = 0.06;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, sag = Math.sin(t * Math.PI) * 0.4 * Math.sin(now * 6);
+      const cx = l.x + (chainTo.x - l.x) * t, cy = l.y + (chainTo.y - l.y) * t + sag;
+      ctx.beginPath(); ctx.ellipse(cx, cy, 0.16, 0.09, Math.atan2(chainTo.y - l.y, chainTo.x - l.x) + (i % 2 ? Math.PI / 2 : 0), 0, 7); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+}
+
+/** Drawn over the fog when it's dark: warnings, the lantern and the Wraith's eyes still show. */
+export function drawWraithGlow(ctx: CanvasRenderingContext2D, m: Monster) {
+  drawWraithTelegraphs(ctx, m);
+  const now = performance.now() / 1000, l = lantern(m);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const r = m.def.radius, y = m.y + Math.sin(m.wobble) * 0.12;
+  const hx = m.x + m.faceX * r * 0.2, hy = y + m.faceY * r * 0.2 - r * 0.2;
+  ctx.fillStyle = m.enraged ? 'rgba(255,77,122,0.9)' : 'rgba(220,245,255,0.9)';
+  for (const s of [-1, 1]) {
+    ctx.beginPath(); ctx.arc(hx + m.faceX * r * 0.22 - m.faceY * r * 0.16 * s, hy + m.faceY * r * 0.22 + m.faceX * r * 0.16 * s - r * 0.04, r * 0.07, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+  drawLantern(ctx, m, l.x, l.y, now);
+}
+
+/** Wisp: a small cold flame with a face, trailing a wisp of light. */
+export function drawWisp(ctx: CanvasRenderingContext2D, m: Monster, glowOnly = false) {
+  const now = performance.now() / 1000, r = m.def.radius;
+  const fade = clamp(m.t / 1.5, 0, 1);
+  const x = m.x, y = m.y + Math.sin(m.wobble * 2) * 0.08;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(x, y, 0.02, x, y, r * 2.4);
+  g.addColorStop(0, 'rgba(170,225,255,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, 7); ctx.fill();
+  ctx.restore();
+  if (glowOnly) return;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  // tail
+  ctx.fillStyle = 'rgba(160,220,255,0.6)';
+  ctx.beginPath();
+  ctx.moveTo(x - m.faceY * r * 0.7, y + m.faceX * r * 0.7);
+  ctx.quadraticCurveTo(x - m.faceX * r * 2 + Math.sin(now * 8) * 0.15, y - m.faceY * r * 2, x - m.faceX * r * 2.4, y - m.faceY * r * 2.4);
+  ctx.quadraticCurveTo(x - m.faceX * r * 2, y - m.faceY * r * 2 + Math.cos(now * 8) * 0.15, x + m.faceY * r * 0.7, y - m.faceX * r * 0.7);
+  ctx.fill();
+  ctx.fillStyle = m.flash > 0 ? '#fff' : '#d8f2ff';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  // little hollow face
+  ctx.fillStyle = '#1a2a44';
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + m.faceX * r * 0.3 - m.faceY * r * 0.3 * s, y + m.faceY * r * 0.3 + m.faceX * r * 0.3 * s - 0.03, r * 0.15, 0, 7); ctx.fill(); }
+  ctx.beginPath(); ctx.ellipse(x + m.faceX * r * 0.35, y + m.faceY * r * 0.35 + r * 0.3, r * 0.12, r * 0.2, 0, 0, 7); ctx.fill();
+  ctx.restore();
+}

@@ -1,7 +1,8 @@
 // Regular monsters (Zombie, Sprinter, Brute, Spitter, Bomber): data, AI, spawn choice, crowding and drawing.
 // The boss shares the Monster shape but its AI and drawing live in boss.ts.
+import { drawWisp } from './wraith';
 import { audio } from '../audio';
-import { ACID, THORN, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
+import { ACID, THORN, WRAITH, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
 import { PR, World, clamp, rand } from './world';
 
 export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse' | 'fade' | 'gather' | 'core' | 'stun';
@@ -26,6 +27,8 @@ export interface Monster {
   link: Monster | null; partner: Monster | null; hidden: boolean;
   eclipseIdx: number; coreLeft: number; coreMax: number; vuln: number;
   marks: { x: number; y: number; t: number }[];
+  // Lantern Wraith: chain hold time left, light restored (Last Light) time left, damage toward the next relight
+  chainT: number; flareT: number; flareDmg: number; lastHp: number; snuffT: number;
   /** Silences this Bomber's fuse sound. */
   stopSound: (() => void) | null;
 }
@@ -40,6 +43,7 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
     novaCd: 0, novaWarn: 0, beamCd: 0, beamWarn: 0, beamT: 0, beamAng: 0, beamLen: 0, beamTick: 0, spiralT: 0, spiralAng: 0,
     stepCd: 0, veilCd: 0, veiled: false, veilLeft: 0, castT: 1,
     link: null, partner: null, hidden: false, eclipseIdx: 0, coreLeft: 0, coreMax: 1, vuln: 0, marks: [],
+    chainT: 0, flareT: 0, flareDmg: 0, lastHp: def.hp, snuffT: 0,
     stopSound: null,
   };
 }
@@ -71,7 +75,16 @@ export function updateMonster(w: World, m: Monster, dt: number) {
   switch (m.state) {
     case 'chase': {
       m.faceX = nx; m.faceY = ny;
-      if (m.kind === 'bomber') {
+      if (m.kind === 'wisp') {
+        // drifts after you, bursts on contact (curses), fades away when its time runs out
+        m.t -= dt;
+        moveToward(def.speed);
+        if (dist <= touch) {
+          if (w.hurtPlayer(m.dmg, m.x, m.y, false)) w.cursePlayer(WRAITH.curse.time);
+          for (let i = 0; i < 14; i++) w.burst(m.x, m.y, i % 2 ? '#bfe8ff' : '#6a8cff', 1);
+          m.hp = 0;
+        } else if (m.t <= 0) { for (let i = 0; i < 6; i++) w.burst(m.x, m.y, '#bfe8ff', 1); m.hp = 0; }
+      } else if (m.kind === 'bomber') {
         // sprint right up next to the player, then plant and light the fuse
         const gap = dist - touch;
         if (gap <= BOMBER.stopGap) { m.state = 'fuse'; m.t = def.windup; if (dist < 16) m.stopSound = audio.fuse(def.windup); }
@@ -205,6 +218,7 @@ export function separate(w: World) {
 }
 
 export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
+  if (m.kind === 'wisp') { drawWisp(ctx, m); return; }
   const def = m.def, r = def.radius;
   const bob = Math.sin(m.wobble) * 0.03;
   const x = m.x, y = m.y + bob;

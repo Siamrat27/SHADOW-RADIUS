@@ -1,5 +1,6 @@
 // Game orchestration: main loop, spawning, bullets, level-ups, camera, fog and HUD.
 // Player / monster / boss / card logic lives in their own modules.
+import { drawWisp, drawWraithGlow } from './wraith';
 import { audio } from '../audio';
 import { forceEclipse } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, updateFx } from './bossfx';
@@ -8,7 +9,7 @@ import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateB
 import { Card, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  BOSS, DIFFICULTY, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
+  BOSS, DIFFICULTY, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
@@ -172,6 +173,18 @@ export class Game implements World {
   }
 
   // ---------------------------------------------------------------- World API
+  /** World API: lowest vision cap set this frame (Lantern Wraith). */
+  lightCap = Infinity;
+  /** Vision actually shown, eased toward min(vision, lightCap). */
+  private light = PLAYER_BASE.vision;
+
+  cursePlayer(t: number) {
+    if (this.state !== 'running') return;
+    const p = this.p;
+    if (p.curseT <= 0) { this.addText(p.x, p.y - 1, 'CURSED', '#c58bff'); for (let i = 0; i < 10; i++) this.burst(p.x, p.y, '#9a6bff', 1); }
+    p.curseT = Math.max(p.curseT, t);
+  }
+
   crushPlayer(dmg: number) {
     if (this.state !== 'running') return;
     const p = this.p, before = p.hp;
@@ -296,11 +309,14 @@ export class Game implements World {
       if (!bossPhase && this.gauge >= gaugeNeed(this.stage)) startBossSummon(this);
       updateSummon(this, dt);
 
+      this.lightCap = Infinity;
       for (const m of this.monsters) {
         if (m.def.boss) updateBoss(this, m, dt);
         else updateMonster(this, m, dt);
       }
       separate(this);
+      const lightTarget = Math.min(this.p.vision, this.lightCap);
+      this.light += (lightTarget - this.light) * Math.min(1, dt * (lightTarget < this.light ? 4 : 2));
       // bestiary: a monster counts as met once it is on screen
       for (const m of this.monsters) {
         if (!m.hidden && (m.def.boss || Math.hypot(m.x - this.p.x, m.y - this.p.y) < this.p.vision)) markSeen(m.kind);
@@ -382,7 +398,7 @@ export class Game implements World {
       a.x += a.vx * dt; a.y += a.vy * dt; a.dist += Math.hypot(a.vx, a.vy) * dt;
       if (Math.random() < 0.4) this.particles.push({ x: a.x, y: a.y, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.3), life: 0.3, max: 0.3, color: a.color, size: 0.06 });
       if (Math.hypot(a.x - p.x, a.y - p.y) < a.radius + PLAYER_BASE.radius) {
-        if (this.hurtPlayer(a.dmg, a.x, a.y, false)) { this.burst(a.x, a.y, a.color, 10); return false; }
+        if (this.hurtPlayer(a.dmg, a.x, a.y, false)) { if (a.curse) this.cursePlayer(WRAITH.curse.time); this.burst(a.x, a.y, a.color, 10); return false; }
       }
       if (a.dist > a.maxDist || a.x < 0 || a.y < 0 || a.x > MAP_SIZE || a.y > MAP_SIZE) { this.burst(a.x, a.y, a.color, 6); return false; }
       return true;
@@ -424,6 +440,7 @@ export class Game implements World {
 
   private kill(m: Monster) {
     silence(m);
+    if (m.kind === 'wisp') { for (let i = 0; i < 8; i++) this.burst(m.x, m.y, '#bfe8ff', 1); audio.sfx('kill', 0.05); return; } // no kill / EXP / drop
     this.kills++;
     this.exp += m.expValue;
     this.levelExp += m.expValue;
@@ -471,7 +488,8 @@ export class Game implements World {
     this.drawGround();
     drawGroundFx(ctx, this.fx);
 
-    const visible = (x: number, y: number) => Math.hypot(x - p.x, y - p.y) < p.vision + 1;
+    const L = Math.min(p.vision, this.light);
+    const visible = (x: number, y: number) => Math.hypot(x - p.x, y - p.y) < L + 1;
 
     // acid
     ctx.save();
@@ -513,7 +531,7 @@ export class Game implements World {
     // monsters
     const frozen = this.freeze > 0 && this.state === 'running';
     for (const m of this.monsters) {
-      if (!m.def.boss && Math.hypot(m.x - p.x, m.y - p.y) >= p.vision + 1 + m.def.radius) continue;
+      if (!m.def.boss && m.kind !== 'wisp' && Math.hypot(m.x - p.x, m.y - p.y) >= L + 1 + m.def.radius) continue;
       if (m.def.boss) drawBoss(ctx, m); else drawMonster(ctx, m);
       if (frozen) { // icy tint while frozen after level up
         ctx.fillStyle = 'rgba(140,200,255,0.35)';
@@ -558,7 +576,7 @@ export class Game implements World {
 
     // fog of war
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const psx = toSX(p.x), psy = toSY(p.y), R = p.vision * S;
+    const psx = toSX(p.x), psy = toSY(p.y), R = L * S;
     const fog = ctx.createRadialGradient(psx, psy, R * 0.55, psx, psy, R);
     fog.addColorStop(0, 'rgba(3,4,7,0)');
     fog.addColorStop(0.6, 'rgba(3,4,7,0.55)');
@@ -566,6 +584,22 @@ export class Game implements World {
     ctx.fillStyle = fog;
     ctx.fillRect(0, 0, w, h);
 
+    // in the dark (Lantern Wraith), glowing things still show through the fog
+    if (L < p.vision - 0.3) {
+      ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (w / 2 - camX * S), dpr * (h / 2 - camY * S));
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (const a of this.acids) {
+        if (Math.hypot(a.x - p.x, a.y - p.y) > p.vision + 1) continue;
+        ctx.globalAlpha = 0.35; ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(a.x, a.y, a.radius * 2, 0, 7); ctx.fill();
+        ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(a.x, a.y, a.radius * 0.8, 0, 7); ctx.fill();
+      }
+      ctx.restore();
+      for (const m of this.monsters) {
+        if (m.kind === 'wisp') drawWisp(ctx, m, true);
+        else if (m.kind === 'wraith') drawWraithGlow(ctx, m);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     drawScreenFx(ctx, this.fx, w, h, this.boss, !!this.boss && (this.boss.state === 'gather' || this.boss.state === 'core'));
 
     // low hp vignette
@@ -662,6 +696,14 @@ export class Game implements World {
       ctx.fillText(`${st.icon} ${t.toFixed(1)}s`, bx + 8, pad + 71);
       bx += 80;
     }
+    for (const [t, max, label, color] of [[p.curseT, WRAITH.curse.time, '☠ CURSE', '#c58bff'], [p.rootT, WRAITH.hands.root, '✋ ROOT', '#8fd8ff']] as [number, number, string, string][]) {
+      if (t <= 0) continue;
+      panel(ctx, bx, pad + 60, 104, 22);
+      ctx.fillStyle = color; ctx.fillRect(bx + 4, pad + 78, 96 * Math.min(1, t / max), 2);
+      ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText(`${label} ${t.toFixed(1)}s`, bx + 8, pad + 71);
+      bx += 110;
+    }
     panel(ctx, pad - 8, pad - 8, bw + 16, 64);
     bar(ctx, pad, pad, bw, 18, p.hp / p.maxHp, '#e5484d', '#3a1214');
     ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'left';
@@ -678,7 +720,7 @@ export class Game implements World {
     if (this.boss) {
       const b = this.boss;
       // phase marks on the bar: Bloodlust threshold (+ Eclipse thresholds for the twins)
-      const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
+      const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : b.kind === 'wraith' ? WRAITH.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
       if (b.kind === 'sol') marks.push(...TWINS.eclipse.at);
       drawBossBar(ctx, b, this.stage, this.bossTrail, w / 2, gy, gw, marks);
       ctx.font = 'bold 12px system-ui, sans-serif';
@@ -758,6 +800,14 @@ export class Game implements World {
     ctx.fillText('E', sx + 22, by + 15);
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText(sReady ? 'RAIL' : Math.ceil(p.skillCd).toString(), sx + 22, by + 31);
+    // Curse locks both (Root locks Dash)
+    for (const [x0, locked] of [[pad, p.curseT > 0 || p.rootT > 0], [sx, p.curseT > 0]] as [number, boolean][]) {
+      if (!locked) continue;
+      ctx.fillStyle = 'rgba(60,20,90,0.8)'; ctx.fillRect(x0, by, 44, 44);
+      ctx.strokeStyle = '#c58bff'; ctx.lineWidth = 2; ctx.strokeRect(x0 + 1, by + 1, 42, 42);
+      ctx.fillStyle = '#e8d8ff'; ctx.font = 'bold 18px system-ui, sans-serif'; ctx.fillText('☠', x0 + 22, by + 22);
+      ctx.font = 'bold 12px system-ui, sans-serif';
+    }
     ctx.textAlign = 'left'; ctx.font = '13px system-ui, sans-serif'; ctx.fillStyle = '#ddd';
     const threat = Math.floor(this.difficulty() * 2) + 1;
     ctx.fillText(`☠ Kills ${this.kills}`, pad + 108, by + 12);

@@ -34,9 +34,9 @@ export const DROPS = {
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
 export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 5, speed: 22, range: 22, size: 0.4 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
-export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol';
+export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith';
 
 export interface MonsterDef {
   name: string;
@@ -77,11 +77,15 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Stage 4 boss — Eclipse Twins. One shared HP pool (stored on Sol); hit either twin.
   sol: { name: 'Sol', title: 'Eclipse Twins', epithet: 'สุริยะและจันทรา ผู้กลืนกินแสงสุดท้าย', speed: 3, dmg: 9, hp: 1600, exp: 200, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Twin Fang / Solar Lunge / Total Eclipse', radius: 1.2, color: '#c98a1e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
   luna: { name: 'Luna', title: 'Eclipse Twins', speed: 1.8, dmg: 6, hp: 1600, exp: 0, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Moon Bolt / Crescent Rain / Total Eclipse', radius: 1.0, color: '#8f86c9', attackRange: 0, windup: 0, cooldown: 0, boss: true },
+  // Stage 5 boss — floats at range, steals your light, curses you on every hit
+  wraith: { name: 'Lantern Wraith', speed: 2.2, dmg: 8, hp: 1800, exp: 250, gauge: 0, skill: 'Snuff the Light / Wisp Swarm / Grasping Dead / Soul Chain / Last Light', radius: 1.2, color: '#9fc4d8', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้ถือตะเกียงดวงสุดท้าย ที่ดับแสงของทุกชีวิต' },
+  // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
+  wisp: { name: 'Wisp', speed: 2.4, dmg: 4, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.3, color: '#bfe8ff', attackRange: 0, windup: 0, cooldown: 0 },
   warden: { name: 'Abyss Warden', speed: 1.2, dmg: 7, hp: 320, exp: 100, gauge: 0, skill: 'Orb Nova / Abyss Beam / Bloodlust', radius: 1.6, color: '#2b2350', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ดวงตาแห่งห้วงเหว ผู้จ้องมองไม่เคยหลับ' },
 };
 
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */
-export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol'];
+export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith'];
 
 /** Stage Phase Gauge, boss scaling and Dread Juggernaut skills. DMG = ATK × multiplier. */
 export const BOSS = {
@@ -173,6 +177,28 @@ export const SPAWN = {
 /** Sprinter skill: telegraphs (delay) before dashing so the player can react. */
 /** Bomber: stops this close to you (tiles between bodies), then lights the fuse (windup) and blasts attackRange tiles. */
 export const BOMBER = { stopGap: 0.5 };
+
+/**
+ * Lantern Wraith (stage 5). Every hit from it (bolts, wisps, hands, chain) applies Curse:
+ * movement is mirrored (left/right and up/down swap) and Dash / Rail Cannon can't be used.
+ */
+export const WRAITH = {
+  keepMin: 5, keepMax: 8, // floats at this range, drifting sideways
+  curse: { time: 3 },
+  // basic attack: a slow fan of soul flames from the lantern
+  bolt: { every: 2.8, count: 3, spread: 0.3, speed: 5.5, radius: 0.26, mult: 0.5, maxDist: 14, range: 13 },
+  // Snuff the Light: your vision shrinks to `light` tiles for `time` s
+  snuff: { first: 6, cooldown: 15, time: 5, light: 4 },
+  // Wisp Swarm: `count` wisps that drift after you and burst on contact (1 HP each)
+  wisps: { first: 3, cooldown: 11, count: 6, mult: 0.8, life: 12, max: 12 },
+  // Grasping Dead: hands burst from the ground under you and around you after `delay`; a hit roots you
+  hands: { first: 5, cooldown: 7, marks: 5, spread: 2.6, radius: 1.1, delay: 1.0, mult: 1.0, root: 0.5 },
+  // Soul Chain: aims a chain (locks `lock` s before it flies), then drags you toward it.
+  // Pull is slower than walking, so you can hold your ground; Dash snaps it; it snaps by itself after `time`.
+  chain: { first: 9, cooldown: 10, aim: 0.9, lock: 0.3, range: 12, width: 0.8, pull: 2.2, time: 2.5, mult: 1.2 },
+  // Bloodlust "Last Light": permanent darkness; hurting it enough relights the lantern for a while
+  bloodlust: { hpFrac: 0.3, light: 3.5, speedMult: 1.3, wispEvery: 3.2, wispCount: 2, flareFrac: 0.04, flareTime: 4 },
+};
 
 export const SPRINTER_DASH = { triggerRange: 3, telegraph: 0.6, speed: 11, duration: 0.3, recover: 0.5, cooldown: 3 };
 export const BRUTE_KNOCKBACK = { dist: 2, time: 0.2 };
