@@ -419,13 +419,17 @@ function pauseMenu() {
       <div class="stack">
         <button class="primary" data-act="resume">เล่นต่อ (Esc)</button>
         <button class="ghost" data-act="settings">⚙ ตั้งค่า</button>
-        <button class="ghost" data-act="quit">${currentDev ? '🛠 กลับ DEV MENU' : 'ยอมแพ้ & กลับเมนู'}</button>
+        <button class="ghost" data-act="quit">${currentDev ? '🛠 กลับ DEV MENU' : '🏳 ยอมแพ้ (บันทึกคะแนน)'}</button>
       </div>
       ${CONTROLS}
     </div>`, 'dim');
   $('[data-act=resume]').addEventListener('click', () => game?.setPaused(false));
   $('[data-act=settings]').addEventListener('click', () => settingsMenu());
-  $('[data-act=quit]').addEventListener('click', () => (currentDev ? devMenu() : menu()));
+  $('[data-act=quit]').addEventListener('click', () => {
+    if (currentDev || !game) { if (currentDev) devMenu(); else menu(); return; }
+    hide();
+    game.surrender(); // ends the run like a death: stats are saved and the result screen shows
+  });
 }
 
 function settingsMenu() {
@@ -545,7 +549,7 @@ function gameOverScreen(s: GameStats) {
   } else saveLine = `<p class="error">${esc(submitState.msg ?? 'บันทึกไม่สำเร็จ')}</p>`;
   show(`
     <div class="card gameover">
-      <h2>YOU DIED</h2>
+      <h2>${s.surrendered ? 'SURRENDERED' : 'YOU DIED'}</h2>
       ${s.mode === 'nightmare' ? '<p class="nm-tag">☠ NIGHTMARE</p>' : ''}
       <div class="score">${s.score.toLocaleString()}</div>
       <div class="stats">

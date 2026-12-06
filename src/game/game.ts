@@ -16,6 +16,8 @@ import { Bullet, Player, createPlayer, damagePlayer, drawPlayer, updatePlayer } 
 import { Acid, Banner, FloatText, Particle, Point, Summon, World, clamp, rand } from './world';
 
 export interface GameStats {
+  /** Run ended from the pause menu instead of by dying. */
+  surrendered?: boolean;
   exp: number;
   kills: number;
   level: number;
@@ -113,6 +115,14 @@ export class Game implements World {
 
   get stats(): GameStats {
     return { exp: this.exp, kills: this.kills, level: this.level, seconds: Math.floor(this.elapsed), score: computeScore(this.exp, this.elapsed), stage: this.stage, mode: this.mode };
+  }
+
+  /** Ends the run now (pause menu "give up"): reported like a death, so the score is still saved. */
+  surrender() {
+    if (this.state === 'over') return;
+    this.state = 'over';
+    this.monsters.forEach(silence);
+    this.cb.onGameOver({ ...this.stats, surrendered: true });
   }
 
   setPaused(paused: boolean) {
