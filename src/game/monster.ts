@@ -1,6 +1,6 @@
 // Regular monsters (Zombie, Sprinter, Brute, Spitter, Bomber): data, AI, spawn choice, crowding and drawing.
 // The boss shares the Monster shape but its AI and drawing live in boss.ts.
-import { drawWisp } from './wraith';
+import { drawSoul, drawWisp } from './wraith';
 import { audio } from '../audio';
 import { ACID, THORN, WRAITH, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
 import { PR, World, clamp, rand } from './world';
@@ -29,6 +29,9 @@ export interface Monster {
   marks: { x: number; y: number; t: number }[];
   // Lantern Wraith: chain hold time left, light restored (Last Light) time left, damage toward the next relight
   chainT: number; flareT: number; flareDmg: number; lastHp: number; snuffT: number;
+  // Lantern Wraith: Phantom Glide, Lantern Sweep, Soul Harvest timers
+  glideCd: number; glideWarn: number; glideT: number; glideX: number; glideY: number;
+  sweepCd: number; sweepWarn: number; sweepT: number; sweepAng: number; sweepDir: number; soulCd: number;
   /** Silences this Bomber's fuse sound. */
   stopSound: (() => void) | null;
 }
@@ -44,6 +47,8 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
     stepCd: 0, veilCd: 0, veiled: false, veilLeft: 0, castT: 1,
     link: null, partner: null, hidden: false, eclipseIdx: 0, coreLeft: 0, coreMax: 1, vuln: 0, marks: [],
     chainT: 0, flareT: 0, flareDmg: 0, lastHp: def.hp, snuffT: 0,
+    glideCd: 0, glideWarn: 0, glideT: 0, glideX: 0, glideY: 0,
+    sweepCd: 0, sweepWarn: 0, sweepT: 0, sweepAng: 0, sweepDir: 1, soulCd: 0,
     stopSound: null,
   };
 }
@@ -66,6 +71,7 @@ export function updateMonster(w: World, m: Monster, dt: number) {
   const nx = dx / dist, ny = dy / dist;
   const touch = def.radius + PR;
   m.atkCd -= dt; m.dashCd -= dt; m.flash -= dt; m.wobble += dt * def.speed * 3;
+  if (m.kind === 'soul') return; // the Wraith moves its souls
 
   const moveToward = (speed: number) => {
     m.x += nx * speed * dt; m.y += ny * speed * dt;
@@ -190,9 +196,10 @@ export function separate(w: World) {
   const ms = w.monsters, p = w.p;
   for (let i = 0; i < ms.length; i++) {
     const a = ms[i];
-    if (a.hidden) continue; // Luna merged into the eclipse core
+    if (a.hidden || a.kind === 'soul') continue; // Luna merged into the eclipse core; souls orbit freely
     for (let j = i + 1; j < ms.length; j++) {
       const b = ms[j];
+      if (b.kind === 'soul') continue;
       const dx = b.x - a.x, dy = b.y - a.y;
       const r = a.def.radius + b.def.radius;
       if (Math.abs(dx) > r || Math.abs(dy) > r) continue;
@@ -219,6 +226,7 @@ export function separate(w: World) {
 
 export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
   if (m.kind === 'wisp') { drawWisp(ctx, m); return; }
+  if (m.kind === 'soul') { drawSoul(ctx, m); return; }
   const def = m.def, r = def.radius;
   const bob = Math.sin(m.wobble) * 0.03;
   const x = m.x, y = m.y + bob;

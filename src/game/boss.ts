@@ -101,7 +101,7 @@ export function onBossKilled(w: World, m: Monster) {
   fxDecal(w.fx, m.x, m.y, 3.5, 'scorch', 'rgba(20,8,4,0.85)', 10);
   // twin bosses die together
   // the Wraith's wisps fade with it, and its curse lifts
-  for (const o of w.monsters) if (o.kind === 'wisp') { o.hp = 0; for (let i = 0; i < 6; i++) w.burst(o.x, o.y, '#bfe8ff', 1); }
+  for (const o of w.monsters) if (o.kind === 'wisp' || o.kind === 'soul') { o.hp = 0; for (let i = 0; i < 6; i++) w.burst(o.x, o.y, '#bfe8ff', 1); }
   w.p.curseT = 0; w.p.rootT = 0;
   for (const o of w.monsters) if (o.link === m) { o.hp = 0; for (let i = 0; i < 60; i++) w.burst(o.x, o.y, i % 2 ? o.def.color : '#ffd27a', 1); }
   // clear every projectile still in flight, with a small pop where each one was

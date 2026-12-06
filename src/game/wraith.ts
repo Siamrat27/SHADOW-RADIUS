@@ -1,9 +1,12 @@
 // Stage 5 boss — Lantern Wraith. Floats at range and fights with darkness.
-//   Soul Flame (basic): a slow fan of cursed flames from the lantern.
+//   Soul Flame (basic): a slow fan of cursed flames from the lantern, aimed where you're heading.
+//   Phantom Glide: run around it and it glides ahead of you to cut you off.
 //   Snuff the Light: your vision shrinks to a few tiles for a while.
 //   Wisp Swarm: wisps drift after you and burst on contact (one shot kills each).
-//   Grasping Dead: hands burst from the ground under and around you; a hit roots you.
+//   Grasping Dead: hands burst from the ground where you are and where you're going; a hit roots you.
 //   Soul Chain: a telegraphed chain that drags you toward it (Dash snaps it; walking holds your ground).
+//   Lantern Sweep: three beams of light rotate around it; hug it or keep far away.
+//   Soul Harvest: souls orbit it; any you don't shoot down in time fly back and heal it.
 //   Every hit curses you: movement mirrored, no Dash / Rail Cannon.
 //   Bloodlust "Last Light": permanent darkness and endless wisps; hurting it relights the lantern for a while.
 import { audio } from '../audio';
@@ -13,22 +16,45 @@ import { fxDecal, fxFlash, fxGhost, fxRing } from './bossfx';
 import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
 
-const PALE = '#bfe8ff', SOUL = '#8fd8ff', VOID = '#6a5cff';
+const PALE = '#bfe8ff', SOUL = '#8fd8ff', VOID = '#6a5cff', LOST = '#d0b8ff';
 
 /** Where the chain ends (the player) — kept for drawing. */
 const chainTo = { x: 0, y: 0 };
+/** Recent player positions (for aiming ahead). */
+let trail: { x: number; y: number; t: number }[] = [];
+let clock = 0;
 
 /** Set the Wraith's skill timers when it appears. */
 export function wraithOpeners(m: Monster) {
   const W = WRAITH;
   m.atkCd = 2; m.slamCd = W.snuff.first; m.novaCd = W.wisps.first; m.beamCd = W.hands.first; m.rampCd = W.chain.first;
+  m.glideCd = W.glide.first; m.sweepCd = W.sweep.first; m.soulCd = W.souls.first;
   m.spiralT = W.bloodlust.wispEvery; m.lastHp = m.hp;
+  trail = []; clock = 0;
 }
 
 /** Lantern position (held out to the side, a little forward). */
 function lantern(m: Monster) {
   const px = -m.faceY, py = m.faceX, r = m.def.radius;
   return { x: m.x + px * r * 0.95 + m.faceX * r * 0.35, y: m.y + py * r * 0.95 + m.faceY * r * 0.35 + Math.sin(m.wobble * 1.3) * 0.06 };
+}
+
+/** Where the player was `ago` seconds ago (oldest known if the trail is shorter). */
+function pastPos(ago: number) {
+  for (let i = trail.length - 1; i >= 0; i--) if (clock - trail[i].t >= ago) return trail[i];
+  return trail[0];
+}
+
+/** Player velocity, from the last ~0.25 s of movement. */
+function playerVel(w: World) {
+  const q = pastPos(0.25);
+  if (!q) return { vx: 0, vy: 0 };
+  const dtt = Math.max(0.05, clock - q.t);
+  return { vx: (w.p.x - q.x) / dtt, vy: (w.p.y - q.y) / dtt };
+}
+
+function inMap(x: number, y: number) {
+  return { x: clamp(x, 1, MAP_SIZE - 1), y: clamp(y, 1, MAP_SIZE - 1) };
 }
 
 function spawnWisps(w: World, m: Monster, n: number, atk: number) {
@@ -48,6 +74,54 @@ function spawnWisps(w: World, m: Monster, n: number, atk: number) {
   if (k > 0) audio.sfx('vanish', 0.2);
 }
 
+function spawnSouls(w: World, m: Monster) {
+  const S = WRAITH.souls, n = m.enraged ? S.countBloodlust : S.count;
+  const base = Math.random() * Math.PI * 2;
+  for (let i = 0; i < n; i++) {
+    const a = base + (i / n) * Math.PI * 2;
+    const o = w.spawn('soul', { x: m.x + Math.cos(a) * S.orbit, y: m.y + Math.sin(a) * S.orbit });
+    if (!o) continue;
+    o.maxHp = o.hp = Math.max(1, w.p.dmg * S.hits); // takes `hits` shots, whatever your damage
+    o.spiralAng = a; o.t = o.castT = S.time; o.state = 'chase';
+    fxGhost(w.fx, o.x, o.y, 0.6, LOST, 0.5);
+  }
+  fxRing(w.fx, m.x, m.y, S.orbit + 0.8, LOST, 0.5, 0.25);
+  w.addText(m.x, m.y - m.def.radius - 0.6, 'SOUL HARVEST', LOST);
+  audio.sfx('vanish');
+}
+
+/** Souls circle the Wraith; when their time runs out they fly back into it and heal it. */
+function updateSouls(w: World, m: Monster, dt: number) {
+  const S = WRAITH.souls;
+  for (const o of w.monsters) {
+    if (o.kind !== 'soul' || o.hp <= 0) continue;
+    o.t -= dt; o.wobble += dt * 3;
+    if (o.t > 0) {
+      o.spiralAng += S.turn * dt;
+      o.x = m.x + Math.cos(o.spiralAng) * S.orbit; o.y = m.y + Math.sin(o.spiralAng) * S.orbit;
+      o.faceX = -Math.sin(o.spiralAng); o.faceY = Math.cos(o.spiralAng);
+      continue;
+    }
+    // too late: back into the Wraith
+    const dx = m.x - o.x, dy = m.y - o.y, d = Math.hypot(dx, dy) || 0.001;
+    const step = S.returnSpeed * dt;
+    o.faceX = dx / d; o.faceY = dy / d;
+    if (d <= step + 0.3) {
+      const heal = Math.max(1, Math.round(m.maxHp * S.heal));
+      const before = m.hp;
+      m.hp = Math.min(m.maxHp, m.hp + heal);
+      m.lastHp += m.hp - before; // healing isn't damage for Last Light's relight
+      o.hp = 0;
+      if (m.hp > before) w.addText(m.x + rand(-0.6, 0.6), m.y - m.def.radius - 0.3, `+${Math.round(m.hp - before)}`, '#7dffb0');
+      fxRing(w.fx, m.x, m.y, m.def.radius + 0.8, LOST, 0.3, 0.15);
+      audio.sfx('pickup', 0.15);
+    } else {
+      o.x += (dx / d) * step; o.y += (dy / d) * step;
+      if (Math.random() < 0.6) w.particles.push({ x: o.x, y: o.y, vx: 0, vy: 0, life: 0.3, max: 0.3, color: LOST, size: 0.12 });
+    }
+  }
+}
+
 export function updateWraith(w: World, m: Monster, dt: number) {
   const p = w.p, def = m.def, W = WRAITH, BL = W.bloodlust;
   const dx = p.x - m.x, dy = p.y - m.y;
@@ -56,6 +130,14 @@ export function updateWraith(w: World, m: Monster, dt: number) {
   const atk = bossAtk(m, w.stage);
   m.atkCd -= dt; m.slamCd -= dt; m.novaCd -= dt; m.beamCd -= dt; m.rampCd -= dt; m.spiralT -= dt;
   m.snuffT -= dt; m.flareT -= dt; m.wobble += dt * 2;
+  m.glideCd -= dt; m.sweepCd -= dt; m.soulCd -= dt;
+
+  // ---- track where you've been
+  clock += dt;
+  trail.push({ x: p.x, y: p.y, t: clock });
+  while (trail.length > 2 && clock - trail[0].t > 2) trail.shift();
+  const pv = playerVel(w), pspd = Math.hypot(pv.vx, pv.vy);
+  const ahead = (s: number) => inMap(p.x + pv.vx * s, p.y + pv.vy * s);
 
   // ---- light: Snuff the Light, and Last Light (relit for a while by hurting it)
   if (m.enraged && m.flareT <= 0) {
@@ -76,22 +158,88 @@ export function updateWraith(w: World, m: Monster, dt: number) {
   if (m.flareT > 0) cap = Infinity;
   w.lightCap = Math.min(w.lightCap, cap);
 
-  // ---- floating: hold range and drift sideways
+  // ---- Lantern Sweep: three rotating beams (it holds still while sweeping)
+  const SW = W.sweep;
+  const busy = m.state === 'telegraph' || m.glideWarn > 0 || m.glideT > 0;
+  if (m.sweepCd <= 0 && m.sweepWarn <= 0 && m.sweepT <= 0 && !busy && m.chainT <= 0 && dist < SW.outer + 2) {
+    m.sweepCd = SW.cooldown; m.sweepWarn = SW.warn;
+    m.sweepDir = Math.random() < 0.5 ? 1 : -1;
+    m.sweepAng = Math.atan2(ny, nx) + Math.PI / 3; // starts with you between two beams
+    fxRing(w.fx, m.x, m.y, SW.outer, PALE, 0.6, 0.2);
+    w.addText(m.x, m.y - def.radius - 0.6, 'LANTERN SWEEP', PALE);
+    audio.sfx('warning');
+  }
+  if (m.sweepWarn > 0) {
+    m.sweepWarn -= dt;
+    if (m.sweepWarn <= 0) { m.sweepT = SW.time; fxFlash(w.fx, PALE, 0.25); audio.sfx('rail'); }
+  } else if (m.sweepT > 0) {
+    m.sweepT -= dt;
+    m.sweepAng += SW.turn * m.sweepDir * dt;
+    for (let k = 0; k < 3; k++) {
+      const a = m.sweepAng + (k * Math.PI * 2) / 3, cx = Math.cos(a), cy = Math.sin(a);
+      const along = dx * cx + dy * cy, perp = Math.abs(-dx * cy + dy * cx);
+      if (along >= SW.inner && along <= SW.outer && perp <= SW.width / 2 + PR) {
+        if (w.hurtPlayer(Math.max(1, Math.round(atk * SW.mult)), m.x, m.y, false)) w.cursePlayer(W.curse.time);
+        break;
+      }
+    }
+  }
+  const sweeping = m.sweepWarn > 0 || m.sweepT > 0;
+
+  // ---- Phantom Glide: cut off a player running around it
+  const G = W.glide;
+  if (m.glideCd <= 0 && !sweeping && m.state === 'chase' && m.chainT <= 0 && m.glideWarn <= 0 && m.glideT <= 0 && pspd > G.minSpeed && dist < 14) {
+    const tx = pv.vx / pspd, ty = pv.vy / pspd;
+    const tangential = Math.abs(nx * ty - ny * tx); // 1 = running around it, 0 = straight toward/away
+    if (tangential > 0.5) {
+      const q = inMap(p.x + tx * G.ahead, p.y + ty * G.ahead);
+      m.glideCd = G.cooldown; m.glideWarn = G.warn; m.glideX = q.x; m.glideY = q.y;
+      fxGhost(w.fx, m.x, m.y, def.radius, VOID, 0.4);
+      audio.sfx('vanish', 0.25);
+    }
+  }
+  if (m.glideWarn > 0) {
+    m.glideWarn -= dt;
+    if (m.glideWarn <= 0) m.glideT = G.time;
+  } else if (m.glideT > 0) {
+    m.glideT -= dt;
+    const gx = m.glideX - m.x, gy = m.glideY - m.y, gd = Math.hypot(gx, gy);
+    const step = Math.min(gd, G.speed * dt);
+    if (gd > 0.01) { m.x += (gx / gd) * step; m.y += (gy / gd) * step; }
+    if (gd < 0.3) m.glideT = 0;
+    if (Math.random() < 0.7) fxGhost(w.fx, m.x, m.y, def.radius * 0.9, m.enraged ? VOID : SOUL, 0.3);
+    if (dist <= def.radius + PR + 0.1 && w.hurtPlayer(Math.max(1, Math.round(atk * G.mult)), m.x, m.y, true)) w.cursePlayer(W.curse.time);
+  }
+
+  // ---- floating: hold range and drift the way you're running (so it stays in your path)
   m.faceX = nx; m.faceY = ny;
-  const speed = def.speed * (m.enraged ? BL.speedMult : 1) * (m.state === 'telegraph' ? 0.4 : 1);
-  let vx = 0, vy = 0;
-  if (dist < W.keepMin) { vx -= nx; vy -= ny; } else if (dist > W.keepMax) { vx += nx; vy += ny; }
-  vx += -ny * 0.6; vy += nx * 0.6;
-  const vl = Math.hypot(vx, vy) || 1;
-  m.x += (vx / vl) * speed * dt; m.y += (vy / vl) * speed * dt;
+  if (m.glideT <= 0 && !sweeping) {
+    const speed = def.speed * (m.enraged ? BL.speedMult : 1) * (m.state === 'telegraph' || m.glideWarn > 0 ? 0.4 : 1);
+    let vx = 0, vy = 0;
+    if (dist < W.keepMin) { vx -= nx; vy -= ny; } else if (dist > W.keepMax) { vx += nx; vy += ny; }
+    // sideways: follow your circling direction (fixed drift when you stand still)
+    const spin = dx * pv.vy - dy * pv.vx;
+    const side = pspd > 0.5 ? Math.sign(spin) || 1 : 1;
+    vx += -ny * 0.6 * side; vy += nx * 0.6 * side;
+    const vl = Math.hypot(vx, vy) || 1;
+    m.x += (vx / vl) * speed * dt; m.y += (vy / vl) * speed * dt;
+  }
+  m.x = clamp(m.x, def.radius, MAP_SIZE - def.radius); m.y = clamp(m.y, def.radius, MAP_SIZE - def.radius);
   if (Math.random() < 0.3) fxGhost(w.fx, m.x - nx * 0.6, m.y - ny * 0.6 + 0.3, def.radius * 0.7, m.enraged ? VOID : SOUL, 0.35);
 
-  // ---- Soul Flame
-  if (m.atkCd <= 0 && dist < W.bolt.range) {
+  // ---- Soul Flame: one at you, two where you're heading
+  if (m.atkCd <= 0 && dist < W.bolt.range && !sweeping) {
     m.atkCd = W.bolt.every;
-    const B = W.bolt, l = lantern(m), a0 = Math.atan2(p.y - l.y, p.x - l.x);
-    for (let i = 0; i < B.count; i++) {
-      const a = a0 + (i - (B.count - 1) / 2) * B.spread;
+    const B = W.bolt, l = lantern(m);
+    const a0 = Math.atan2(p.y - l.y, p.x - l.x);
+    const lead = Math.hypot(p.x - l.x, p.y - l.y) / B.speed;
+    const q = ahead(lead);
+    let a1 = Math.atan2(q.y - l.y, q.x - l.x);
+    let d = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+    const angles: number[] = [];
+    if (Math.abs(d) < B.spread * 0.5) { for (let i = 0; i < B.count; i++) angles.push(a0 + (i - (B.count - 1) / 2) * B.spread); }
+    else { d = clamp(d, -0.9, 0.9); a1 = a0 + d; angles.push(a0, a1, a0 + d * 1.5); }
+    for (const a of angles) {
       w.acids.push({ x: l.x, y: l.y, vx: Math.cos(a) * B.speed, vy: Math.sin(a) * B.speed, dist: 0, maxDist: B.maxDist, dmg: Math.max(1, Math.round(atk * B.mult)), radius: B.radius, color: m.enraged ? '#a99bff' : SOUL, curse: true });
     }
     fxRing(w.fx, l.x, l.y, 1.4, PALE, 0.25, 0.12);
@@ -113,14 +261,23 @@ export function updateWraith(w: World, m: Monster, dt: number) {
   if (m.novaCd <= 0) { m.novaCd = W.wisps.cooldown; spawnWisps(w, m, W.wisps.count, atk); }
   if (m.enraged && m.spiralT <= 0) { m.spiralT = BL.wispEvery; spawnWisps(w, m, BL.wispCount, atk); }
 
-  // ---- Grasping Dead
+  // ---- Soul Harvest
+  if (m.soulCd <= 0 && !w.monsters.some((o) => o.kind === 'soul')) { m.soulCd = W.souls.cooldown; spawnSouls(w, m); }
+  updateSouls(w, m, dt);
+
+  // ---- Grasping Dead: under you, and along the way you're going
   const H = W.hands;
   if (m.beamCd <= 0 && dist < 16) {
     m.beamCd = H.cooldown;
-    for (let i = 0; i < H.marks; i++) {
-      const a = Math.random() * Math.PI * 2, r = i === 0 ? 0 : rand(1.4, H.spread);
-      m.marks.push({ x: clamp(p.x + Math.cos(a) * r, 1, MAP_SIZE - 1), y: clamp(p.y + Math.sin(a) * r, 1, MAP_SIZE - 1), t: H.delay + i * 0.06 });
+    const spots: { x: number; y: number }[] = [{ x: p.x, y: p.y }];
+    if (pspd > 1) {
+      for (const k of [0.6, 1.0, 1.4]) spots.push(ahead(H.delay * k));
     }
+    while (spots.length < H.marks) {
+      const a = Math.random() * Math.PI * 2, r = rand(1.4, H.spread);
+      spots.push(inMap(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r));
+    }
+    spots.forEach((s, i) => m.marks.push({ x: s.x, y: s.y, t: H.delay + i * 0.06 }));
   }
   for (const k of m.marks) k.t -= dt;
   m.marks = m.marks.filter((k) => {
@@ -136,14 +293,18 @@ export function updateWraith(w: World, m: Monster, dt: number) {
     return false;
   });
 
-  // ---- Soul Chain: aim → fly → drag
+  // ---- Soul Chain: aim (a little ahead of you) → fly → drag
   const C = W.chain;
-  if (m.state === 'chase' && m.rampCd <= 0 && m.chainT <= 0 && dist < C.range) {
+  if (m.state === 'chase' && m.rampCd <= 0 && m.chainT <= 0 && dist < C.range && !sweeping && m.glideT <= 0 && m.glideWarn <= 0) {
     m.state = 'telegraph'; m.t = m.castT = C.aim; m.lockX = nx; m.lockY = ny;
   }
   if (m.state === 'telegraph') {
     m.t -= dt;
-    if (m.t > C.lock) { m.lockX = nx; m.lockY = ny; }
+    if (m.t > C.lock) {
+      const l = lantern(m), q = ahead(0.35);
+      const ax = q.x - l.x, ay = q.y - l.y, al = Math.hypot(ax, ay) || 1;
+      m.lockX = ax / al; m.lockY = ay / al;
+    }
     if (m.t <= 0) {
       m.state = 'chase'; m.rampCd = C.cooldown;
       const l = lantern(m);
@@ -284,6 +445,46 @@ function drawLantern(ctx: CanvasRenderingContext2D, m: Monster, x: number, y: nu
 /** Grasping Dead marks, Soul Chain aim and the chain itself (also drawn over the fog in the dark). */
 function drawWraithTelegraphs(ctx: CanvasRenderingContext2D, m: Monster) {
   const W = WRAITH, now = performance.now() / 1000, l = lantern(m);
+  // Phantom Glide: a ghostly streak to where it will appear
+  if (m.glideWarn > 0) {
+    ctx.strokeStyle = `rgba(160,140,255,${0.3 + 0.4 * Math.sin(now * 30) ** 2})`; ctx.lineWidth = m.def.radius * 1.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.glideX, m.glideY); ctx.stroke();
+    ctx.strokeStyle = 'rgba(220,210,255,0.8)'; ctx.lineWidth = 0.05; ctx.setLineDash([0.3, 0.2]);
+    ctx.beginPath(); ctx.arc(m.glideX, m.glideY, m.def.radius, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  // Lantern Sweep: three rays from the Wraith (faint while charging, blinding while turning)
+  if (m.sweepWarn > 0 || m.sweepT > 0) {
+    const SW = W.sweep, warn = m.sweepWarn > 0;
+    const k = warn ? 1 - m.sweepWarn / SW.warn : 1;
+    ctx.save();
+    // safe ring hint: right next to it
+    ctx.strokeStyle = `rgba(125,255,176,${warn ? 0.5 : 0.25})`; ctx.lineWidth = 0.04; ctx.setLineDash([0.2, 0.2]);
+    ctx.beginPath(); ctx.arc(m.x, m.y, SW.inner, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    for (let i = 0; i < 3; i++) {
+      const a = m.sweepAng + (i * Math.PI * 2) / 3, cx = Math.cos(a), cy = Math.sin(a);
+      const x0 = m.x + cx * SW.inner, y0 = m.y + cy * SW.inner, x1 = m.x + cx * SW.outer, y1 = m.y + cy * SW.outer;
+      if (warn) {
+        ctx.strokeStyle = `rgba(190,235,255,${0.15 + 0.35 * k})`; ctx.lineWidth = SW.width * (0.3 + 0.7 * k);
+        ctx.setLineDash([0.4, 0.25]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
+        // which way it will turn
+        const ta = a + 0.18 * m.sweepDir, tx = m.x + Math.cos(ta) * (SW.outer - 1), ty = m.y + Math.sin(ta) * (SW.outer - 1);
+        ctx.fillStyle = `rgba(190,235,255,${0.5 * k})`; ctx.beginPath(); ctx.arc(tx, ty, 0.15, 0, 7); ctx.fill();
+      } else {
+        const g = ctx.createLinearGradient(x0, y0, x1, y1);
+        g.addColorStop(0, 'rgba(230,248,255,0.95)'); g.addColorStop(1, 'rgba(140,210,255,0.15)');
+        ctx.shadowColor = SOUL; ctx.shadowBlur = 16;
+        ctx.strokeStyle = g; ctx.lineWidth = SW.width; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = SW.width * 0.3;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   // Grasping Dead marks: a cold pool, then fingers clawing up
   for (const k of m.marks) {
     const f = clamp(1 - k.t / W.hands.delay, 0, 1), R = W.hands.radius;
@@ -374,5 +575,42 @@ export function drawWisp(ctx: CanvasRenderingContext2D, m: Monster, glowOnly = f
   ctx.fillStyle = '#1a2a44';
   for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + m.faceX * r * 0.3 - m.faceY * r * 0.3 * s, y + m.faceY * r * 0.3 + m.faceX * r * 0.3 * s - 0.03, r * 0.15, 0, 7); ctx.fill(); }
   ctx.beginPath(); ctx.ellipse(x + m.faceX * r * 0.35, y + m.faceY * r * 0.35 + r * 0.3, r * 0.12, r * 0.2, 0, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
+/** Lost Soul: a pale violet ghost orbiting the Wraith; the ring shows how long until it flies back to heal it. */
+export function drawSoul(ctx: CanvasRenderingContext2D, m: Monster) {
+  const now = performance.now() / 1000, r = m.def.radius;
+  const x = m.x, y = m.y + Math.sin(m.wobble * 2) * 0.08;
+  const f = clamp(m.t / m.castT, 0, 1), returning = m.t <= 0;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(x, y, 0.02, x, y, r * 2.2);
+  g.addColorStop(0, returning ? 'rgba(125,255,176,0.6)' : 'rgba(200,170,255,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, 7); ctx.fill();
+  ctx.restore();
+  ctx.save();
+  // wispy tail
+  ctx.fillStyle = 'rgba(208,184,255,0.5)';
+  ctx.beginPath();
+  ctx.moveTo(x - m.faceY * r * 0.8, y + m.faceX * r * 0.8);
+  ctx.quadraticCurveTo(x - m.faceX * r * 2 + Math.sin(now * 6) * 0.2, y - m.faceY * r * 2, x - m.faceX * r * 2.6, y - m.faceY * r * 2.6);
+  ctx.quadraticCurveTo(x - m.faceX * r * 2, y - m.faceY * r * 2 + Math.cos(now * 6) * 0.2, x + m.faceY * r * 0.8, y - m.faceX * r * 0.8);
+  ctx.fill();
+  // body: a little hooded ghost
+  ctx.fillStyle = m.flash > 0 ? '#fff' : '#e6dcff';
+  ctx.beginPath(); ctx.arc(x, y - r * 0.1, r * 0.8, Math.PI, 0);
+  for (let i = 0; i <= 4; i++) ctx.lineTo(x + r * 0.8 - (i * r * 1.6) / 4, y + r * 0.55 + (i % 2 ? -0.08 : 0.04) + Math.sin(now * 8 + i) * 0.03);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#2a1a4a';
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(x + s * r * 0.28, y - r * 0.15, r * 0.12, r * 0.18, 0, 0, 7); ctx.fill(); }
+  ctx.beginPath(); ctx.ellipse(x, y + r * 0.22, r * 0.1, r * 0.14, 0, 0, 7); ctx.fill();
+  // time left
+  if (!returning) {
+    ctx.strokeStyle = 'rgba(40,20,70,0.6)'; ctx.lineWidth = 0.07;
+    ctx.beginPath(); ctx.arc(x, y, r * 1.35, 0, 7); ctx.stroke();
+    ctx.strokeStyle = f < 0.3 ? '#ff6b7a' : LOST;
+    ctx.beginPath(); ctx.arc(x, y, r * 1.35, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
+  }
   ctx.restore();
 }

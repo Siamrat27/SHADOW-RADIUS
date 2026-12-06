@@ -34,7 +34,7 @@ export const DROPS = {
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
 export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 5, speed: 22, range: 22, size: 0.4 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
 export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith';
 
@@ -80,6 +80,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Stage 5 boss — floats at range, steals your light, curses you on every hit
   wraith: { name: 'Lantern Wraith', speed: 2.2, dmg: 8, hp: 1800, exp: 250, gauge: 0, skill: 'Snuff the Light / Wisp Swarm / Grasping Dead / Soul Chain / Last Light', radius: 1.2, color: '#9fc4d8', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้ถือตะเกียงดวงสุดท้าย ที่ดับแสงของทุกชีวิต' },
   // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
+  soul: { name: 'Lost Soul', speed: 0, dmg: 0, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.4, color: '#d0b8ff', attackRange: 0, windup: 0, cooldown: 0 },
   wisp: { name: 'Wisp', speed: 2.4, dmg: 4, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.3, color: '#bfe8ff', attackRange: 0, windup: 0, cooldown: 0 },
   warden: { name: 'Abyss Warden', speed: 1.2, dmg: 7, hp: 320, exp: 100, gauge: 0, skill: 'Orb Nova / Abyss Beam / Bloodlust', radius: 1.6, color: '#2b2350', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ดวงตาแห่งห้วงเหว ผู้จ้องมองไม่เคยหลับ' },
 };
@@ -196,6 +197,12 @@ export const WRAITH = {
   // Soul Chain: aims a chain (locks `lock` s before it flies), then drags you toward it.
   // Pull is slower than walking, so you can hold your ground; Dash snaps it; it snaps by itself after `time`.
   chain: { first: 9, cooldown: 10, aim: 0.9, lock: 0.3, range: 12, width: 0.8, pull: 2.2, time: 2.5, mult: 1.2 },
+  // Phantom Glide: when you run around it, it glides ahead of you to cut you off (touching it hurts)
+  glide: { first: 7, cooldown: 6, warn: 0.35, speed: 8.5, time: 0.7, ahead: 3.5, minSpeed: 1.5, mult: 0.8 },
+  // Lantern Sweep: three beams of lantern light rotate around it; safe right next to it or far away
+  sweep: { first: 12, cooldown: 13, warn: 0.9, time: 3.2, turn: 0.75, inner: 2, outer: 10, width: 0.6, mult: 0.9 },
+  // Soul Harvest: lost souls orbit it; any not shot down in `time` s fly back and heal it `heal` of max HP each
+  souls: { first: 15, cooldown: 16, count: 4, countBloodlust: 6, orbit: 2.6, turn: 1.2, time: 6, hits: 2, heal: 0.02, returnSpeed: 9 },
   // Bloodlust "Last Light": permanent darkness; hurting it enough relights the lantern for a while
   bloodlust: { hpFrac: 0.3, light: 3.5, speedMult: 1.3, wispEvery: 3.2, wispCount: 2, flareFrac: 0.04, flareTime: 4 },
 };

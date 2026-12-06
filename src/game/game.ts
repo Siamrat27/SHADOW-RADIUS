@@ -1,6 +1,6 @@
 // Game orchestration: main loop, spawning, bullets, level-ups, camera, fog and HUD.
 // Player / monster / boss / card logic lives in their own modules.
-import { drawWisp, drawWraithGlow } from './wraith';
+import { drawSoul, drawWisp, drawWraithGlow } from './wraith';
 import { audio } from '../audio';
 import { forceEclipse } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, updateFx } from './bossfx';
@@ -440,6 +440,7 @@ export class Game implements World {
 
   private kill(m: Monster) {
     silence(m);
+    if (m.kind === 'soul') { for (let i = 0; i < 10; i++) this.burst(m.x, m.y, i % 2 ? '#d0b8ff' : '#ffffff', 1); this.addText(m.x, m.y - 0.5, 'FREED', '#d0b8ff'); audio.sfx('kill', 0.05); return; }
     if (m.kind === 'wisp') { for (let i = 0; i < 8; i++) this.burst(m.x, m.y, '#bfe8ff', 1); audio.sfx('kill', 0.05); return; } // no kill / EXP / drop
     this.kills++;
     this.exp += m.expValue;
@@ -531,7 +532,7 @@ export class Game implements World {
     // monsters
     const frozen = this.freeze > 0 && this.state === 'running';
     for (const m of this.monsters) {
-      if (!m.def.boss && m.kind !== 'wisp' && Math.hypot(m.x - p.x, m.y - p.y) >= L + 1 + m.def.radius) continue;
+      if (!m.def.boss && m.kind !== 'wisp' && m.kind !== 'soul' && Math.hypot(m.x - p.x, m.y - p.y) >= L + 1 + m.def.radius) continue;
       if (m.def.boss) drawBoss(ctx, m); else drawMonster(ctx, m);
       if (frozen) { // icy tint while frozen after level up
         ctx.fillStyle = 'rgba(140,200,255,0.35)';
@@ -596,6 +597,7 @@ export class Game implements World {
       ctx.restore();
       for (const m of this.monsters) {
         if (m.kind === 'wisp') drawWisp(ctx, m, true);
+        else if (m.kind === 'soul') drawSoul(ctx, m);
         else if (m.kind === 'wraith') drawWraithGlow(ctx, m);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
