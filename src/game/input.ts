@@ -25,7 +25,8 @@ export class Input {
       this.mouseY = e.clientY - r.top;
     });
     on('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; });
-    const down = (e: MouseEvent) => { if (e.button === 0) this.mouseDown = true; };
+    // left button: shoot (held); right button: a one-shot press like a key ('MouseRight', used for Dash)
+    const down = (e: MouseEvent) => { if (e.button === 0) this.mouseDown = true; else if (e.button === 2) this.pressed.add('MouseRight'); };
     const ctx = (e: MouseEvent) => e.preventDefault();
     canvas.addEventListener('mousedown', down);
     canvas.addEventListener('contextmenu', ctx);

@@ -65,7 +65,7 @@ const CONTROLS = `
   <div class="controls">
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> เดิน</span>
     <span><kbd>คลิกค้าง</kbd> ยิง</span>
-    <span><kbd>Shift</kbd> Dash</span>
+    <span><kbd>Shift</kbd> / <kbd>คลิกขวา</kbd> Dash</span>
     <span><kbd>E</kbd> Rail Cannon</span>
     <span><kbd>Esc</kbd> พัก</span>
     <span><kbd>M</kbd> เสียง</span>

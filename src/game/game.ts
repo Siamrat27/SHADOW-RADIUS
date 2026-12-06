@@ -945,7 +945,7 @@ export class Game implements World {
     ctx.fillStyle = ready ? '#2a6fb0' : '#1b2633'; ctx.fillRect(pad, by, 44, 44);
     if (!ready) { ctx.fillStyle = '#2a6fb0'; const f = 1 - p.dashCd / p.dashCooldown; ctx.fillRect(pad, by + 44 * (1 - f), 44, 44 * f); }
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 10px system-ui, sans-serif';
-    ctx.fillText('SHIFT', pad + 22, by + 15);
+    ctx.fillText('SHIFT/R', pad + 22, by + 15);
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText(ready ? 'DASH' : p.dashCd.toFixed(1), pad + 22, by + 31);
     // E: Rail Cannon

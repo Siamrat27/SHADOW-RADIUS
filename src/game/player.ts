@@ -54,8 +54,8 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   const mx = rooted || !ml ? 0 : (axis.x / ml) * inv, my = rooted || !ml ? 0 : (axis.y / ml) * inv;
   const blocked = (code: string) => { w.addText(p.x, p.y - 0.7, code, '#c58bff'); audio.sfx('click', 0.3); };
 
-  // Shift: dash 1 tile toward the movement direction (or the cursor when standing still)
-  const dashPressed = input.consume('ShiftLeft') || input.consume('ShiftRight');
+  // Shift or right click: dash toward the movement direction (or the cursor when standing still)
+  const dashPressed = ['ShiftLeft', 'ShiftRight', 'MouseRight'].map((k) => input.consume(k)).some(Boolean);
   if (dashPressed && (cursed || rooted)) blocked(cursed ? 'CURSED' : 'ROOTED');
   else if (dashPressed && p.dashCd <= 0 && p.kbT <= 0) {
     const dx = mx || my ? mx : p.aimX, dy = mx || my ? my : p.aimY;
