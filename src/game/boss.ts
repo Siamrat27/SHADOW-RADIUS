@@ -73,6 +73,9 @@ export function updateSummon(w: World, dt: number) {
 export function onBossKilled(w: World, m: Monster) {
   w.boss = null;
   w.stage++;
+  // clear every projectile still in flight, with a small pop where each one was
+  for (const a of w.acids) w.burst(a.x, a.y, a.color, 3);
+  w.acids.length = 0;
   // victory reward: full heal
   const healed = Math.ceil(w.p.maxHp - w.p.hp);
   w.p.hp = w.p.maxHp;
