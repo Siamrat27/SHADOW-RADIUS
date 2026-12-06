@@ -1,0 +1,78 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #030407; color: #e8ecf2;
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", sans-serif; }
+canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+body.playing canvas#game { cursor: none; }
+body:not(.playing) canvas#game { background: radial-gradient(circle at 50% 45%, #14202c 0%, #030407 60%); }
+
+.overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
+.overlay[hidden] { display: none; }
+.overlay.dim { background: rgba(2, 3, 6, 0.55); backdrop-filter: blur(2px); }
+
+.card { width: min(460px, 100%); background: rgba(14, 18, 26, 0.92); border: 1px solid #243040; border-radius: 14px;
+  padding: 28px; box-shadow: 0 20px 60px rgba(0,0,0,.6); text-align: center; }
+.card.board { width: min(620px, 100%); }
+
+h1 { margin: 0; font-size: 42px; letter-spacing: 4px; font-weight: 900; }
+h1 span { color: #3d8fe0; }
+h2 { margin: 0 0 16px; }
+.tag { color: #8a97a8; margin: 6px 0 18px; }
+.who { background: #111a25; border-radius: 8px; padding: 8px 12px; }
+.muted { color: #8a97a8; }
+.small { font-size: 13px; }
+.error { color: #ff6b6b; min-height: 1em; }
+.ok { color: #5fe08f; }
+a { color: #6fb3ff; }
+
+.stack { display: flex; flex-direction: column; gap: 10px; margin: 16px 0; }
+.row { display: flex; gap: 10px; justify-content: space-between; }
+.row button { flex: 1; }
+
+button { font: inherit; font-weight: 600; padding: 12px 16px; border-radius: 10px; border: 1px solid #2c3a4d;
+  background: #1a2433; color: #e8ecf2; cursor: pointer; transition: transform .08s, background .15s; }
+button:hover { background: #22304a; }
+button:active { transform: scale(.98); }
+button:disabled { opacity: .5; cursor: wait; }
+button.primary { background: #2a6fb0; border-color: #3d8fe0; }
+button.primary:hover { background: #3480c8; }
+button.ghost { background: transparent; }
+button.link { background: none; border: none; padding: 0 4px; color: #6fb3ff; font-weight: 500; }
+
+.auth { text-align: left; }
+.auth h2 { text-align: center; }
+.auth label { display: block; margin-bottom: 12px; font-size: 14px; color: #b7c2d0; }
+.auth input { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; font: inherit; color: #fff;
+  background: #0b1018; border: 1px solid #2c3a4d; border-radius: 8px; }
+.auth input:focus { outline: 2px solid #3d8fe0; border-color: transparent; }
+.captcha-q { color: #ffd27a; font-size: 16px; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: center; font-size: 13px; color: #9aa7b8; margin-top: 8px; }
+kbd { display: inline-block; min-width: 20px; padding: 2px 6px; margin: 0 2px; border-radius: 5px; background: #1d2736;
+  border: 1px solid #34445a; border-bottom-width: 2px; font: 600 11px system-ui, sans-serif; color: #dfe6ef; }
+
+.bestiary { margin-top: 14px; text-align: left; font-size: 13px; color: #9aa7b8; }
+.bestiary summary { cursor: pointer; text-align: center; }
+.bestiary i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+
+table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; }
+th, td { padding: 7px 8px; border-bottom: 1px solid #1f2a38; text-align: left; }
+th { color: #8a97a8; font-weight: 600; font-size: 13px; }
+tr.me td { background: rgba(61, 143, 224, .18); }
+
+.levelup { text-align: center; }
+.levelup h2 { font-size: 34px; color: #ffd27a; margin-bottom: 4px; }
+.levelup h2 span { color: #fff; font-size: 20px; margin-left: 8px; }
+.choices { display: flex; gap: 14px; margin-top: 18px; flex-wrap: wrap; justify-content: center; }
+.choice { width: 190px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 14px;
+  background: rgba(14, 18, 26, 0.95); border: 2px solid #2c3a4d; position: relative; }
+.choice:hover { border-color: #ffd27a; background: #1c2431; transform: translateY(-3px); }
+.choice kbd { position: absolute; top: 8px; left: 8px; }
+.choice .icon { font-size: 34px; }
+.choice small { color: #9aa7b8; font-weight: 400; }
+
+.gameover h2 { color: #ff5a5a; font-size: 36px; letter-spacing: 3px; margin-bottom: 4px; }
+.gameover .score { font-size: 52px; font-weight: 900; color: #ffd27a; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; }
+.stats div { background: #111a25; border-radius: 8px; padding: 10px 4px; display: flex; flex-direction: column; }
+.stats b { font-size: 20px; }
+.stats small { color: #8a97a8; }

@@ -1,0 +1,290 @@
+import './style.css';
+import { api, ApiError, Me } from './api';
+import { Game, GameStats } from './game/game';
+import { MONSTERS } from './game/config';
+
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const ui = document.getElementById('ui') as HTMLDivElement;
+
+/** Logged-in user (token in localStorage) or guest (memory only — gone when they leave). */
+type Session = { kind: 'user'; me: Me } | { kind: 'guest'; best: number; games: number } | null;
+let session: Session = null;
+let game: Game | null = null;
+let runId: string | null = null;
+
+const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const $ = <T extends HTMLElement>(sel: string) => ui.querySelector(sel) as T;
+
+function show(html: string, cls = '') {
+  ui.className = 'overlay ' + cls;
+  ui.innerHTML = html;
+  ui.hidden = false;
+}
+function hide() { ui.hidden = true; ui.innerHTML = ''; }
+
+function stopGame() {
+  game?.destroy();
+  game = null;
+  document.body.classList.remove('playing');
+  const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+// ------------------------------------------------------------------ menu
+const CONTROLS = `
+  <div class="controls">
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / ลูกศร เดิน</span>
+    <span><kbd>คลิกซ้ายค้าง</kbd> ยิง</span>
+    <span><kbd>Shift</kbd> Dash</span>
+    <span><kbd>Esc</kbd> พัก</span>
+  </div>`;
+
+function bestiary() {
+  return `<details class="bestiary"><summary>ข้อมูลมอนสเตอร์</summary><table>
+    <tr><th>ชื่อ</th><th>Speed</th><th>DMG</th><th>HP</th><th>EXP</th><th>Skill</th></tr>
+    ${Object.values(MONSTERS).map((m) => `<tr><td><i style="background:${m.color}"></i>${m.name}</td><td>${m.speed}</td><td>${m.dmg}</td><td>${m.hp}</td><td>${m.exp}</td><td>${m.skill ?? '-'}</td></tr>`).join('')}
+  </table></details>`;
+}
+
+function menu() {
+  stopGame();
+  let who = '';
+  let buttons = '';
+  if (session?.kind === 'user') {
+    const m = session.me;
+    who = `<p class="who">👤 <b>${esc(m.username)}</b> · Best <b>${m.best_score.toLocaleString()}</b>${m.games ? ` · อันดับ #${m.rank}` : ''}</p>`;
+    buttons = `
+      <button class="primary" data-act="play">▶ เริ่มเล่น</button>
+      <button data-act="board">🏆 Leaderboard</button>
+      <button class="ghost" data-act="logout">ออกจากระบบ</button>`;
+  } else if (session?.kind === 'guest') {
+    who = `<p class="who">👻 Guest · Best (รอบนี้) <b>${session.best.toLocaleString()}</b> · <span class="muted">ข้อมูลจะหายเมื่อออก</span></p>`;
+    buttons = `
+      <button class="primary" data-act="play">▶ เริ่มเล่น</button>
+      <button data-act="board">🏆 Leaderboard</button>
+      <button class="ghost" data-act="leave-guest">ออกจากโหมด Guest</button>`;
+  } else {
+    buttons = `
+      <button class="primary" data-act="login">เข้าสู่ระบบ</button>
+      <button data-act="register">สมัครสมาชิก</button>
+      <button class="ghost" data-act="guest">เล่นแบบ Guest (ไม่บันทึกคะแนน)</button>
+      <button class="ghost" data-act="board">🏆 Leaderboard</button>`;
+  }
+  show(`
+    <div class="card menu">
+      <h1>SHADOW <span>RADIUS</span></h1>
+      <p class="tag">เอาชีวิตรอดในความมืด · ยิ่งเดินไกล ยิ่งอันตราย</p>
+      ${who}
+      <div class="stack">${buttons}</div>
+      ${CONTROLS}
+      ${bestiary()}
+    </div>`);
+  ui.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => b.addEventListener('click', () => onMenu(b.dataset.act!)));
+}
+
+async function onMenu(act: string) {
+  switch (act) {
+    case 'play': return startGame();
+    case 'board': return leaderboard();
+    case 'login': return authForm('login');
+    case 'register': return authForm('register');
+    case 'guest': session = { kind: 'guest', best: 0, games: 0 }; return startGame();
+    case 'leave-guest': session = null; return menu();
+    case 'logout': await api.logout(); session = null; return menu();
+  }
+}
+
+// ------------------------------------------------------------------ auth
+function authForm(mode: 'login' | 'register', error = '') {
+  const reg = mode === 'register';
+  show(`
+    <form class="card auth" autocomplete="on">
+      <h2>${reg ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ'}</h2>
+      <label>Username<input name="username" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="username" placeholder="a-z, 0-9, _ (3–16 ตัว)"></label>
+      <label>Password<input name="password" type="password" required minlength="6" maxlength="72" autocomplete="${reg ? 'new-password' : 'current-password'}"></label>
+      ${reg ? `
+        <label>ยืนยัน Password<input name="password2" type="password" required minlength="6" maxlength="72" autocomplete="new-password"></label>
+        <label>กันบอท: <b class="captcha-q">กำลังโหลด…</b> <button type="button" class="link" data-act="refresh">↻ ข้อใหม่</button>
+          <input name="captcha" inputmode="numeric" required autocomplete="off" placeholder="คำตอบ"></label>` : ''}
+      <p class="error">${esc(error)}</p>
+      <div class="row">
+        <button type="button" class="ghost" data-act="back">← กลับ</button>
+        <button type="submit" class="primary">${reg ? 'สมัคร' : 'เข้าสู่ระบบ'}</button>
+      </div>
+      <p class="muted small">${reg ? 'มีบัญชีแล้ว? <a href="#" data-act="switch">เข้าสู่ระบบ</a>' : 'ยังไม่มีบัญชี? <a href="#" data-act="switch">สมัครสมาชิก</a>'}</p>
+    </form>`);
+  const form = $('form') as HTMLFormElement;
+  const errEl = $('.error');
+  let captchaId = '';
+  const loadCaptcha = async () => {
+    const q = $('.captcha-q');
+    q.textContent = 'กำลังโหลด…';
+    try { const c = await api.captcha(); captchaId = c.id; q.textContent = c.question; }
+    catch (e) { q.textContent = '—'; errEl.textContent = (e as Error).message; }
+  };
+  if (reg) loadCaptcha();
+  ($('input[name=username]') as HTMLInputElement).focus();
+  $('[data-act=back]').addEventListener('click', menu);
+  $('[data-act=switch]').addEventListener('click', (e) => { e.preventDefault(); authForm(reg ? 'login' : 'register'); });
+  if (reg) $('[data-act=refresh]').addEventListener('click', loadCaptcha);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const username = String(fd.get('username')).trim();
+    const password = String(fd.get('password'));
+    errEl.textContent = '';
+    if (reg && password !== fd.get('password2')) { errEl.textContent = 'Password ทั้งสองช่องไม่ตรงกัน'; return; }
+    const btn = form.querySelector('button[type=submit]') as HTMLButtonElement;
+    btn.disabled = true;
+    try {
+      if (reg) await api.register(username, password, captchaId, parseInt(String(fd.get('captcha')), 10));
+      else await api.login(username, password);
+      const me = await api.me();
+      if (!me) throw new ApiError('เข้าสู่ระบบไม่สำเร็จ');
+      session = { kind: 'user', me };
+      menu();
+    } catch (err) {
+      errEl.textContent = err instanceof Error ? err.message : 'เกิดข้อผิดพลาด';
+      btn.disabled = false;
+      if (reg) { (form.elements.namedItem('captcha') as HTMLInputElement).value = ''; loadCaptcha(); }
+    }
+  });
+}
+
+// ------------------------------------------------------------------ leaderboard
+async function leaderboard() {
+  show(`<div class="card board"><h2>🏆 Leaderboard</h2><p class="muted">กำลังโหลด…</p></div>`);
+  try {
+    const rows = await api.leaderboard(20);
+    const me = session?.kind === 'user' ? session.me.username : null;
+    show(`
+      <div class="card board">
+        <h2>🏆 Leaderboard</h2>
+        ${rows.length ? `<table>
+          <tr><th>#</th><th>ผู้เล่น</th><th>คะแนน</th><th>เวลา</th><th>Kills</th><th>Lv</th></tr>
+          ${rows.map((r) => `<tr class="${r.username === me ? 'me' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td>${esc(r.username)}</td><td><b>${r.score.toLocaleString()}</b></td><td>${fmtTime(r.duration_s)}</td><td>${r.kills}</td><td>${r.level}</td></tr>`).join('')}
+        </table>` : '<p class="muted">ยังไม่มีใครทำคะแนน เป็นคนแรกเลย!</p>'}
+        <p class="muted small">คะแนน = EXP × 10 + วินาทีที่รอด · แสดงคะแนนดีที่สุดของแต่ละคน</p>
+        <button data-act="back">← กลับ</button>
+      </div>`);
+  } catch (e) {
+    show(`<div class="card board"><h2>🏆 Leaderboard</h2><p class="error">${esc((e as Error).message)}</p><button data-act="back">← กลับ</button></div>`);
+  }
+  $('[data-act=back]').addEventListener('click', () => (game ? gameOverScreen(lastStats!) : menu()));
+}
+
+// ------------------------------------------------------------------ game
+let lastStats: GameStats | null = null;
+let submitState: { status: 'saving' | 'saved' | 'error' | 'guest'; msg?: string } = { status: 'guest' };
+
+function startGame() {
+  stopGame();
+  hide();
+  document.body.classList.add('playing');
+  runId = null;
+  if (session?.kind === 'user') {
+    api.startRun().then((id) => { runId = id; }).catch(() => { runId = null; });
+  }
+  game = new Game(canvas, {
+    onLevelUp(choices, level) {
+      show(`
+        <div class="levelup">
+          <h2>LEVEL UP! <span>Lv ${level}</span></h2>
+          <p class="muted">เลือกอัปเกรด 1 อย่าง (กด 1 / 2 / 3)</p>
+          <div class="choices">
+            ${choices.map((c, i) => `<button class="choice" data-i="${i}"><kbd>${i + 1}</kbd><span class="icon">${c.icon}</span><b>${esc(c.name)}</b><small>${esc(c.desc)}</small></button>`).join('')}
+          </div>
+        </div>`, 'dim');
+      ui.querySelectorAll<HTMLButtonElement>('.choice').forEach((b) => b.addEventListener('click', () => { game?.chooseUpgrade(Number(b.dataset.i)); if (game?.state !== 'levelup') hide(); }));
+      // keyboard choice is handled by the game; hide overlay once it resumes
+      const poll = () => { if (!game) return; if (game.state === 'running') hide(); else if (game.state === 'levelup') requestAnimationFrame(poll); };
+      requestAnimationFrame(poll);
+    },
+    onPause(paused) {
+      if (!paused) { hide(); return; }
+      show(`
+        <div class="card pause">
+          <h2>⏸ พักเกม</h2>
+          <div class="stack">
+            <button class="primary" data-act="resume">เล่นต่อ (Esc)</button>
+            <button class="ghost" data-act="quit">ยอมแพ้ & กลับเมนู</button>
+          </div>
+          ${CONTROLS}
+        </div>`, 'dim');
+      $('[data-act=resume]').addEventListener('click', () => game?.setPaused(false));
+      $('[data-act=quit]').addEventListener('click', () => { stopGame(); menu(); });
+    },
+    onGameOver(stats) {
+      lastStats = stats;
+      if (session?.kind === 'guest') {
+        session.best = Math.max(session.best, stats.score);
+        session.games++;
+        submitState = { status: 'guest' };
+      } else if (session?.kind === 'user') {
+        submitState = { status: 'saving' };
+        void submit(stats);
+      }
+      setTimeout(() => gameOverScreen(stats), 900);
+    },
+  });
+}
+
+async function submit(stats: GameStats) {
+  try {
+    // the run id request may still be in flight if the player died very fast
+    for (let i = 0; i < 20 && !runId; i++) await new Promise((r) => setTimeout(r, 150));
+    if (!runId) throw new ApiError('บันทึกไม่สำเร็จ (เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ตอนเริ่มเกม)');
+    await api.submitScore(runId, stats);
+    runId = null;
+    const me = await api.me();
+    if (me && session?.kind === 'user') session.me = me;
+    submitState = { status: 'saved' };
+  } catch (e) {
+    submitState = { status: 'error', msg: (e as Error).message };
+  }
+  if (lastStats === stats && ui.querySelector('.gameover')) gameOverScreen(stats);
+}
+
+function gameOverScreen(s: GameStats) {
+  let saveLine = '';
+  if (submitState.status === 'guest') saveLine = `<p class="muted">👻 โหมด Guest ไม่บันทึกคะแนน · <a href="#" data-act="register">สมัครสมาชิก</a> เพื่อขึ้น Leaderboard</p>`;
+  else if (submitState.status === 'saving') saveLine = `<p class="muted">กำลังบันทึกคะแนน…</p>`;
+  else if (submitState.status === 'saved' && session?.kind === 'user') {
+    const m = session.me;
+    saveLine = `<p class="ok">✓ บันทึกแล้ว · Best ${m.best_score.toLocaleString()} · อันดับ #${m.rank}${s.score >= m.best_score ? ' · <b>NEW BEST!</b>' : ''}</p>`;
+  } else saveLine = `<p class="error">${esc(submitState.msg ?? 'บันทึกไม่สำเร็จ')}</p>`;
+  show(`
+    <div class="card gameover">
+      <h2>YOU DIED</h2>
+      <div class="score">${s.score.toLocaleString()}</div>
+      <div class="stats">
+        <div><b>${fmtTime(s.seconds)}</b><small>เวลารอด</small></div>
+        <div><b>${s.kills}</b><small>Kills</small></div>
+        <div><b>${s.exp}</b><small>EXP</small></div>
+        <div><b>${s.level}</b><small>Level</small></div>
+      </div>
+      ${saveLine}
+      <div class="stack">
+        <button class="primary" data-act="again">↻ เล่นอีกครั้ง</button>
+        <button data-act="board">🏆 Leaderboard</button>
+        <button class="ghost" data-act="menu">เมนูหลัก</button>
+      </div>
+    </div>`, 'dim');
+  $('[data-act=again]').addEventListener('click', startGame);
+  $('[data-act=board]').addEventListener('click', leaderboard);
+  $('[data-act=menu]').addEventListener('click', menu);
+  ui.querySelector('[data-act=register]')?.addEventListener('click', (e) => { e.preventDefault(); session = null; authForm('register'); });
+}
+
+// ------------------------------------------------------------------ boot
+(async () => {
+  show(`<div class="card menu"><h1>SHADOW <span>RADIUS</span></h1><p class="muted">กำลังโหลด…</p></div>`);
+  try {
+    const me = await api.me();
+    if (me) session = { kind: 'user', me };
+  } catch { /* offline: fall back to menu */ }
+  menu();
+})();
