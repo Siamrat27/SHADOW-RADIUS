@@ -1,8 +1,9 @@
 import {
-  ACID, BRUTE_KNOCKBACK, DIFFICULTY, MAP_SIZE, UNLOCKS, MONSTERS, MonsterDef, MonsterKind, PLAYER_BASE, SPAWN_RING,
+  ACID, BOSS, BRUTE_KNOCKBACK, DIFFICULTY, MAP_SIZE, SPAWN, UNLOCKS, MONSTERS, MonsterDef, MonsterKind, PLAYER_BASE, SPAWN_RING,
   SPRINTER_DASH, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
+import { audio } from '../audio';
 import { PlayerStats, Upgrade, rollUpgrades } from './upgrades';
 
 export interface GameStats {
@@ -20,7 +21,7 @@ export interface GameCallbacks {
 }
 
 type GameState = 'running' | 'levelup' | 'paused' | 'over';
-type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover';
+type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'nova';
 
 interface Player extends PlayerStats {
   x: number; y: number; hp: number;
@@ -32,7 +33,7 @@ interface Player extends PlayerStats {
 
 interface Monster {
   id: number; kind: MonsterKind; def: MonsterDef;
-  x: number; y: number; hp: number;
+  x: number; y: number; hp: number; maxHp: number; expValue: number;
   faceX: number; faceY: number;
   state: MonsterState; t: number;
   atkCd: number; dashCd: number; dashHit: boolean;
@@ -41,7 +42,7 @@ interface Monster {
 }
 
 interface Bullet { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; pierce: number; hit: Set<number>; }
-interface Acid { x: number; y: number; vx: number; vy: number; dist: number; dmg: number; }
+interface Acid { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; }
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; }
 interface FloatText { x: number; y: number; text: string; color: string; life: number; }
 
@@ -82,6 +83,10 @@ export class Game {
   private pendingLevels = 0;
   private taken: Record<string, number> = {};
   private choices: Upgrade[] = [];
+  private boss: Monster | null = null;
+  private bossCount = 0;
+  private nextBossAt: number = BOSS.firstAt;
+  private banner: { text: string; sub: string; color: string; life: number } | null = null;
 
   constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks) {
     this.ctx = canvas.getContext('2d')!;
@@ -190,6 +195,7 @@ export class Game {
       const v = PLAYER_BASE.dashDist / PLAYER_BASE.dashTime;
       p.dashT = PLAYER_BASE.dashTime; p.dashVx = dx * v; p.dashVy = dy * v;
       p.dashCd = p.dashCooldown;
+      audio.sfx('dash');
       for (let i = 0; i < 8; i++) this.particles.push({ x: p.x, y: p.y, vx: -dx * rand(1, 4) + rand(-1, 1), vy: -dy * rand(1, 4) + rand(-1, 1), life: 0.3, max: 0.3, color: '#7cf', size: 0.08 });
     }
     if (p.dashT > 0) { p.dashT -= dt; p.x += p.dashVx * dt; p.y += p.dashVy * dt; }
@@ -201,6 +207,7 @@ export class Game {
     // shooting
     if (this.input.mouseDown && p.fireCd <= 0) {
       p.fireCd = 1 / p.fireRate;
+      audio.sfx('shoot', 0.05);
       const base = Math.atan2(p.aimY, p.aimX);
       const spread = 0.14;
       for (let i = 0; i < p.multishot; i++) {
@@ -217,11 +224,12 @@ export class Game {
     const d = this.difficulty();
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = Math.max(0.3, 2.4 / (1 + 0.6 * d));
-      const maxAlive = Math.min(160, 10 + 14 * d);
-      const batch = 1 + Math.floor(d / 1.2);
+      this.spawnTimer = SPAWN.interval(d);
+      const maxAlive = SPAWN.maxAlive(d) * (this.boss ? SPAWN.bossAliveFactor : 1);
+      const batch = SPAWN.batch(d);
       for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(this.pickKind(d));
     }
+    if (!this.boss && this.elapsed >= this.nextBossAt) this.spawnBoss();
 
     for (const m of this.monsters) this.updateMonster(m, dt);
     this.separate();
@@ -230,7 +238,8 @@ export class Game {
     this.updateFx(dt);
 
     // recycle monsters left far behind
-    this.monsters = this.monsters.filter((m) => Math.hypot(m.x - p.x, m.y - p.y) < 32);
+    this.monsters = this.monsters.filter((m) => m.kind === 'boss' || Math.hypot(m.x - p.x, m.y - p.y) < 32);
+    if (this.banner && (this.banner.life -= dt) <= 0) this.banner = null;
 
     if (p.hp <= 0) {
       p.hp = 0;
@@ -252,23 +261,107 @@ export class Game {
     return 'zombie';
   }
 
-  private spawn(kind: MonsterKind) {
-    const def = MONSTERS[kind];
+  /** Picks a spot on the ring just outside the player's vision. */
+  private ringPoint(radius: number): { x: number; y: number } | null {
     for (let tries = 0; tries < 20; tries++) {
       const a = Math.random() * Math.PI * 2;
       const r = rand(SPAWN_RING.min, SPAWN_RING.max) + (this.p.vision - PLAYER_BASE.vision);
       const x = this.p.x + Math.cos(a) * r, y = this.p.y + Math.sin(a) * r;
-      if (x < def.radius || y < def.radius || x > MAP_SIZE - def.radius || y > MAP_SIZE - def.radius) continue;
-      this.monsters.push({
-        id: this.nextId++, kind, def, x, y, hp: def.hp, faceX: 1, faceY: 0,
-        state: 'chase', t: 0, atkCd: rand(0, 0.5), dashCd: rand(0.5, 1.5), dashHit: false,
-        lockX: 1, lockY: 0, flash: 0, wobble: Math.random() * 10,
-      });
-      return;
+      if (x < radius || y < radius || x > MAP_SIZE - radius || y > MAP_SIZE - radius) continue;
+      return { x, y };
     }
+    return null;
+  }
+
+  private spawn(kind: MonsterKind, at?: { x: number; y: number }): Monster | null {
+    const def = MONSTERS[kind];
+    const pt = at ?? this.ringPoint(def.radius);
+    if (!pt) return null;
+    const m: Monster = {
+      id: this.nextId++, kind, def, x: pt.x, y: pt.y, hp: def.hp, maxHp: def.hp, expValue: def.exp, faceX: 1, faceY: 0,
+      state: 'chase', t: 0, atkCd: rand(0, 0.5), dashCd: rand(0.5, 1.5), dashHit: false,
+      lockX: 1, lockY: 0, flash: 0, wobble: Math.random() * 10,
+    };
+    this.monsters.push(m);
+    return m;
+  }
+
+  private spawnBoss() {
+    const m = this.spawn('boss');
+    if (!m) { this.nextBossAt = this.elapsed + 2; return; }
+    this.bossCount++;
+    m.maxHp = m.hp = Math.round(m.def.hp * (1 + BOSS.hpGrowth * (this.bossCount - 1)));
+    m.expValue = m.def.exp + BOSS.expGrowth * (this.bossCount - 1);
+    m.atkCd = 2; m.dashCd = BOSS.summonEvery;
+    this.boss = m;
+    this.banner = { text: '⚠ BOSS INCOMING ⚠', sub: `Abomination #${this.bossCount}`, color: '#ff4d5e', life: 3 };
+    this.shake = 0.5;
+    audio.sfx('warning');
+    setTimeout(() => audio.sfx('roar'), 500);
+    audio.music('boss');
+  }
+
+  private updateBoss(m: Monster, dt: number) {
+    const p = this.p, def = m.def;
+    let dx = p.x - m.x, dy = p.y - m.y;
+    let dist = Math.hypot(dx, dy) || 0.0001;
+    if (dist > BOSS.leashDist && m.state === 'chase') {
+      // left far behind: burrow and resurface near the player
+      const pt = this.ringPoint(def.radius);
+      if (pt) { this.burst(m.x, m.y, def.color, 20); m.x = pt.x; m.y = pt.y; audio.sfx('roar', 3); }
+      dx = p.x - m.x; dy = p.y - m.y; dist = Math.hypot(dx, dy) || 0.0001;
+    }
+    const nx = dx / dist, ny = dy / dist;
+    m.atkCd -= dt; m.dashCd -= dt; m.flash -= dt; m.wobble += dt * 2;
+    switch (m.state) {
+      case 'chase':
+        m.faceX = nx; m.faceY = ny;
+        if (dist > def.radius + PR + 0.3) { m.x += nx * def.speed * dt; m.y += ny * def.speed * dt; }
+        if (m.atkCd <= 0) {
+          if (dist < BOSS.slamRange + 0.6) { m.state = 'slam'; m.t = BOSS.slamWindup; }
+          else if (dist < BOSS.novaRange) { m.state = 'nova'; m.t = BOSS.novaWindup; }
+        }
+        if (m.dashCd <= 0) {
+          m.dashCd = BOSS.summonEvery;
+          for (let i = 0; i < BOSS.summonCount; i++) {
+            const a = Math.random() * Math.PI * 2;
+            this.spawn('zombie', { x: clamp(m.x + Math.cos(a) * 1.8, 1, MAP_SIZE - 1), y: clamp(m.y + Math.sin(a) * 1.8, 1, MAP_SIZE - 1) });
+          }
+          this.burst(m.x, m.y, '#5f8f4c', 16);
+        }
+        break;
+      case 'slam':
+        m.t -= dt;
+        if (m.t <= 0) {
+          m.state = 'chase'; m.atkCd = def.cooldown;
+          this.shake = Math.max(this.shake, 0.35);
+          audio.sfx('slam');
+          for (let i = 0; i < 36; i++) {
+            const a = (i / 36) * Math.PI * 2;
+            this.particles.push({ x: m.x + Math.cos(a) * BOSS.slamRange, y: m.y + Math.sin(a) * BOSS.slamRange, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2, life: 0.4, max: 0.4, color: '#c9a27a', size: 0.14 });
+          }
+          if (dist <= BOSS.slamRange + PR) this.hurtPlayer(def.dmg, m.x, m.y, true);
+        }
+        break;
+      case 'nova':
+        m.t -= dt;
+        if (m.t <= 0) {
+          m.state = 'chase'; m.atkCd = def.cooldown;
+          audio.sfx('spit');
+          const off = Math.random() * Math.PI * 2;
+          for (let i = 0; i < BOSS.novaCount; i++) {
+            const a = off + (i / BOSS.novaCount) * Math.PI * 2;
+            this.acids.push({ x: m.x + Math.cos(a) * def.radius, y: m.y + Math.sin(a) * def.radius, vx: Math.cos(a) * ACID.speed * 0.8, vy: Math.sin(a) * ACID.speed * 0.8, dist: 0, maxDist: 10, dmg: BOSS.novaDmg });
+          }
+        }
+        break;
+    }
+    m.x = clamp(m.x, def.radius, MAP_SIZE - def.radius);
+    m.y = clamp(m.y, def.radius, MAP_SIZE - def.radius);
   }
 
   private updateMonster(m: Monster, dt: number) {
+    if (m.kind === 'boss') return this.updateBoss(m, dt);
     const p = this.p, def = m.def;
     const dx = p.x - m.x, dy = p.y - m.y;
     const dist = Math.hypot(dx, dy) || 0.0001;
@@ -301,7 +394,8 @@ export class Game {
         if (m.t <= 0) {
           m.state = 'chase'; m.atkCd = def.cooldown;
           if (m.kind === 'spitter') {
-            this.acids.push({ x: m.x + nx * def.radius, y: m.y + ny * def.radius, vx: nx * ACID.speed, vy: ny * ACID.speed, dist: 0, dmg: def.dmg });
+            this.acids.push({ x: m.x + nx * def.radius, y: m.y + ny * def.radius, vx: nx * ACID.speed, vy: ny * ACID.speed, dist: 0, maxDist: ACID.maxDist, dmg: def.dmg });
+            if (dist < p.vision) audio.sfx('spit', 0.1);
           } else {
             // melee: 1 tile reach in the locked facing direction
             const facingDot = nx * m.lockX + ny * m.lockY;
@@ -378,7 +472,8 @@ export class Game {
         b.hit.add(m.id);
         m.hp -= b.dmg; m.flash = 0.1;
         // tiny hit-push except brutes
-        if (m.kind !== 'brute' && m.state !== 'dash') { m.x += b.vx * 0.006; m.y += b.vy * 0.006; }
+        if (m.kind !== 'brute' && m.kind !== 'boss' && m.state !== 'dash') { m.x += b.vx * 0.006; m.y += b.vy * 0.006; }
+        audio.sfx('hit', 0.04);
         this.addText(m.x, m.y - m.def.radius, String(b.dmg), '#fff');
         this.burst(b.x, b.y, m.def.color, 3);
         if (m.hp <= 0) this.kill(m);
@@ -393,12 +488,12 @@ export class Game {
   private updateAcid(dt: number) {
     const p = this.p;
     this.acids = this.acids.filter((a) => {
-      a.x += a.vx * dt; a.y += a.vy * dt; a.dist += ACID.speed * dt;
+      a.x += a.vx * dt; a.y += a.vy * dt; a.dist += Math.hypot(a.vx, a.vy) * dt;
       if (Math.random() < 0.4) this.particles.push({ x: a.x, y: a.y, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.3), life: 0.3, max: 0.3, color: '#9f3', size: 0.06 });
       if (Math.hypot(a.x - p.x, a.y - p.y) < ACID.radius + PR) {
         if (this.hurtPlayer(a.dmg, a.x, a.y, false)) { this.burst(a.x, a.y, '#9f3', 10); return false; }
       }
-      if (a.dist > ACID.maxDist || a.x < 0 || a.y < 0 || a.x > MAP_SIZE || a.y > MAP_SIZE) { this.burst(a.x, a.y, '#9f3', 6); return false; }
+      if (a.dist > a.maxDist || a.x < 0 || a.y < 0 || a.x > MAP_SIZE || a.y > MAP_SIZE) { this.burst(a.x, a.y, '#9f3', 6); return false; }
       return true;
     });
   }
@@ -420,6 +515,7 @@ export class Game {
     this.shake = 0.25;
     this.addText(p.x, p.y - 0.6, '-' + dmg, '#ff5a5a');
     this.burst(p.x, p.y, '#ff5a5a', 8);
+    audio.sfx('hurt', 0.1);
     if (knockback) {
       let kx = p.x - fromX, ky = p.y - fromY;
       const l = Math.hypot(kx, ky) || 1; kx /= l; ky /= l;
@@ -432,10 +528,23 @@ export class Game {
 
   private kill(m: Monster) {
     this.kills++;
-    this.exp += m.def.exp;
-    this.levelExp += m.def.exp;
-    this.addText(m.x, m.y - 0.3, '+' + m.def.exp + ' EXP', '#7dffb0');
+    this.exp += m.expValue;
+    this.levelExp += m.expValue;
+    this.addText(m.x, m.y - 0.3, '+' + m.expValue + ' EXP', '#7dffb0');
     for (let i = 0; i < 14; i++) this.burst(m.x, m.y, m.def.color, 1);
+    audio.sfx('kill', 0.05);
+    if (m.kind === 'boss') {
+      this.boss = null;
+      this.nextBossAt = this.elapsed + BOSS.every;
+      for (let i = 0; i < 80; i++) this.burst(m.x, m.y, i % 2 ? m.def.color : '#ffd27a', 1);
+      const heal = Math.ceil(this.p.maxHp * BOSS.healOnKill);
+      this.p.hp = Math.min(this.p.maxHp, this.p.hp + heal);
+      this.addText(this.p.x, this.p.y - 1, `+${heal} HP`, '#5fe08f');
+      this.banner = { text: 'BOSS DEFEATED', sub: `+${m.expValue} EXP · ฟื้น ${heal} HP`, color: '#ffd27a', life: 3 };
+      this.shake = 0.5;
+      audio.sfx('bossdown');
+      audio.music('battle');
+    }
     while (this.levelExp >= expToNext(this.level)) {
       this.levelExp -= expToNext(this.level);
       this.level++;
@@ -448,6 +557,7 @@ export class Game {
     if (!this.choices.length) { this.pendingLevels = 0; return; }
     this.state = 'levelup';
     this.input.clearPressed();
+    audio.sfx('levelup');
     this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1);
   }
 
@@ -511,7 +621,7 @@ export class Game {
     }
 
     // monsters
-    for (const m of this.monsters) if (visible(m.x, m.y)) this.drawMonster(m);
+    for (const m of this.monsters) if (Math.hypot(m.x - p.x, m.y - p.y) < p.vision + 1 + m.def.radius) this.drawMonster(m);
 
     // bullets
     ctx.lineCap = 'round';
@@ -562,6 +672,17 @@ export class Game {
     ctx.globalAlpha = 1;
 
     this.drawHud();
+    if (this.banner) {
+      const b = this.banner, a = Math.min(1, b.life * 2, (3 - b.life) * 4);
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.textAlign = 'center';
+      ctx.font = `900 ${Math.round(Math.min(56, w / 14))}px "Black Ops One", system-ui, sans-serif`;
+      ctx.fillStyle = '#000'; ctx.fillText(b.text, w / 2 + 3, h * 0.3 + 3);
+      ctx.fillStyle = b.color; ctx.fillText(b.text, w / 2, h * 0.3);
+      ctx.font = '600 18px system-ui, sans-serif'; ctx.fillStyle = '#fff';
+      ctx.fillText(b.sub, w / 2, h * 0.3 + 44);
+      ctx.globalAlpha = 1;
+    }
 
     // crosshair
     if (this.state === 'running') {
@@ -597,7 +718,51 @@ export class Game {
     ctx.globalAlpha = 1;
   }
 
+  private drawBoss(m: Monster) {
+    const { ctx } = this;
+    const def = m.def, r = def.radius;
+    const pulse = 1 + Math.sin(m.wobble * 2) * 0.04;
+    if (m.state === 'slam') {
+      const k = 1 - m.t / BOSS.slamWindup;
+      ctx.fillStyle = `rgba(255,40,40,${0.12 + 0.25 * k})`;
+      ctx.beginPath(); ctx.arc(m.x, m.y, BOSS.slamRange, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,80,80,0.9)'; ctx.lineWidth = 0.08;
+      ctx.beginPath(); ctx.arc(m.x, m.y, BOSS.slamRange * k, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.arc(m.x, m.y, BOSS.slamRange, 0, 7); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(m.x, m.y + r * 0.8, r * 1.1, r * 0.5, 0, 0, 7); ctx.fill();
+    // spikes
+    ctx.fillStyle = m.flash > 0 ? '#fff' : '#3d0f1a';
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + m.wobble * 0.2;
+      ctx.beginPath();
+      ctx.moveTo(m.x + Math.cos(a - 0.2) * r * 0.9, m.y + Math.sin(a - 0.2) * r * 0.9);
+      ctx.lineTo(m.x + Math.cos(a) * r * 1.35 * pulse, m.y + Math.sin(a) * r * 1.35 * pulse);
+      ctx.lineTo(m.x + Math.cos(a + 0.2) * r * 0.9, m.y + Math.sin(a + 0.2) * r * 0.9);
+      ctx.fill();
+    }
+    const g = ctx.createRadialGradient(m.x, m.y, r * 0.2, m.x, m.y, r * pulse);
+    g.addColorStop(0, m.flash > 0 ? '#fff' : '#b8344d'); g.addColorStop(1, m.flash > 0 ? '#fcc' : def.color);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x, m.y, r * pulse, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 0.07; ctx.stroke();
+    if (m.state === 'nova') {
+      const k = 1 - m.t / BOSS.novaWindup;
+      ctx.fillStyle = `rgba(160,255,60,${0.3 + 0.5 * k})`;
+      ctx.beginPath(); ctx.arc(m.x, m.y, r * 0.35 + r * 0.4 * k, 0, 7); ctx.fill();
+    }
+    // cluster of eyes facing the player
+    const px = -m.faceY, py = m.faceX;
+    const eyes: [number, number, number][] = [[0.55, -0.35, 0.13], [0.55, 0.35, 0.13], [0.3, 0, 0.17], [0.7, 0, 0.09], [0.15, -0.55, 0.08], [0.15, 0.55, 0.08]];
+    const angry = m.state !== 'chase';
+    for (const [f, s, er] of eyes) {
+      const ex = m.x + m.faceX * r * f + px * r * s, ey = m.y + m.faceY * r * f + py * r * s;
+      ctx.fillStyle = '#1a0006'; ctx.beginPath(); ctx.arc(ex, ey, r * er * 1.3, 0, 7); ctx.fill();
+      ctx.fillStyle = angry ? '#ff2a2a' : '#ffcf4a'; ctx.beginPath(); ctx.arc(ex, ey, r * er, 0, 7); ctx.fill();
+    }
+  }
+
   private drawMonster(m: Monster) {
+    if (m.kind === 'boss') return this.drawBoss(m);
     const { ctx } = this;
     const def = m.def, r = def.radius;
     const bob = Math.sin(m.wobble) * 0.03;
@@ -676,10 +841,10 @@ export class Game {
       ctx.fillText('!', bx, y - r - 0.25);
     }
     // hp bar
-    if (m.hp < def.hp) {
+    if (m.hp < m.maxHp) {
       const bw = Math.max(0.7, r * 2);
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(m.x - bw / 2, m.y - r - 0.22, bw, 0.1);
-      ctx.fillStyle = '#ff4d4d'; ctx.fillRect(m.x - bw / 2, m.y - r - 0.22, bw * Math.max(0, m.hp / def.hp), 0.1);
+      ctx.fillStyle = '#ff4d4d'; ctx.fillRect(m.x - bw / 2, m.y - r - 0.22, bw * Math.max(0, m.hp / m.maxHp), 0.1);
     }
   }
 
@@ -716,6 +881,20 @@ export class Game {
     ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, p.vision * k, 0, 7); ctx.stroke();
     ctx.fillStyle = '#4aa3ff'; ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, 3, 0, 7); ctx.fill();
+    if (this.boss) {
+      const bl = Math.sin(performance.now() / 120) > 0;
+      ctx.fillStyle = bl ? '#ff3344' : '#aa1122';
+      ctx.beginPath(); ctx.arc(mx + this.boss.x * k, my + this.boss.y * k, 4, 0, 7); ctx.fill();
+      // boss health bar
+      const bw2 = Math.min(420, w * 0.5), bx2 = w / 2 - bw2 / 2, by2 = pad + 58;
+      panel(ctx, bx2 - 8, by2 - 6, bw2 + 16, 36);
+      ctx.fillStyle = '#ff6b7a'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(`ABOMINATION #${this.bossCount}`, w / 2, by2 + 4);
+      bar(ctx, bx2, by2 + 12, bw2, 12, this.boss.hp / this.boss.maxHp, '#c4223b', '#2a0a10');
+    } else if (this.nextBossAt - this.elapsed < 10 && this.state === 'running') {
+      ctx.fillStyle = '#ff6b7a'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(`☠ BOSS ใน ${Math.ceil(this.nextBossAt - this.elapsed)}`, w / 2, pad + 66);
+    }
 
     // bottom-left: dash + info
     const by = h - pad - 52;

@@ -1,10 +1,14 @@
 import './style.css';
 import { api, ApiError, Me } from './api';
+import { audio } from './audio';
 import { Game, GameStats } from './game/game';
 import { MONSTERS } from './game/config';
+import { MenuScene } from './menuScene';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
+const soundBtn = document.getElementById('sound') as HTMLButtonElement;
+const scene = new MenuScene(canvas);
 
 /** Logged-in user (token in localStorage) or guest (memory only — gone when they leave). */
 type Session = { kind: 'user'; me: Me } | { kind: 'guest'; best: number; games: number } | null;
@@ -27,57 +31,75 @@ function stopGame() {
   game?.destroy();
   game = null;
   document.body.classList.remove('playing');
-  const ctx = canvas.getContext('2d')!;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
+
+/** Screens outside of gameplay show the animated backdrop + menu music. */
+function backdrop() {
+  stopGame();
+  scene.start();
+  audio.music('menu');
+}
+
+// ------------------------------------------------------------------ audio wiring
+const refreshSoundBtn = () => { soundBtn.textContent = audio.isMuted ? '🔇' : '🔊'; soundBtn.title = audio.isMuted ? 'เปิดเสียง (M)' : 'ปิดเสียง (M)'; };
+refreshSoundBtn();
+soundBtn.addEventListener('click', (e) => { e.stopPropagation(); audio.unlock(); audio.toggleMute(); refreshSoundBtn(); });
+const unlock = () => audio.unlock();
+window.addEventListener('pointerdown', unlock);
+window.addEventListener('keydown', (e) => {
+  unlock();
+  if (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement)) { audio.toggleMute(); refreshSoundBtn(); }
+});
+ui.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button, a')) audio.sfx('click'); });
 
 // ------------------------------------------------------------------ menu
 const CONTROLS = `
   <div class="controls">
-    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / ลูกศร เดิน</span>
-    <span><kbd>คลิกซ้ายค้าง</kbd> ยิง</span>
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> เดิน</span>
+    <span><kbd>คลิกค้าง</kbd> ยิง</span>
     <span><kbd>Shift</kbd> Dash</span>
     <span><kbd>Esc</kbd> พัก</span>
+    <span><kbd>M</kbd> เสียง</span>
   </div>`;
 
 function bestiary() {
-  return `<details class="bestiary"><summary>ข้อมูลมอนสเตอร์</summary><table>
+  return `<details class="bestiary"><summary>☠ ข้อมูลมอนสเตอร์</summary><table>
     <tr><th>ชื่อ</th><th>Speed</th><th>DMG</th><th>HP</th><th>EXP</th><th>Skill</th></tr>
     ${Object.values(MONSTERS).map((m) => `<tr><td><i style="background:${m.color}"></i>${m.name}</td><td>${m.speed}</td><td>${m.dmg}</td><td>${m.hp}</td><td>${m.exp}</td><td>${m.skill ?? '-'}</td></tr>`).join('')}
   </table></details>`;
 }
 
 function menu() {
-  stopGame();
-  let who = '';
-  let buttons = '';
+  backdrop();
+  let who: string;
+  let account: string;
   if (session?.kind === 'user') {
     const m = session.me;
-    who = `<p class="who">👤 <b>${esc(m.username)}</b> · Best <b>${m.best_score.toLocaleString()}</b>${m.games ? ` · อันดับ #${m.rank}` : ''}</p>`;
-    buttons = `
-      <button class="primary" data-act="play">▶ เริ่มเล่น</button>
-      <button data-act="board">🏆 Leaderboard</button>
-      <button class="ghost" data-act="logout">ออกจากระบบ</button>`;
-  } else if (session?.kind === 'guest') {
-    who = `<p class="who">👻 Guest · Best (รอบนี้) <b>${session.best.toLocaleString()}</b> · <span class="muted">ข้อมูลจะหายเมื่อออก</span></p>`;
-    buttons = `
-      <button class="primary" data-act="play">▶ เริ่มเล่น</button>
-      <button data-act="board">🏆 Leaderboard</button>
-      <button class="ghost" data-act="leave-guest">ออกจากโหมด Guest</button>`;
+    who = `<p class="who">เล่นในชื่อ <b>${esc(m.username)}</b> · Best <b>${m.best_score.toLocaleString()}</b>${m.games ? ` · อันดับ <b>#${m.rank}</b>` : ''}</p>`;
+    account = `
+      <div class="row">
+        <button data-act="board">🏆 Leaderboard</button>
+        <button class="ghost" data-act="logout">ออกจากระบบ</button>
+      </div>`;
   } else {
-    buttons = `
-      <button class="primary" data-act="login">เข้าสู่ระบบ</button>
-      <button data-act="register">สมัครสมาชิก</button>
-      <button class="ghost" data-act="guest">เล่นแบบ Guest (ไม่บันทึกคะแนน)</button>
-      <button class="ghost" data-act="board">🏆 Leaderboard</button>`;
+    who = session?.kind === 'guest' && session.games
+      ? `<p class="who">👻 Guest · Best รอบนี้ <b>${session.best.toLocaleString()}</b> <span class="muted">(ไม่บันทึก)</span></p>`
+      : `<p class="who muted">เล่นได้ทันทีแบบ Guest — ไม่ต้องสมัคร</p>`;
+    account = `
+      <div class="divider"><span>อยากติด Leaderboard?</span></div>
+      <div class="row">
+        <button data-act="login">เข้าสู่ระบบ</button>
+        <button data-act="register">สมัครสมาชิก</button>
+      </div>
+      <button class="ghost wide" data-act="board">🏆 ดู Leaderboard</button>`;
   }
   show(`
     <div class="card menu">
-      <h1>SHADOW <span>RADIUS</span></h1>
+      <h1 class="logo"><span class="l1">SHADOW</span><span class="l2">RADIUS</span></h1>
       <p class="tag">เอาชีวิตรอดในความมืด · ยิ่งเดินไกล ยิ่งอันตราย</p>
+      <button class="play" data-act="play" autofocus><span>▶</span> PLAY</button>
       ${who}
-      <div class="stack">${buttons}</div>
+      ${account}
       ${CONTROLS}
       ${bestiary()}
     </div>`);
@@ -86,18 +108,19 @@ function menu() {
 
 async function onMenu(act: string) {
   switch (act) {
-    case 'play': return startGame();
+    case 'play':
+      if (!session) session = { kind: 'guest', best: 0, games: 0 };
+      return startGame();
     case 'board': return leaderboard();
     case 'login': return authForm('login');
     case 'register': return authForm('register');
-    case 'guest': session = { kind: 'guest', best: 0, games: 0 }; return startGame();
-    case 'leave-guest': session = null; return menu();
     case 'logout': await api.logout(); session = null; return menu();
   }
 }
 
 // ------------------------------------------------------------------ auth
 function authForm(mode: 'login' | 'register', error = '') {
+  backdrop();
   const reg = mode === 'register';
   show(`
     <form class="card auth" autocomplete="on">
@@ -156,7 +179,10 @@ function authForm(mode: 'login' | 'register', error = '') {
 
 // ------------------------------------------------------------------ leaderboard
 async function leaderboard() {
-  show(`<div class="card board"><h2>🏆 Leaderboard</h2><p class="muted">กำลังโหลด…</p></div>`);
+  const fromGameOver = !!game && !!lastStats;
+  if (!fromGameOver) backdrop();
+  const back = () => (fromGameOver && lastStats ? gameOverScreen(lastStats) : menu());
+  show(`<div class="card board"><h2>🏆 Leaderboard</h2><p class="muted">กำลังโหลด…</p></div>`, fromGameOver ? 'dim' : '');
   try {
     const rows = await api.leaderboard(20);
     const me = session?.kind === 'user' ? session.me.username : null;
@@ -169,11 +195,11 @@ async function leaderboard() {
         </table>` : '<p class="muted">ยังไม่มีใครทำคะแนน เป็นคนแรกเลย!</p>'}
         <p class="muted small">คะแนน = EXP × 10 + วินาทีที่รอด · แสดงคะแนนดีที่สุดของแต่ละคน</p>
         <button data-act="back">← กลับ</button>
-      </div>`);
+      </div>`, fromGameOver ? 'dim' : '');
   } catch (e) {
-    show(`<div class="card board"><h2>🏆 Leaderboard</h2><p class="error">${esc((e as Error).message)}</p><button data-act="back">← กลับ</button></div>`);
+    show(`<div class="card board"><h2>🏆 Leaderboard</h2><p class="error">${esc((e as Error).message)}</p><button data-act="back">← กลับ</button></div>`, fromGameOver ? 'dim' : '');
   }
-  $('[data-act=back]').addEventListener('click', () => (game ? gameOverScreen(lastStats!) : menu()));
+  $('[data-act=back]').addEventListener('click', back);
 }
 
 // ------------------------------------------------------------------ game
@@ -182,8 +208,12 @@ let submitState: { status: 'saving' | 'saved' | 'error' | 'guest'; msg?: string 
 
 function startGame() {
   stopGame();
+  scene.stop();
   hide();
+  lastStats = null;
   document.body.classList.add('playing');
+  audio.unlock();
+  audio.music('battle');
   runId = null;
   if (session?.kind === 'user') {
     api.startRun().then((id) => { runId = id; }).catch(() => { runId = null; });
@@ -215,10 +245,12 @@ function startGame() {
           ${CONTROLS}
         </div>`, 'dim');
       $('[data-act=resume]').addEventListener('click', () => game?.setPaused(false));
-      $('[data-act=quit]').addEventListener('click', () => { stopGame(); menu(); });
+      $('[data-act=quit]').addEventListener('click', menu);
     },
     onGameOver(stats) {
       lastStats = stats;
+      audio.music(null);
+      audio.sfx('gameover');
       if (session?.kind === 'guest') {
         session.best = Math.max(session.best, stats.score);
         session.games++;
@@ -227,7 +259,7 @@ function startGame() {
         submitState = { status: 'saving' };
         void submit(stats);
       }
-      setTimeout(() => gameOverScreen(stats), 900);
+      setTimeout(() => { if (lastStats === stats) gameOverScreen(stats); }, 900);
     },
   });
 }
@@ -250,7 +282,7 @@ async function submit(stats: GameStats) {
 
 function gameOverScreen(s: GameStats) {
   let saveLine = '';
-  if (submitState.status === 'guest') saveLine = `<p class="muted">👻 โหมด Guest ไม่บันทึกคะแนน · <a href="#" data-act="register">สมัครสมาชิก</a> เพื่อขึ้น Leaderboard</p>`;
+  if (submitState.status === 'guest') saveLine = `<p class="muted">👻 Guest ไม่บันทึกคะแนน · <a href="#" data-act="register">สมัครสมาชิก</a> เพื่อขึ้น Leaderboard</p>`;
   else if (submitState.status === 'saving') saveLine = `<p class="muted">กำลังบันทึกคะแนน…</p>`;
   else if (submitState.status === 'saved' && session?.kind === 'user') {
     const m = session.me;
@@ -267,8 +299,8 @@ function gameOverScreen(s: GameStats) {
         <div><b>${s.level}</b><small>Level</small></div>
       </div>
       ${saveLine}
-      <div class="stack">
-        <button class="primary" data-act="again">↻ เล่นอีกครั้ง</button>
+      <button class="play" data-act="again"><span>↻</span> PLAY AGAIN</button>
+      <div class="row">
         <button data-act="board">🏆 Leaderboard</button>
         <button class="ghost" data-act="menu">เมนูหลัก</button>
       </div>
@@ -281,10 +313,10 @@ function gameOverScreen(s: GameStats) {
 
 // ------------------------------------------------------------------ boot
 (async () => {
-  show(`<div class="card menu"><h1>SHADOW <span>RADIUS</span></h1><p class="muted">กำลังโหลด…</p></div>`);
+  menu(); // show the PLAY button immediately; account info fills in when ready
   try {
     const me = await api.me();
-    if (me) session = { kind: 'user', me };
-  } catch { /* offline: fall back to menu */ }
-  menu();
+    // only adopt the account if the player hasn't already started a guest run
+    if (me && !session) { session = { kind: 'user', me }; if (!game && ui.querySelector('.menu')) menu(); }
+  } catch { /* offline: guest play still works */ }
 })();
