@@ -200,9 +200,9 @@ export const WRAITH = {
   // Phantom Glide: when you run around it, it glides ahead of you to cut you off (touching it hurts)
   glide: { first: 7, cooldown: 6, warn: 0.35, speed: 8.5, time: 0.7, ahead: 3.5, minSpeed: 1.5, mult: 0.8 },
   // Lantern Sweep: three beams of lantern light rotate around it; safe right next to it or far away
-  sweep: { first: 12, cooldown: 13, warn: 0.9, time: 3.2, turn: 0.75, inner: 2, outer: 10, width: 0.6, mult: 0.9 },
+  sweep: { first: 12, cooldown: 13, warn: 0.9, time: 1.6, turn: 0.75, inner: 2, outer: 10, width: 0.6, mult: 0.9 },
   // Soul Harvest: lost souls orbit it; any not shot down in `time` s fly back and heal it `heal` of max HP each
-  souls: { first: 15, cooldown: 16, count: 4, countBloodlust: 6, orbit: 2.6, turn: 1.2, time: 6, hits: 2, heal: 0.02, returnSpeed: 9 },
+  souls: { first: 15, cooldown: 16, count: 4, countBloodlust: 6, orbit: 2.6, turn: 1.2, time: 7.8, hits: 2, heal: 0.02, returnSpeed: 9 },
   // Bloodlust "Last Light": permanent darkness; hurting it enough relights the lantern for a while
   bloodlust: { hpFrac: 0.3, light: 3.5, speedMult: 1.3, wispEvery: 3.2, wispCount: 2, flareFrac: 0.04, flareTime: 4 },
 };
