@@ -147,7 +147,7 @@ export const TWINS = {
     channel: 4, hitFrac: 0.7, minHits: 6,
     ring: { every: 0.55, count: 12, speed: 4.5, mult: 0.6 }, // core fires rings to harass you
     burstFrac: 0.8, // Eclipse Burst: 80% of your max HP, ignores dash, never kills outright (leaves 1 HP)
-    stun: 3.75, vulnMult: 1.5, // broken core: both stunned and take +50% damage
+    stun: 5, vulnMult: 1.5, // broken core: both stunned and take +50% damage
   },
   bloodlust: { hpFrac: 0.3, speedMult: 1.5 },
 };
