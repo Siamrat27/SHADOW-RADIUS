@@ -39,6 +39,8 @@ interface Monster {
   atkCd: number; dashCd: number; dashHit: boolean;
   lockX: number; lockY: number;
   flash: number; wobble: number;
+  // boss-only
+  dashLeft: number; dashLen: number; slamCd: number; rampCd: number; enraged: boolean;
 }
 
 interface Bullet { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; pierce: number; hit: Set<number>; }
@@ -84,8 +86,9 @@ export class Game {
   private taken: Record<string, number> = {};
   private choices: Upgrade[] = [];
   private boss: Monster | null = null;
-  private bossCount = 0;
-  private nextBossAt: number = BOSS.firstAt;
+  private stage = 1;
+  private gauge = 0;
+  private summon: { x: number; y: number; t: number } | null = null;
   private banner: { text: string; sub: string; color: string; life: number } | null = null;
 
   constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks) {
@@ -171,7 +174,11 @@ export class Game {
 
   private difficulty() {
     const dist = Math.hypot(this.p.x - START.x, this.p.y - START.y);
-    return this.elapsed / DIFFICULTY.timeDiv + dist / DIFFICULTY.distDiv;
+    return this.elapsed / DIFFICULTY.timeDiv + dist / DIFFICULTY.distDiv + (this.stage - 1) * DIFFICULTY.perStage;
+  }
+
+  private gaugeNeed() {
+    return Math.round(BOSS.gaugeBase * (1 + BOSS.gaugeGrowth * (this.stage - 1)));
   }
 
   // ---------------------------------------------------------------- update
@@ -222,14 +229,24 @@ export class Game {
 
     // spawning
     const d = this.difficulty();
+    const bossPhase = !!(this.boss || this.summon);
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0) {
+    if (this.spawnTimer <= 0 && !bossPhase) {
       this.spawnTimer = SPAWN.interval(d);
-      const maxAlive = SPAWN.maxAlive(d) * (this.boss ? SPAWN.bossAliveFactor : 1);
+      const maxAlive = SPAWN.maxAlive(d);
       const batch = SPAWN.batch(d);
       for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(this.pickKind(d));
     }
-    if (!this.boss && this.elapsed >= this.nextBossAt) this.spawnBoss();
+    if (!bossPhase && this.gauge >= this.gaugeNeed()) this.startBossSummon();
+    if (this.summon) {
+      const s = this.summon;
+      s.t -= dt;
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * Math.PI * 2, r = rand(0.5, 2.2);
+        this.particles.push({ x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, vx: -Math.cos(a) * 2, vy: -Math.sin(a) * 2 - 1, life: 0.5, max: 0.5, color: i ? '#ff3344' : '#ffb347', size: 0.12 });
+      }
+      if (s.t <= 0) this.spawnBoss(s.x, s.y);
+    }
 
     for (const m of this.monsters) this.updateMonster(m, dt);
     this.separate();
@@ -281,79 +298,144 @@ export class Game {
       id: this.nextId++, kind, def, x: pt.x, y: pt.y, hp: def.hp, maxHp: def.hp, expValue: def.exp, faceX: 1, faceY: 0,
       state: 'chase', t: 0, atkCd: rand(0, 0.5), dashCd: rand(0.5, 1.5), dashHit: false,
       lockX: 1, lockY: 0, flash: 0, wobble: Math.random() * 10,
+      dashLeft: 0, dashLen: 0, slamCd: 0, rampCd: 0, enraged: false,
     };
     this.monsters.push(m);
     return m;
   }
 
-  private spawnBoss() {
-    const m = this.spawn('boss');
-    if (!m) { this.nextBossAt = this.elapsed + 2; return; }
-    this.bossCount++;
-    m.maxHp = m.hp = Math.round(m.def.hp * (1 + BOSS.hpGrowth * (this.bossCount - 1)));
-    m.expValue = m.def.exp + BOSS.expGrowth * (this.bossCount - 1);
-    m.atkCd = 2; m.dashCd = BOSS.summonEvery;
-    this.boss = m;
-    this.banner = { text: '⚠ BOSS INCOMING ⚠', sub: `Abomination #${this.bossCount}`, color: '#ff4d5e', life: 3 };
-    this.shake = 0.5;
+  /** Gauge full: clear the field, shake the screen and open a summoning circle. */
+  private startBossSummon() {
+    for (const m of this.monsters) for (let i = 0; i < 6; i++) this.burst(m.x, m.y, '#2a0b10', 1);
+    this.monsters = [];
+    this.acids = [];
+    const p = this.p, R = BOSS.summonDist, r = MONSTERS.boss.radius + 0.5;
+    let x = p.x, y = p.y;
+    for (let tries = 0; tries < 24; tries++) {
+      const a = Math.random() * Math.PI * 2;
+      x = p.x + Math.cos(a) * R; y = p.y + Math.sin(a) * R;
+      if (x > r && y > r && x < MAP_SIZE - r && y < MAP_SIZE - r) break;
+    }
+    this.summon = { x: clamp(x, r, MAP_SIZE - r), y: clamp(y, r, MAP_SIZE - r), t: BOSS.summonDelay };
+    this.shake = 1.2;
+    this.banner = { text: '⚠ BOSS ⚠', sub: `STAGE ${this.stage} · DREAD JUGGERNAUT`, color: '#ff4d5e', life: 3 };
     audio.sfx('warning');
-    setTimeout(() => audio.sfx('roar'), 500);
     audio.music('boss');
   }
 
+  private spawnBoss(x: number, y: number) {
+    this.summon = null;
+    const m = this.spawn('boss', { x, y })!;
+    const n = this.stage - 1;
+    m.maxHp = m.hp = Math.round(m.def.hp * (1 + BOSS.hpGrowth * n));
+    m.expValue = m.def.exp + BOSS.expGrowth * n;
+    m.atkCd = 1; m.slamCd = 3; m.rampCd = 4;
+    m.faceX = Math.sign(this.p.x - x) || 1; m.faceY = 0;
+    this.boss = m;
+    this.shake = 0.8;
+    for (let i = 0; i < 50; i++) this.burst(x, y, i % 2 ? '#ff3344' : '#5b3a2e', 1);
+    audio.sfx('roar');
+  }
+
+  private bossAtk() { return MONSTERS.boss.dmg + BOSS.atkGrowth * (this.stage - 1); }
+
+  /** Dread Juggernaut: Cleave (normal), Rampage Dash, Seismic Slam, Bloodlust passive. */
   private updateBoss(m: Monster, dt: number) {
-    const p = this.p, def = m.def;
+    const p = this.p, def = m.def, B = BOSS;
     let dx = p.x - m.x, dy = p.y - m.y;
     let dist = Math.hypot(dx, dy) || 0.0001;
-    if (dist > BOSS.leashDist && m.state === 'chase') {
-      // left far behind: burrow and resurface near the player
+    if (dist > B.leashDist && m.state === 'chase') {
       const pt = this.ringPoint(def.radius);
       if (pt) { this.burst(m.x, m.y, def.color, 20); m.x = pt.x; m.y = pt.y; audio.sfx('roar', 3); }
       dx = p.x - m.x; dy = p.y - m.y; dist = Math.hypot(dx, dy) || 0.0001;
     }
     const nx = dx / dist, ny = dy / dist;
-    m.atkCd -= dt; m.dashCd -= dt; m.flash -= dt; m.wobble += dt * 2;
+    m.atkCd -= dt; m.slamCd -= dt; m.rampCd -= dt; m.flash -= dt; m.wobble += dt * 2;
+    const atk = this.bossAtk();
+
+    // Passive — Bloodlust
+    if (!m.enraged && m.hp < m.maxHp * B.bloodlust.hpFrac) {
+      m.enraged = true;
+      this.banner = { text: 'BLOODLUST!', sub: 'Dread Juggernaut คลั่ง · Speed +50%', color: '#ff2a2a', life: 2 };
+      this.shake = 0.6;
+      audio.sfx('roar');
+    }
+    const speed = def.speed * (m.enraged ? B.bloodlust.speedMult : 1);
+    const gap = dist - def.radius - PR; // space between the two bodies
+
     switch (m.state) {
-      case 'chase':
+      case 'chase': {
         m.faceX = nx; m.faceY = ny;
-        if (dist > def.radius + PR + 0.3) { m.x += nx * def.speed * dt; m.y += ny * def.speed * dt; }
-        if (m.atkCd <= 0) {
-          if (dist < BOSS.slamRange + 0.6) { m.state = 'slam'; m.t = BOSS.slamWindup; }
-          else if (dist < BOSS.novaRange) { m.state = 'nova'; m.t = BOSS.novaWindup; }
-        }
-        if (m.dashCd <= 0) {
-          m.dashCd = BOSS.summonEvery;
-          for (let i = 0; i < BOSS.summonCount; i++) {
-            const a = Math.random() * Math.PI * 2;
-            this.spawn('zombie', { x: clamp(m.x + Math.cos(a) * 1.8, 1, MAP_SIZE - 1), y: clamp(m.y + Math.sin(a) * 1.8, 1, MAP_SIZE - 1) });
-          }
-          this.burst(m.x, m.y, '#5f8f4c', 16);
+        if (m.slamCd <= 0 && dist <= B.slam.triggerDist) {
+          m.state = 'slam'; m.t = B.slam.charge;
+        } else if (m.rampCd <= 0 && dist >= B.rampage.minDist) {
+          m.state = 'telegraph'; m.t = B.rampage.telegraph; m.dashLeft = B.rampage.count;
+          m.lockX = nx; m.lockY = ny; m.dashLen = dist + B.rampage.overshoot;
+        } else if (gap <= B.cleave.length * 0.7) {
+          if (m.atkCd <= 0) { m.state = 'windup'; m.t = B.cleave.windup; m.lockX = nx; m.lockY = ny; }
+        } else {
+          m.x += nx * speed * dt; m.y += ny * speed * dt;
         }
         break;
-      case 'slam':
+      }
+      case 'windup': { // Cleave: 3 wide × 1 long in front
+        m.t -= dt;
+        m.faceX = m.lockX; m.faceY = m.lockY;
+        if (m.t <= 0) {
+          m.state = 'chase'; m.atkCd = B.cleave.cooldown;
+          const f = dx * m.lockX + dy * m.lockY, s = -dx * m.lockY + dy * m.lockX;
+          if (f >= def.radius - 0.4 - PR && f <= def.radius + B.cleave.length + PR && Math.abs(s) <= B.cleave.width / 2 + PR) {
+            this.hurtPlayer(Math.round(atk * B.cleave.mult), m.x, m.y, false);
+          }
+          audio.sfx('hit');
+          const cx = m.x + m.lockX * (def.radius + 0.5), cy = m.y + m.lockY * (def.radius + 0.5);
+          for (let i = 0; i < 12; i++) this.burst(cx - m.lockY * rand(-1.5, 1.5), cy + m.lockX * rand(-1.5, 1.5), '#c9a27a', 1);
+        }
+        break;
+      }
+      case 'telegraph': { // Rampage Dash aim
+        m.t -= dt;
+        if (m.t > 0.25) { m.lockX = nx; m.lockY = ny; m.dashLen = dist + B.rampage.overshoot; }
+        m.faceX = m.lockX; m.faceY = m.lockY;
+        if (m.t <= 0) { m.state = 'dash'; m.t = m.dashLen / B.rampage.speed; m.dashHit = false; audio.sfx('dash'); }
+        break;
+      }
+      case 'dash': {
+        m.t -= dt;
+        m.x += m.lockX * B.rampage.speed * dt; m.y += m.lockY * B.rampage.speed * dt;
+        if (!m.dashHit && dist <= def.radius + PR + 0.1) {
+          m.dashHit = true;
+          this.hurtPlayer(Math.round(atk * B.rampage.mult), m.x, m.y, true);
+        }
+        if (Math.random() < 0.8) this.particles.push({ x: m.x - m.lockX * def.radius, y: m.y - m.lockY * def.radius, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.35, max: 0.35, color: '#8a6a50', size: 0.18 });
+        const hitWall = m.x <= def.radius || m.y <= def.radius || m.x >= MAP_SIZE - def.radius || m.y >= MAP_SIZE - def.radius;
+        if (hitWall) this.shake = Math.max(this.shake, 0.3);
+        if (m.t <= 0 || hitWall) {
+          m.dashLeft--;
+          if (m.dashLeft > 0) { m.state = 'telegraph'; m.t = B.rampage.retarget; }
+          else { m.state = 'recover'; m.t = 0.9; m.rampCd = B.rampage.cooldown; }
+        }
+        break;
+      }
+      case 'slam': { // Seismic Slam: 5×5 around itself
         m.t -= dt;
         if (m.t <= 0) {
-          m.state = 'chase'; m.atkCd = def.cooldown;
-          this.shake = Math.max(this.shake, 0.35);
+          m.state = 'recover'; m.t = 0.5; m.slamCd = B.slam.cooldown;
+          this.shake = Math.max(this.shake, 0.5);
           audio.sfx('slam');
-          for (let i = 0; i < 36; i++) {
-            const a = (i / 36) * Math.PI * 2;
-            this.particles.push({ x: m.x + Math.cos(a) * BOSS.slamRange, y: m.y + Math.sin(a) * BOSS.slamRange, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2, life: 0.4, max: 0.4, color: '#c9a27a', size: 0.14 });
+          const h = B.slam.size / 2;
+          for (let i = 0; i < 40; i++) {
+            const e = rand(-h, h), side = Math.floor(Math.random() * 4);
+            const px = side < 2 ? e : side === 2 ? -h : h, py = side < 2 ? (side ? h : -h) : e;
+            this.particles.push({ x: m.x + px, y: m.y + py, vx: px * 0.8, vy: py * 0.8, life: 0.45, max: 0.45, color: '#c9a27a', size: 0.16 });
           }
-          if (dist <= BOSS.slamRange + PR) this.hurtPlayer(def.dmg, m.x, m.y, true);
+          if (Math.abs(dx) <= h + PR && Math.abs(dy) <= h + PR) this.hurtPlayer(Math.round(atk * B.slam.mult), m.x, m.y, false);
         }
         break;
-      case 'nova':
+      }
+      case 'recover':
         m.t -= dt;
-        if (m.t <= 0) {
-          m.state = 'chase'; m.atkCd = def.cooldown;
-          audio.sfx('spit');
-          const off = Math.random() * Math.PI * 2;
-          for (let i = 0; i < BOSS.novaCount; i++) {
-            const a = off + (i / BOSS.novaCount) * Math.PI * 2;
-            this.acids.push({ x: m.x + Math.cos(a) * def.radius, y: m.y + Math.sin(a) * def.radius, vx: Math.cos(a) * ACID.speed * 0.8, vy: Math.sin(a) * ACID.speed * 0.8, dist: 0, maxDist: 10, dmg: BOSS.novaDmg });
-          }
-        }
+        if (m.t <= 0) m.state = 'chase';
         break;
     }
     m.x = clamp(m.x, def.radius, MAP_SIZE - def.radius);
@@ -451,8 +533,16 @@ export class Game {
         a.x -= dx * push * wa; a.y -= dy * push * wa;
         b.x += dx * push * wb; b.y += dy * push * wb;
       }
-      if (a.state === 'dash') continue;
       const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy), r = a.def.radius + PR;
+      if (a.kind === 'boss') {
+        // the 3x3 boss is solid: it shoves the player out of its body
+        if (d < r && d > 0 && p.dashT <= 0) {
+          p.x = clamp(p.x - (dx / d) * (r - d), PR, MAP_SIZE - PR);
+          p.y = clamp(p.y - (dy / d) * (r - d), PR, MAP_SIZE - PR);
+        }
+        continue;
+      }
+      if (a.state === 'dash') continue;
       if (d < r && d > 0) { a.x += (dx / d) * (r - d); a.y += (dy / d) * (r - d); }
     }
   }
@@ -535,15 +625,15 @@ export class Game {
     audio.sfx('kill', 0.05);
     if (m.kind === 'boss') {
       this.boss = null;
-      this.nextBossAt = this.elapsed + BOSS.every;
+      this.stage++;
+      this.gauge = 0;
       for (let i = 0; i < 80; i++) this.burst(m.x, m.y, i % 2 ? m.def.color : '#ffd27a', 1);
-      const heal = Math.ceil(this.p.maxHp * BOSS.healOnKill);
-      this.p.hp = Math.min(this.p.maxHp, this.p.hp + heal);
-      this.addText(this.p.x, this.p.y - 1, `+${heal} HP`, '#5fe08f');
-      this.banner = { text: 'BOSS DEFEATED', sub: `+${m.expValue} EXP · ฟื้น ${heal} HP`, color: '#ffd27a', life: 3 };
+      this.banner = { text: `STAGE ${this.stage}`, sub: `BOSS DEFEATED · +${m.expValue} EXP`, color: '#ffd27a', life: 3 };
       this.shake = 0.5;
       audio.sfx('bossdown');
       audio.music('battle');
+    } else if (!this.boss && !this.summon) {
+      this.gauge = Math.min(this.gaugeNeed(), this.gauge + m.def.gauge);
     }
     while (this.levelExp >= expToNext(this.level)) {
       this.levelExp -= expToNext(this.level);
@@ -620,6 +710,7 @@ export class Game {
       ctx.fillStyle = '#d9ff8a'; ctx.beginPath(); ctx.arc(a.x - 0.05, a.y - 0.05, ACID.radius * 0.4, 0, 7); ctx.fill();
     }
 
+    this.drawSummon();
     // monsters
     for (const m of this.monsters) if (Math.hypot(m.x - p.x, m.y - p.y) < p.vision + 1 + m.def.radius) this.drawMonster(m);
 
@@ -718,47 +809,99 @@ export class Game {
     ctx.globalAlpha = 1;
   }
 
+  private drawSummon() {
+    const s = this.summon;
+    if (!s) return;
+    const { ctx } = this;
+    const k = 1 - s.t / BOSS.summonDelay;
+    const R = MONSTERS.boss.radius + 0.6;
+    const spin = performance.now() / 400;
+    ctx.fillStyle = `rgba(120,0,15,${0.25 + 0.35 * k})`;
+    ctx.beginPath(); ctx.arc(s.x, s.y, R * k, 0, 7); ctx.fill();
+    ctx.strokeStyle = `rgba(255,60,70,${0.5 + 0.5 * k})`; ctx.lineWidth = 0.08;
+    ctx.beginPath(); ctx.arc(s.x, s.y, R, 0, 7); ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i <= 5; i++) {
+      const a = spin + (i * 2 * Math.PI * 2) / 5;
+      const px = s.x + Math.cos(a) * R * 0.92, py = s.y + Math.sin(a) * R * 0.92;
+      if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+    ctx.stroke();
+  }
+
   private drawBoss(m: Monster) {
     const { ctx } = this;
-    const def = m.def, r = def.radius;
-    const pulse = 1 + Math.sin(m.wobble * 2) * 0.04;
-    if (m.state === 'slam') {
-      const k = 1 - m.t / BOSS.slamWindup;
-      ctx.fillStyle = `rgba(255,40,40,${0.12 + 0.25 * k})`;
-      ctx.beginPath(); ctx.arc(m.x, m.y, BOSS.slamRange, 0, 7); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,80,80,0.9)'; ctx.lineWidth = 0.08;
-      ctx.beginPath(); ctx.arc(m.x, m.y, BOSS.slamRange * k, 0, 7); ctx.stroke();
-      ctx.beginPath(); ctx.arc(m.x, m.y, BOSS.slamRange, 0, 7); ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(m.x, m.y + r * 0.8, r * 1.1, r * 0.5, 0, 0, 7); ctx.fill();
-    // spikes
-    ctx.fillStyle = m.flash > 0 ? '#fff' : '#3d0f1a';
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 + m.wobble * 0.2;
+    const def = m.def, r = def.radius, B = BOSS;
+    // --- telegraphs on the ground
+    if (m.state === 'windup') {
+      const k = 1 - m.t / B.cleave.windup;
+      const fx = m.lockX, fy = m.lockY, sx = -fy, sy = fx;
+      const near = r - 0.2, far = r + B.cleave.length, hw = B.cleave.width / 2;
+      ctx.fillStyle = `rgba(255,40,40,${0.18 + 0.4 * k})`;
       ctx.beginPath();
-      ctx.moveTo(m.x + Math.cos(a - 0.2) * r * 0.9, m.y + Math.sin(a - 0.2) * r * 0.9);
-      ctx.lineTo(m.x + Math.cos(a) * r * 1.35 * pulse, m.y + Math.sin(a) * r * 1.35 * pulse);
-      ctx.lineTo(m.x + Math.cos(a + 0.2) * r * 0.9, m.y + Math.sin(a + 0.2) * r * 0.9);
-      ctx.fill();
+      ctx.moveTo(m.x + fx * near + sx * hw, m.y + fy * near + sy * hw);
+      ctx.lineTo(m.x + fx * far + sx * hw, m.y + fy * far + sy * hw);
+      ctx.lineTo(m.x + fx * far - sx * hw, m.y + fy * far - sy * hw);
+      ctx.lineTo(m.x + fx * near - sx * hw, m.y + fy * near - sy * hw);
+      ctx.closePath(); ctx.fill();
     }
-    const g = ctx.createRadialGradient(m.x, m.y, r * 0.2, m.x, m.y, r * pulse);
-    g.addColorStop(0, m.flash > 0 ? '#fff' : '#b8344d'); g.addColorStop(1, m.flash > 0 ? '#fcc' : def.color);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x, m.y, r * pulse, 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 0.07; ctx.stroke();
-    if (m.state === 'nova') {
-      const k = 1 - m.t / BOSS.novaWindup;
-      ctx.fillStyle = `rgba(160,255,60,${0.3 + 0.5 * k})`;
-      ctx.beginPath(); ctx.arc(m.x, m.y, r * 0.35 + r * 0.4 * k, 0, 7); ctx.fill();
+    if (m.state === 'telegraph') {
+      const total = m.dashLeft === B.rampage.count ? B.rampage.telegraph : B.rampage.retarget;
+      const k = Math.min(1, 1 - m.t / total);
+      ctx.strokeStyle = `rgba(255,60,40,${0.2 + 0.5 * k})`; ctx.lineWidth = r * 2;
+      ctx.lineCap = 'butt';
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + m.lockX * m.dashLen, m.y + m.lockY * m.dashLen); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,200,80,${0.5 + 0.5 * k})`; ctx.lineWidth = 0.06; ctx.setLineDash([0.4, 0.3]);
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + m.lockX * m.dashLen, m.y + m.lockY * m.dashLen); ctx.stroke();
+      ctx.setLineDash([]);
     }
-    // cluster of eyes facing the player
-    const px = -m.faceY, py = m.faceX;
-    const eyes: [number, number, number][] = [[0.55, -0.35, 0.13], [0.55, 0.35, 0.13], [0.3, 0, 0.17], [0.7, 0, 0.09], [0.15, -0.55, 0.08], [0.15, 0.55, 0.08]];
-    const angry = m.state !== 'chase';
-    for (const [f, s, er] of eyes) {
-      const ex = m.x + m.faceX * r * f + px * r * s, ey = m.y + m.faceY * r * f + py * r * s;
-      ctx.fillStyle = '#1a0006'; ctx.beginPath(); ctx.arc(ex, ey, r * er * 1.3, 0, 7); ctx.fill();
-      ctx.fillStyle = angry ? '#ff2a2a' : '#ffcf4a'; ctx.beginPath(); ctx.arc(ex, ey, r * er, 0, 7); ctx.fill();
+    if (m.state === 'slam') {
+      const k = 1 - m.t / B.slam.charge, h = B.slam.size / 2;
+      ctx.fillStyle = `rgba(255,30,30,${0.12 + 0.25 * k})`;
+      ctx.fillRect(m.x - h, m.y - h, h * 2, h * 2);
+      ctx.fillStyle = `rgba(255,60,60,${0.25 + 0.3 * k})`;
+      ctx.fillRect(m.x - h * k, m.y - h * k, h * 2 * k, h * 2 * k);
+      ctx.strokeStyle = 'rgba(255,90,90,0.9)'; ctx.lineWidth = 0.08;
+      ctx.strokeRect(m.x - h, m.y - h, h * 2, h * 2);
     }
+    // --- body (3x3 armored brute)
+    const shakeX = m.state === 'slam' ? rand(-0.06, 0.06) : 0;
+    const x = m.x + shakeX, y = m.y + Math.sin(m.wobble * 3) * 0.03;
+    if (m.enraged) {
+      const a = 0.35 + 0.2 * Math.sin(performance.now() / 90);
+      const g = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 1.6);
+      g.addColorStop(0, `rgba(255,0,0,${a})`); g.addColorStop(1, 'rgba(255,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(x, y + r * 0.75, r * 1.05, r * 0.45, 0, 0, 7); ctx.fill();
+    const ang = Math.atan2(m.faceY, m.faceX);
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(ang);
+    const flash = m.flash > 0;
+    // shoulders / fists
+    ctx.fillStyle = flash ? '#fff' : '#3b2620';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(r * 0.35, s * r * 0.95, r * 0.42, 0, 7); ctx.fill(); }
+    // torso
+    ctx.fillStyle = flash ? '#fff' : (m.enraged ? '#7a2a1e' : def.color);
+    ctx.beginPath(); ctx.roundRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7, r * 0.35); ctx.fill();
+    ctx.strokeStyle = '#1a0f0b'; ctx.lineWidth = 0.08; ctx.stroke();
+    // armor plates
+    ctx.fillStyle = flash ? '#fff' : '#7d7470';
+    ctx.fillRect(-r * 0.6, -r * 0.55, r * 0.5, r * 1.1);
+    ctx.fillStyle = flash ? '#fff' : '#9a918c';
+    ctx.fillRect(-r * 0.05, -r * 0.7, r * 0.35, r * 1.4);
+    // horns
+    ctx.fillStyle = '#e6dccb';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(r * 0.45, s * r * 0.35); ctx.lineTo(r * 1.15, s * r * 0.75); ctx.lineTo(r * 0.55, s * r * 0.6); ctx.fill();
+    }
+    // eyes
+    const eye = m.state === 'chase' && !m.enraged ? '#ffb347' : '#ff2020';
+    ctx.fillStyle = eye; ctx.shadowColor = eye; ctx.shadowBlur = 0.4;
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(r * 0.6, s * r * 0.22, r * 0.11, 0, 7); ctx.fill(); }
+    ctx.shadowBlur = 0;
+    ctx.restore();
   }
 
   private drawMonster(m: Monster) {
@@ -850,7 +993,8 @@ export class Game {
 
   private drawHud() {
     const { ctx, p, w, h } = this;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const hs = this.shake > 0.3 ? this.shake * 6 : 0; // UI shakes on big impacts (boss summon)
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, this.dpr * rand(-hs, hs), this.dpr * rand(-hs, hs));
     ctx.textBaseline = 'middle';
 
     // HP
@@ -863,14 +1007,34 @@ export class Game {
     bar(ctx, pad, pad + 26, bw, 14, this.levelExp / need, '#3fd17a', '#0f2a1a');
     ctx.fillText(`Lv ${this.level}  ·  ${this.levelExp} / ${need} EXP`, pad + 6, pad + 33);
 
-    // time & score
+    // stage gauge / boss HP (top center)
     ctx.textAlign = 'center';
+    const gw = Math.min(480, w * 0.5), gx = w / 2 - gw / 2, gy = pad;
+    panel(ctx, gx - 10, gy - 8, gw + 20, 72);
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    if (this.boss) {
+      const b = this.boss;
+      ctx.fillStyle = b.enraged ? '#ff4040' : '#ff8a8a';
+      ctx.fillText(`STAGE ${this.stage} BOSS · DREAD JUGGERNAUT${b.enraged ? ' · BLOODLUST' : ''}`, w / 2, gy + 4);
+      bar(ctx, gx, gy + 13, gw, 16, b.hp / b.maxHp, b.enraged ? '#ff2a2a' : '#c4223b', '#2a0a10');
+      ctx.fillStyle = '#fff'; ctx.fillText(`${Math.max(0, Math.ceil(b.hp))} / ${b.maxHp}`, w / 2, gy + 21);
+    } else if (this.summon) {
+      const blink = Math.sin(performance.now() / 80) > 0;
+      ctx.fillStyle = blink ? '#ff4d5e' : '#fff';
+      ctx.fillText('⚠ BOSS SUMMONING ⚠', w / 2, gy + 4);
+      bar(ctx, gx, gy + 13, gw, 16, 1, '#ff4d5e', '#2a0a10');
+    } else {
+      const need = this.gaugeNeed(), f = this.gauge / need;
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillText(`STAGE ${this.stage}`, w / 2, gy + 4);
+      bar(ctx, gx, gy + 13, gw, 16, f, f > 0.85 ? '#ff7a3a' : '#e0a020', '#2a1e08');
+      ctx.fillStyle = '#fff'; ctx.fillText(`${Math.floor(f * 100)}%  ·  ฆ่ามอนสเตอร์เพื่อเรียกบอส`, w / 2, gy + 21);
+    }
     const t = Math.floor(this.elapsed);
-    panel(ctx, w / 2 - 90, pad - 8, 180, 56);
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 22px system-ui, sans-serif';
-    ctx.fillText(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, w / 2, pad + 8);
-    ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = '#ffd27a';
-    ctx.fillText(`SCORE ${computeScore(this.exp, this.elapsed).toLocaleString()}`, w / 2, pad + 32);
+    ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = '#fff';
+    ctx.fillText(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, w / 2 - 70, gy + 46);
+    ctx.fillStyle = '#ffd27a';
+    ctx.fillText(`SCORE ${computeScore(this.exp, this.elapsed).toLocaleString()}`, w / 2 + 50, gy + 46);
 
     // minimap
     const mm = Math.min(140, w * 0.2), mx = w - mm - pad, my = pad;
@@ -881,19 +1045,10 @@ export class Game {
     ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, p.vision * k, 0, 7); ctx.stroke();
     ctx.fillStyle = '#4aa3ff'; ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, 3, 0, 7); ctx.fill();
-    if (this.boss) {
-      const bl = Math.sin(performance.now() / 120) > 0;
-      ctx.fillStyle = bl ? '#ff3344' : '#aa1122';
-      ctx.beginPath(); ctx.arc(mx + this.boss.x * k, my + this.boss.y * k, 4, 0, 7); ctx.fill();
-      // boss health bar
-      const bw2 = Math.min(420, w * 0.5), bx2 = w / 2 - bw2 / 2, by2 = pad + 58;
-      panel(ctx, bx2 - 8, by2 - 6, bw2 + 16, 36);
-      ctx.fillStyle = '#ff6b7a'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(`ABOMINATION #${this.bossCount}`, w / 2, by2 + 4);
-      bar(ctx, bx2, by2 + 12, bw2, 12, this.boss.hp / this.boss.maxHp, '#c4223b', '#2a0a10');
-    } else if (this.nextBossAt - this.elapsed < 10 && this.state === 'running') {
-      ctx.fillStyle = '#ff6b7a'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(`☠ BOSS ใน ${Math.ceil(this.nextBossAt - this.elapsed)}`, w / 2, pad + 66);
+    const bp = this.boss ?? this.summon;
+    if (bp) {
+      ctx.fillStyle = Math.sin(performance.now() / 120) > 0 ? '#ff3344' : '#aa1122';
+      ctx.beginPath(); ctx.arc(mx + bp.x * k, my + bp.y * k, 5, 0, 7); ctx.fill();
     }
 
     // bottom-left: dash + info

@@ -3,9 +3,10 @@ export const MAP_SIZE = 100;
 export const START = { x: 50, y: 50 };
 
 export const PLAYER_BASE = {
-  hp: 10,
+  hp: 20,
   speed: 3, // tiles / s
-  dmg: 1,
+  dmg: 2, // ATK per bullet
+
   fireRate: 3, // shots / s
   bulletSpeed: 12, // tiles / s
   bulletRange: 13, // tiles
@@ -28,6 +29,7 @@ export interface MonsterDef {
   dmg: number;
   hp: number;
   exp: number;
+  gauge: number; // Stage Phase Gauge points on kill
   skill: string | null;
   // Implementation details
   radius: number;
@@ -38,32 +40,35 @@ export interface MonsterDef {
 }
 
 export const MONSTERS: Record<MonsterKind, MonsterDef> = {
-  zombie: { name: 'Zombie', speed: 1, dmg: 1, hp: 5, exp: 1, skill: null, radius: 0.38, color: '#5f8f4c', attackRange: 1, windup: 0.45, cooldown: 1.0 },
-  sprinter: { name: 'Sprinter', speed: 5, dmg: 1, hp: 3, exp: 2, skill: 'Dash', radius: 0.32, color: '#d6b43c', attackRange: 1, windup: 0.3, cooldown: 0.9 },
-  brute: { name: 'Brute', speed: 0.5, dmg: 3, hp: 20, exp: 5, skill: 'Knockback', radius: 0.66, color: '#8a3f74', attackRange: 1, windup: 0.8, cooldown: 1.6 },
-  spitter: { name: 'Spitter', speed: 1.5, dmg: 2, hp: 4, exp: 3, skill: 'Acid Spit', radius: 0.36, color: '#93d94f', attackRange: 5, windup: 0.6, cooldown: 2.2 },
-  boss: { name: 'Abomination (BOSS)', speed: 1.3, dmg: 3, hp: 75, exp: 30, skill: 'Slam / Acid Nova / Summon', radius: 1.15, color: '#7a2034', attackRange: 2.8, windup: 1.0, cooldown: 3.2 },
+  zombie: { name: 'Zombie', speed: 1, dmg: 1, hp: 5, exp: 1, gauge: 1, skill: null, radius: 0.38, color: '#5f8f4c', attackRange: 1, windup: 0.45, cooldown: 1.0 },
+  sprinter: { name: 'Sprinter', speed: 5, dmg: 1, hp: 3, exp: 2, gauge: 2, skill: 'Dash', radius: 0.32, color: '#d6b43c', attackRange: 1, windup: 0.3, cooldown: 0.9 },
+  brute: { name: 'Brute', speed: 0.5, dmg: 3, hp: 20, exp: 5, gauge: 5, skill: 'Knockback', radius: 0.66, color: '#8a3f74', attackRange: 1, windup: 0.8, cooldown: 1.6 },
+  spitter: { name: 'Spitter', speed: 1.5, dmg: 2, hp: 4, exp: 3, gauge: 3, skill: 'Acid Spit', radius: 0.36, color: '#93d94f', attackRange: 5, windup: 0.6, cooldown: 2.2 },
+  // Stage 1 boss — Body Size 3x3 (radius 1.5)
+  boss: { name: 'Dread Juggernaut (BOSS)', speed: 3, dmg: 5, hp: 150, exp: 50, gauge: 0, skill: 'Cleave / Rampage Dash / Seismic Slam / Bloodlust', radius: 1.5, color: '#5b3a2e', attackRange: 1, windup: 0.6, cooldown: 1.2 },
 };
 
-/** Boss schedule & skills. HP / EXP grow with each boss you meet. */
+/** Stage Phase Gauge + Dread Juggernaut skills. DMG = ATK × multiplier. */
 export const BOSS = {
-  firstAt: 50, // s — first boss appears early
-  every: 100, // s after the previous boss dies
-  hpGrowth: 0.6, // +60% HP per boss
-  expGrowth: 15,
-  slamRange: 2.8, slamWindup: 1.0,
-  novaWindup: 0.8, novaCount: 12, novaDmg: 2, novaRange: 9,
-  summonEvery: 10, summonCount: 3,
-  leashDist: 18, // teleports back near the player if left this far behind
-  healOnKill: 0.3, // fraction of max HP
+  gaugeBase: 30, // gauge points to fill in stage 1 (~55 s of zombie kills)
+  gaugeGrowth: 0.4, // +40% gauge needed per stage
+  hpGrowth: 0.5, // later-stage bosses: +50% HP per stage
+  atkGrowth: 1, // +1 ATK per stage
+  expGrowth: 25,
+  summonDelay: 1.6, // s of summoning circle before the boss appears
+  summonDist: 7, // tiles from the player (inside vision, so you see it arrive)
+  leashDist: 20, // teleports back near the player if left this far behind
+  cleave: { width: 3, length: 1, mult: 1.0, windup: 0.6, cooldown: 1.2 },
+  rampage: { count: 3, mult: 1.4, telegraph: 0.9, retarget: 0.5, speed: 16, overshoot: 8, minDist: 4, cooldown: 9 },
+  slam: { size: 5, mult: 1.8, charge: 1.3, triggerDist: 3.6, cooldown: 7 },
+  bloodlust: { hpFrac: 0.3, speedMult: 1.5 },
 };
 
-/** Spawn pacing (d = difficulty). Lower numbers = calmer. */
+/** Spawn pacing (d = difficulty). Lower numbers = calmer. No regular spawns during a boss fight. */
 export const SPAWN = {
   interval: (d: number) => Math.max(0.45, 2.8 / (1 + 0.4 * d)),
   maxAlive: (d: number) => Math.min(110, 8 + 9 * d),
   batch: (d: number) => 1 + Math.floor(d / 2),
-  bossAliveFactor: 0.6, // fewer regular monsters while a boss is up
 };
 
 /** Sprinter skill: telegraphs (delay) before dashing so the player can react. */
@@ -73,8 +78,8 @@ export const ACID = { speed: 6, radius: 0.22, maxDist: 6.5 };
 
 export const SPAWN_RING = { min: 11, max: 14 }; // always outside vision (> 10 tiles)
 
-/** Difficulty d = elapsed / timeDiv + distance-from-start / distDiv. */
-export const DIFFICULTY = { timeDiv: 60, distDiv: 40 };
+/** Difficulty d = elapsed / timeDiv + distance-from-start / distDiv + (stage - 1) × perStage. */
+export const DIFFICULTY = { timeDiv: 60, distDiv: 40, perStage: 0.6 };
 
 /**
  * When special monsters start appearing. A kind spawns only once BOTH the elapsed time (s)

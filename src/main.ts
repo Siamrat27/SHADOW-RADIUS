@@ -64,8 +64,8 @@ const CONTROLS = `
 
 function bestiary() {
   return `<details class="bestiary"><summary>☠ ข้อมูลมอนสเตอร์</summary><table>
-    <tr><th>ชื่อ</th><th>Speed</th><th>DMG</th><th>HP</th><th>EXP</th><th>Skill</th></tr>
-    ${Object.values(MONSTERS).map((m) => `<tr><td><i style="background:${m.color}"></i>${m.name}</td><td>${m.speed}</td><td>${m.dmg}</td><td>${m.hp}</td><td>${m.exp}</td><td>${m.skill ?? '-'}</td></tr>`).join('')}
+    <tr><th>ชื่อ</th><th>Speed</th><th>ATK</th><th>HP</th><th>EXP</th><th>Gauge</th><th>Skill</th></tr>
+    ${Object.values(MONSTERS).map((m) => `<tr><td><i style="background:${m.color}"></i>${m.name}</td><td>${m.speed}</td><td>${m.dmg}</td><td>${m.hp}</td><td>${m.exp}</td><td>${m.gauge || '-'}</td><td>${m.skill ?? '-'}</td></tr>`).join('')}
   </table></details>`;
 }
 
