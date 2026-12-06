@@ -13,7 +13,7 @@ export const PLAYER_BASE = {
   vision: 10, // tiles
   radius: 0.35,
   iframes: 0.5, // s of invulnerability after being hit
-  dashDist: 1, // tiles
+  dashDist: 1.5, // tiles
   dashTime: 0.12, // s
   dashCooldown: 2, // s
   multishot: 1,
@@ -60,7 +60,8 @@ export const BOSS = {
   leashDist: 20, // teleports back near the player if left this far behind
   cleave: { width: 3, length: 1, mult: 1.0, windup: 0.6, cooldown: 1.2 },
   rampage: { count: 3, mult: 1.4, telegraph: 0.9, retarget: 0.5, speed: 16, overshoot: 8, minDist: 4, cooldown: 9 },
-  slam: { size: 5, mult: 1.8, charge: 1.3, triggerDist: 3.6, cooldown: 7 },
+  // Seismic Slam area widened from the spec's 5x5 to 7x7 (the 3x3 body only left 1 tile of reach)
+  slam: { size: 7, mult: 1.8, charge: 1.3, triggerDist: 4.5, cooldown: 7 },
   bloodlust: { hpFrac: 0.3, speedMult: 1.5 },
 };
 
@@ -91,6 +92,9 @@ export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; base: 
   { kind: 'spitter', minTime: 75, minD: 1.5, base: 0.6, grow: 0.8, max: 3.5 },
   { kind: 'brute', minTime: 110, minD: 2.0, base: 0.4, grow: 0.6, max: 2.5 },
 ];
+
+/** After picking a level-up card, monsters, projectiles and the boss stay frozen this long (s). */
+export const LEVELUP_GRACE = 1;
 
 /** Experience needed to go from `level` to `level + 1`. */
 export function expToNext(level: number): number {

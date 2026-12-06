@@ -1,0 +1,34 @@
+// Shared types and helpers used by player.ts, monster.ts and boss.ts.
+// `World` is the slice of the Game those modules are allowed to touch.
+import { MonsterKind, PLAYER_BASE } from './config';
+import type { Monster } from './monster';
+import type { Player } from './player';
+
+export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; }
+export interface Acid { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; }
+export interface FloatText { x: number; y: number; text: string; color: string; life: number; }
+export interface Banner { text: string; sub: string; color: string; life: number; }
+export interface Summon { x: number; y: number; t: number; }
+export interface Point { x: number; y: number; }
+
+export interface World {
+  p: Player;
+  monsters: Monster[];
+  acids: Acid[];
+  particles: Particle[];
+  stage: number;
+  gauge: number;
+  boss: Monster | null;
+  summon: Summon | null;
+  shake: number;
+  banner: Banner | null;
+  hurtPlayer(dmg: number, fromX: number, fromY: number, knockback: boolean): boolean;
+  spawn(kind: MonsterKind, at?: Point): Monster | null;
+  ringPoint(radius: number): Point | null;
+  burst(x: number, y: number, color: string, n?: number): void;
+  addText(x: number, y: number, text: string, color: string): void;
+}
+
+export const PR = PLAYER_BASE.radius;
+export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+export const rand = (a: number, b: number) => a + Math.random() * (b - a);
