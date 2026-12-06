@@ -1,7 +1,9 @@
-// Stage boss: summon event, Dread Juggernaut AI (Cleave, Rampage Dash, Seismic Slam, Bloodlust),
-// stage progression on defeat, and drawing.
+// Stage bosses: summon event, stage progression, and each boss's AI + drawing.
+//   Stage 1 — Dread Juggernaut: Cleave, Rampage Dash, Seismic Slam, Bloodlust (+50% speed)
+//   Stage 2 — Abyss Warden:     Orb Nova, Abyss Beam (can overlap), Bloodlust (non-stop orb spiral)
+// After the roster ends it loops with stronger stats.
 import { audio } from '../audio';
-import { BOSS, MAP_SIZE, MONSTERS } from './config';
+import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, WARDEN } from './config';
 import type { Monster } from './monster';
 import { PR, Summon, World, clamp, rand } from './world';
 
@@ -9,8 +11,17 @@ export function gaugeNeed(stage: number) {
   return Math.round(BOSS.gaugeBase * (1 + BOSS.gaugeGrowth * (stage - 1)));
 }
 
-export function bossAtk(stage: number) {
-  return MONSTERS.boss.dmg + BOSS.atkGrowth * (stage - 1);
+export function bossKindFor(stage: number): BossKind {
+  return BOSS_ROSTER[(stage - 1) % BOSS_ROSTER.length];
+}
+
+/** How many times the roster has looped by this stage (0 for the first pass). */
+function bossLoop(stage: number) {
+  return Math.floor((stage - 1) / BOSS_ROSTER.length);
+}
+
+function bossAtk(m: Monster, stage: number) {
+  return m.def.dmg + BOSS.atkGrowth * bossLoop(stage);
 }
 
 /** Gauge full: despawn every monster, shake the screen and open a summoning circle near the player. */
@@ -18,7 +29,8 @@ export function startBossSummon(w: World) {
   for (const m of w.monsters) for (let i = 0; i < 6; i++) w.burst(m.x, m.y, '#2a0b10', 1);
   w.monsters.length = 0;
   w.acids.length = 0;
-  const p = w.p, R = BOSS.summonDist, r = MONSTERS.boss.radius + 0.5;
+  const kind = bossKindFor(w.stage);
+  const p = w.p, R = BOSS.summonDist, r = MONSTERS[kind].radius + 0.5;
   let x = p.x, y = p.y;
   for (let tries = 0; tries < 24; tries++) {
     const a = Math.random() * Math.PI * 2;
@@ -27,7 +39,7 @@ export function startBossSummon(w: World) {
   }
   w.summon = { x: clamp(x, r, MAP_SIZE - r), y: clamp(y, r, MAP_SIZE - r), t: BOSS.summonDelay };
   w.shake = 1.2;
-  w.banner = { text: '⚠ BOSS ⚠', sub: `STAGE ${w.stage} · DREAD JUGGERNAUT`, color: '#ff4d5e', life: 3 };
+  w.banner = { text: '⚠ BOSS ⚠', sub: `STAGE ${w.stage} · ${MONSTERS[kind].name.toUpperCase()}`, color: '#ff4d5e', life: 3 };
   audio.sfx('warning');
   audio.music('boss');
 }
@@ -43,11 +55,12 @@ export function updateSummon(w: World, dt: number) {
   }
   if (s.t > 0) return;
   w.summon = null;
-  const m = w.spawn('boss', { x: s.x, y: s.y })!;
-  const n = w.stage - 1;
+  const m = w.spawn(bossKindFor(w.stage), { x: s.x, y: s.y })!;
+  const n = bossLoop(w.stage);
   m.maxHp = m.hp = Math.round(m.def.hp * (1 + BOSS.hpGrowth * n));
   m.expValue = m.def.exp + BOSS.expGrowth * n;
-  m.atkCd = 1; m.slamCd = 3; m.rampCd = 4;
+  m.atkCd = 1; m.slamCd = 3; m.rampCd = 4; // Juggernaut openers
+  m.novaCd = 1.5; m.beamCd = 4; // Warden openers
   m.faceX = Math.sign(w.p.x - s.x) || 1; m.faceY = 0;
   w.boss = m;
   w.shake = 0.8;
@@ -67,28 +80,39 @@ export function onBossKilled(w: World, m: Monster) {
   audio.music('battle');
 }
 
-/** Dread Juggernaut AI. Damage = ATK × skill multiplier. */
 export function updateBoss(w: World, m: Monster, dt: number) {
-  const p = w.p, def = m.def, B = BOSS;
-  let dx = p.x - m.x, dy = p.y - m.y;
-  let dist = Math.hypot(dx, dy) || 0.0001;
-  if (dist > B.leashDist && m.state === 'chase') {
-    // left far behind: burrow and resurface near the player
-    const pt = w.ringPoint(def.radius);
-    if (pt) { w.burst(m.x, m.y, def.color, 20); m.x = pt.x; m.y = pt.y; audio.sfx('roar', 3); }
-    dx = p.x - m.x; dy = p.y - m.y; dist = Math.hypot(dx, dy) || 0.0001;
+  // left far behind: burrow and resurface near the player
+  if (Math.hypot(w.p.x - m.x, w.p.y - m.y) > BOSS.leashDist && m.state === 'chase' && m.beamT <= 0 && m.beamWarn <= 0) {
+    const pt = w.ringPoint(m.def.radius);
+    if (pt) { w.burst(m.x, m.y, m.def.color, 20); m.x = pt.x; m.y = pt.y; audio.sfx('roar', 3); }
   }
-  const nx = dx / dist, ny = dy / dist;
-  m.atkCd -= dt; m.slamCd -= dt; m.rampCd -= dt; m.flash -= dt; m.wobble += dt * 2;
-  const atk = bossAtk(w.stage);
-
-  // Passive — Bloodlust
-  if (!m.enraged && m.hp < m.maxHp * B.bloodlust.hpFrac) {
+  m.flash -= dt;
+  // Passive — Bloodlust (each boss reacts differently below)
+  if (!m.enraged && m.hp < m.maxHp * (m.kind === 'warden' ? WARDEN.bloodlust.hpFrac : BOSS.bloodlust.hpFrac)) {
     m.enraged = true;
     w.banner = { text: 'BLOODLUST!', sub: '', color: '#ff2a2a', life: 2 };
     w.shake = 0.6;
     audio.sfx('roar');
   }
+  if (m.kind === 'warden') updateWarden(w, m, dt);
+  else updateJuggernaut(w, m, dt);
+  m.x = clamp(m.x, m.def.radius, MAP_SIZE - m.def.radius);
+  m.y = clamp(m.y, m.def.radius, MAP_SIZE - m.def.radius);
+}
+
+export function drawBoss(ctx: CanvasRenderingContext2D, m: Monster) {
+  if (m.kind === 'warden') drawWarden(ctx, m);
+  else drawJuggernaut(ctx, m);
+}
+
+// ======================================================================= Dread Juggernaut
+function updateJuggernaut(w: World, m: Monster, dt: number) {
+  const p = w.p, def = m.def, B = BOSS;
+  const dx = p.x - m.x, dy = p.y - m.y;
+  const dist = Math.hypot(dx, dy) || 0.0001;
+  const nx = dx / dist, ny = dy / dist;
+  m.atkCd -= dt; m.slamCd -= dt; m.rampCd -= dt; m.wobble += dt * 2;
+  const atk = bossAtk(m, w.stage);
   const speed = def.speed * (m.enraged ? B.bloodlust.speedMult : 1);
   const gap = dist - def.radius - PR; // space between the two bodies
 
@@ -167,13 +191,11 @@ export function updateBoss(w: World, m: Monster, dt: number) {
       if (m.t <= 0) m.state = 'chase';
       break;
   }
-  m.x = clamp(m.x, def.radius, MAP_SIZE - def.radius);
-  m.y = clamp(m.y, def.radius, MAP_SIZE - def.radius);
 }
 
 export function drawSummon(ctx: CanvasRenderingContext2D, s: Summon) {
   const k = 1 - s.t / BOSS.summonDelay;
-  const R = MONSTERS.boss.radius + 0.6;
+  const R = 2.2;
   const spin = performance.now() / 400;
   ctx.fillStyle = `rgba(120,0,15,${0.25 + 0.35 * k})`;
   ctx.beginPath(); ctx.arc(s.x, s.y, R * k, 0, 7); ctx.fill();
@@ -188,7 +210,7 @@ export function drawSummon(ctx: CanvasRenderingContext2D, s: Summon) {
   ctx.stroke();
 }
 
-export function drawBoss(ctx: CanvasRenderingContext2D, m: Monster) {
+function drawJuggernaut(ctx: CanvasRenderingContext2D, m: Monster) {
   const def = m.def, r = def.radius, B = BOSS;
   // --- telegraphs on the ground
   if (m.state === 'windup') {
@@ -260,4 +282,162 @@ export function drawBoss(ctx: CanvasRenderingContext2D, m: Monster) {
   for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(r * 0.6, s * r * 0.22, r * 0.11, 0, 7); ctx.fill(); }
   ctx.shadowBlur = 0;
   ctx.restore();
+}
+
+// ======================================================================= Abyss Warden
+const ORB_COLOR = '#b26bff';
+const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+/** Length of a ray from (x, y) at angle `a` until it hits the map edge. */
+function rayToWall(x: number, y: number, a: number, max: number) {
+  const cx = Math.cos(a), cy = Math.sin(a);
+  let t = max;
+  if (cx > 1e-6) t = Math.min(t, (MAP_SIZE - x) / cx); else if (cx < -1e-6) t = Math.min(t, -x / cx);
+  if (cy > 1e-6) t = Math.min(t, (MAP_SIZE - y) / cy); else if (cy < -1e-6) t = Math.min(t, -y / cy);
+  return Math.max(0, t);
+}
+
+function fireOrb(w: World, m: Monster, a: number, dmg: number) {
+  const W = WARDEN.nova;
+  w.acids.push({
+    x: m.x + Math.cos(a) * m.def.radius, y: m.y + Math.sin(a) * m.def.radius,
+    vx: Math.cos(a) * W.speed, vy: Math.sin(a) * W.speed,
+    dist: 0, maxDist: W.maxDist, dmg, radius: W.radius, color: m.enraged ? '#ff4d7a' : ORB_COLOR,
+  });
+}
+
+/** Slow tank. Skill 1 Orb Nova and Skill 2 Abyss Beam tick on separate timers so they can overlap. */
+function updateWarden(w: World, m: Monster, dt: number) {
+  const p = w.p, def = m.def, W = WARDEN;
+  const dx = p.x - m.x, dy = p.y - m.y;
+  const dist = Math.hypot(dx, dy) || 0.0001;
+  const toPlayer = Math.atan2(dy, dx);
+  const atk = bossAtk(m, w.stage);
+  m.novaCd -= dt; m.beamCd -= dt; m.wobble += dt * 1.5;
+
+  // slow drift toward the player; plants itself while the beam is out
+  const beaming = m.beamT > 0 || m.beamWarn > 0;
+  if (!beaming && dist > W.keepDist) { m.x += (dx / dist) * def.speed * dt; m.y += (dy / dist) * def.speed * dt; }
+  if (!beaming) { m.faceX = dx / dist; m.faceY = dy / dist; }
+
+  // ---- Skill 1: Orb Nova (Bloodlust: never-ending spiral instead)
+  const orbDmg = Math.max(1, Math.round(atk * W.nova.mult));
+  if (m.enraged) {
+    m.spiralT -= dt;
+    while (m.spiralT <= 0) {
+      m.spiralT += W.bloodlust.every;
+      for (let i = 0; i < W.bloodlust.arms; i++) fireOrb(w, m, m.spiralAng + (i / W.bloodlust.arms) * Math.PI * 2, orbDmg);
+      m.spiralAng += W.bloodlust.spin;
+      audio.sfx('spit', 0.25);
+    }
+  } else if (m.novaWarn > 0) {
+    m.novaWarn -= dt;
+    if (m.novaWarn <= 0) {
+      const off = Math.random() * Math.PI * 2;
+      for (let i = 0; i < W.nova.count; i++) fireOrb(w, m, off + (i / W.nova.count) * Math.PI * 2, orbDmg);
+      audio.sfx('spit');
+    }
+  } else if (m.novaCd <= 0 && dist < W.nova.range) {
+    m.novaWarn = W.nova.windup;
+    m.novaCd = W.nova.cooldown;
+  }
+
+  // ---- Skill 2: Abyss Beam — warns, then fires to the map edge for 3 s, turning after the player
+  if (m.beamWarn > 0) {
+    m.beamWarn -= dt;
+    m.beamAng = toPlayer; // aims freely during the warning
+    if (m.beamWarn <= 0) { m.beamT = W.beam.duration; m.beamTick = 0; audio.sfx('roar', 1); }
+  } else if (m.beamT > 0) {
+    m.beamT -= dt;
+    const turn = W.beam.turnRate * dt;
+    m.beamAng += clamp(angDiff(toPlayer, m.beamAng), -turn, turn);
+    m.beamTick -= dt;
+    const bx = Math.cos(m.beamAng), by = Math.sin(m.beamAng);
+    const along = dx * bx + dy * by, across = Math.abs(-dx * by + dy * bx);
+    if (m.beamTick <= 0 && along > 0 && along < m.beamLen && across <= W.beam.width / 2 + PR) {
+      if (w.hurtPlayer(Math.round(atk * W.beam.mult), m.x, m.y, false)) m.beamTick = W.beam.tick;
+    }
+    if (Math.random() < 0.7) {
+      const e = m.beamLen * Math.random();
+      w.particles.push({ x: m.x + bx * e, y: m.y + by * e, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.3, max: 0.3, color: '#e0c2ff', size: 0.1 });
+    }
+    if (m.beamT <= 0) m.beamCd = W.beam.cooldown;
+  } else if (m.beamCd <= 0 && dist < W.beam.range) {
+    m.beamWarn = W.beam.warn;
+    m.beamAng = toPlayer;
+  }
+  m.beamLen = rayToWall(m.x, m.y, m.beamAng, W.beam.maxLen);
+  if (beaming) { m.faceX = Math.cos(m.beamAng); m.faceY = Math.sin(m.beamAng); }
+}
+
+function drawWarden(ctx: CanvasRenderingContext2D, m: Monster) {
+  const r = m.def.radius, W = WARDEN, now = performance.now();
+  const x = m.x, y = m.y + Math.sin(m.wobble * 2) * 0.08; // floats
+  const hot = m.enraged;
+
+  // beam warning: thin flickering line along the coming beam
+  if (m.beamWarn > 0) {
+    const k = 1 - m.beamWarn / W.beam.warn;
+    ctx.strokeStyle = `rgba(255,60,90,${0.3 + 0.6 * k * (0.6 + 0.4 * Math.sin(now / 40))})`;
+    ctx.lineWidth = 0.08 + 0.25 * k; ctx.setLineDash([0.5, 0.3]);
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + Math.cos(m.beamAng) * m.beamLen, m.y + Math.sin(m.beamAng) * m.beamLen); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // beam
+  if (m.beamT > 0) {
+    const ex = m.x + Math.cos(m.beamAng) * m.beamLen, ey = m.y + Math.sin(m.beamAng) * m.beamLen;
+    const flick = 0.85 + 0.15 * Math.sin(now / 25);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = hot ? 'rgba(255,40,80,0.35)' : 'rgba(150,70,255,0.35)'; ctx.lineWidth = W.beam.width * 1.9 * flick;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = hot ? '#ff5a7a' : '#a560ff'; ctx.lineWidth = W.beam.width * flick;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = W.beam.width * 0.35;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey, 0.35 * flick, 0, 7); ctx.fill();
+  }
+
+  // aura
+  const g = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 1.9);
+  g.addColorStop(0, hot ? 'rgba(255,30,60,0.35)' : 'rgba(140,70,255,0.3)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.9, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(m.x, m.y + r * 0.95, r * 0.9, r * 0.35, 0, 0, 7); ctx.fill();
+
+  // orbiting shards
+  for (let i = 0; i < 4; i++) {
+    const a = now / 700 + (i * Math.PI) / 2, R = r * 1.35;
+    const sx = x + Math.cos(a) * R, sy = y + Math.sin(a) * R * 0.8;
+    ctx.fillStyle = hot ? '#ff4d6d' : '#7d5cff';
+    ctx.beginPath(); ctx.moveTo(sx, sy - 0.28); ctx.lineTo(sx + 0.14, sy); ctx.lineTo(sx, sy + 0.28); ctx.lineTo(sx - 0.14, sy); ctx.fill();
+  }
+
+  // obsidian body (octagon)
+  const flash = m.flash > 0;
+  ctx.fillStyle = flash ? '#fff' : m.def.color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+    if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = hot ? '#ff4d6d' : '#6a4cff'; ctx.lineWidth = 0.08; ctx.stroke();
+  // cracks
+  ctx.strokeStyle = hot ? 'rgba(255,80,100,0.7)' : 'rgba(160,120,255,0.55)'; ctx.lineWidth = 0.05;
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.8, y - r * 0.2); ctx.lineTo(x - r * 0.45, y - r * 0.05); ctx.lineTo(x - r * 0.55, y + r * 0.4);
+  ctx.moveTo(x + r * 0.7, y + r * 0.4); ctx.lineTo(x + r * 0.4, y + r * 0.2); ctx.lineTo(x + r * 0.5, y - r * 0.3);
+  ctx.stroke();
+
+  // the eye: grows bright before Orb Nova, iris tracks its target
+  const charge = m.novaWarn > 0 ? 1 - m.novaWarn / W.nova.windup : 0;
+  ctx.fillStyle = '#e9e1f7'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.62, r * 0.42, 0, 0, 7); ctx.fill();
+  const ix = x + m.faceX * r * 0.18, iy = y + m.faceY * r * 0.12;
+  ctx.fillStyle = hot ? '#d1123a' : '#5b2bd6';
+  ctx.beginPath(); ctx.arc(ix, iy, r * (0.3 + 0.08 * charge), 0, 7); ctx.fill();
+  ctx.fillStyle = '#0a0612'; ctx.beginPath(); ctx.ellipse(ix, iy, r * 0.07, r * 0.22, 0, 0, 7); ctx.fill();
+  if (charge > 0) {
+    ctx.strokeStyle = `rgba(200,150,255,${0.4 + 0.6 * charge})`; ctx.lineWidth = 0.1;
+    ctx.beginPath(); ctx.arc(x, y, r * (1 + 0.6 * charge), 0, 7); ctx.stroke();
+  }
 }

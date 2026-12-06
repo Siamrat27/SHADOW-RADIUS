@@ -5,7 +5,8 @@ import type { Monster } from './monster';
 import type { Player } from './player';
 
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; }
-export interface Acid { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; }
+/** Hostile projectile (Spitter acid, boss orbs). */
+export interface Acid { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; radius: number; color: string; }
 export interface FloatText { x: number; y: number; text: string; color: string; life: number; }
 export interface Banner { text: string; sub: string; color: string; life: number; }
 export interface Summon { x: number; y: number; t: number; }

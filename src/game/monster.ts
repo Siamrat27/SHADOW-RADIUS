@@ -16,6 +16,8 @@ export interface Monster {
   flash: number; wobble: number;
   // boss-only
   dashLeft: number; dashLen: number; slamCd: number; rampCd: number; enraged: boolean;
+  novaCd: number; novaWarn: number; beamCd: number; beamWarn: number; beamT: number; beamAng: number; beamLen: number; beamTick: number;
+  spiralT: number; spiralAng: number;
 }
 
 export function createMonster(id: number, kind: MonsterKind, x: number, y: number): Monster {
@@ -25,6 +27,7 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
     state: 'chase', t: 0, atkCd: rand(0, 0.5), dashCd: rand(0.5, 1.5), dashHit: false,
     lockX: 1, lockY: 0, flash: 0, wobble: Math.random() * 10,
     dashLeft: 0, dashLen: 0, slamCd: 0, rampCd: 0, enraged: false,
+    novaCd: 0, novaWarn: 0, beamCd: 0, beamWarn: 0, beamT: 0, beamAng: 0, beamLen: 0, beamTick: 0, spiralT: 0, spiralAng: 0,
   };
 }
 
@@ -73,7 +76,7 @@ export function updateMonster(w: World, m: Monster, dt: number) {
       if (m.t <= 0) {
         m.state = 'chase'; m.atkCd = def.cooldown;
         if (m.kind === 'spitter') {
-          w.acids.push({ x: m.x + nx * def.radius, y: m.y + ny * def.radius, vx: nx * ACID.speed, vy: ny * ACID.speed, dist: 0, maxDist: ACID.maxDist, dmg: def.dmg });
+          w.acids.push({ x: m.x + nx * def.radius, y: m.y + ny * def.radius, vx: nx * ACID.speed, vy: ny * ACID.speed, dist: 0, maxDist: ACID.maxDist, dmg: def.dmg, radius: ACID.radius, color: '#7fe02a' });
           if (dist < p.vision) audio.sfx('spit', 0.1);
         } else {
           // melee: 1 tile reach in the locked facing direction
@@ -132,7 +135,7 @@ export function separate(w: World) {
       b.x += dx * push * wb; b.y += dy * push * wb;
     }
     const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy), r = a.def.radius + PR;
-    if (a.kind === 'boss') {
+    if (a.def.boss) {
       // the 3x3 boss is solid: it shoves the player out of its body
       if (d < r && d > 0 && p.dashT <= 0) {
         p.x = clamp(p.x - (dx / d) * (r - d), PR, MAP_SIZE - PR);

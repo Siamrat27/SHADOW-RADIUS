@@ -20,7 +20,8 @@ export const PLAYER_BASE = {
   pierce: 0,
 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'boss';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'juggernaut' | 'warden';
+export type BossKind = 'juggernaut' | 'warden';
 
 export interface MonsterDef {
   name: string;
@@ -37,6 +38,7 @@ export interface MonsterDef {
   attackRange: number; // tiles from body edge (melee) or center (ranged)
   windup: number; // s telegraph before an attack lands
   cooldown: number; // s between attacks
+  boss?: boolean;
 }
 
 export const MONSTERS: Record<MonsterKind, MonsterDef> = {
@@ -45,16 +47,21 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   brute: { name: 'Brute', speed: 0.5, dmg: 3, hp: 20, exp: 5, gauge: 5, skill: 'Knockback', radius: 0.66, color: '#8a3f74', attackRange: 1, windup: 0.8, cooldown: 1.6 },
   spitter: { name: 'Spitter', speed: 1.5, dmg: 2, hp: 4, exp: 3, gauge: 3, skill: 'Acid Spit', radius: 0.36, color: '#93d94f', attackRange: 5, windup: 0.6, cooldown: 2.2 },
   // Stage 1 boss — Body Size 3x3 (radius 1.5)
-  boss: { name: 'Dread Juggernaut (BOSS)', speed: 3, dmg: 5, hp: 150, exp: 50, gauge: 0, skill: 'Cleave / Rampage Dash / Seismic Slam / Bloodlust', radius: 1.5, color: '#5b3a2e', attackRange: 1, windup: 0.6, cooldown: 1.2 },
+  juggernaut: { name: 'Dread Juggernaut', speed: 3, dmg: 5, hp: 150, exp: 50, gauge: 0, skill: 'Cleave / Rampage Dash / Seismic Slam / Bloodlust', radius: 1.5, color: '#5b3a2e', attackRange: 1, windup: 0.6, cooldown: 1.2, boss: true },
+  // Stage 2 boss — slow, tanky, hits hard. Body Size ~3x3
+  warden: { name: 'Abyss Warden', speed: 1.2, dmg: 7, hp: 320, exp: 100, gauge: 0, skill: 'Orb Nova / Abyss Beam / Bloodlust', radius: 1.6, color: '#2b2350', attackRange: 0, windup: 0, cooldown: 0, boss: true },
 };
 
-/** Stage Phase Gauge + Dread Juggernaut skills. DMG = ATK × multiplier. */
+/** Boss for each stage; after the list ends it loops, getting stronger each loop. */
+export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden'];
+
+/** Stage Phase Gauge, boss scaling and Dread Juggernaut skills. DMG = ATK × multiplier. */
 export const BOSS = {
   gaugeBase: 30, // gauge points to fill in stage 1 (~55 s of zombie kills)
   gaugeGrowth: 0.4, // +40% gauge needed per stage
-  hpGrowth: 0.5, // later-stage bosses: +50% HP per stage
-  atkGrowth: 1, // +1 ATK per stage
-  expGrowth: 25,
+  hpGrowth: 0.6, // +60% HP each time the roster loops
+  atkGrowth: 2, // +2 ATK each time the roster loops
+  expGrowth: 50,
   summonDelay: 1.6, // s of summoning circle before the boss appears
   summonDist: 7, // tiles from the player (inside vision, so you see it arrive)
   leashDist: 20, // teleports back near the player if left this far behind
@@ -63,6 +70,15 @@ export const BOSS = {
   // Seismic Slam area widened from the spec's 5x5 to 7x7 (the 3x3 body only left 1 tile of reach)
   slam: { size: 7, mult: 1.8, charge: 1.3, triggerDist: 4.5, cooldown: 7 },
   bloodlust: { hpFrac: 0.3, speedMult: 1.5 },
+};
+
+/** Abyss Warden (stage 2). Nova and Beam run on separate timers, so they can overlap. */
+export const WARDEN = {
+  keepDist: 4, // stops approaching inside this range
+  nova: { count: 16, mult: 0.6, speed: 5, radius: 0.26, windup: 0.5, cooldown: 3.2, range: 14, maxDist: 14 },
+  beam: { warn: 0.9, duration: 3, mult: 0.6, tick: 0.4, turnRate: 0.6, width: 0.8, cooldown: 8, range: 18, maxLen: 40 },
+  // Bloodlust: Orb Nova becomes a non-stop spiral until death
+  bloodlust: { hpFrac: 0.3, every: 0.16, arms: 4, spin: 0.33 },
 };
 
 /** Spawn pacing (d = difficulty). Lower numbers = calmer. No regular spawns during a boss fight. */

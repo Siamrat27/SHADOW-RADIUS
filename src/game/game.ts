@@ -4,7 +4,7 @@ import { audio } from '../audio';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, rollCards } from './card';
 import {
-  ACID, DIFFICULTY, LEVELUP_GRACE, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
+  DIFFICULTY, LEVELUP_GRACE, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, updateMonster } from './monster';
@@ -216,7 +216,7 @@ export class Game implements World {
       updateSummon(this, dt);
 
       for (const m of this.monsters) {
-        if (m.kind === 'boss') updateBoss(this, m, dt);
+        if (m.def.boss) updateBoss(this, m, dt);
         else updateMonster(this, m, dt);
       }
       separate(this);
@@ -226,7 +226,7 @@ export class Game implements World {
     this.updateFx(dt);
 
     // recycle monsters left far behind
-    this.monsters = this.monsters.filter((m) => m.kind === 'boss' || Math.hypot(m.x - p.x, m.y - p.y) < 32);
+    this.monsters = this.monsters.filter((m) => m.def.boss || Math.hypot(m.x - p.x, m.y - p.y) < 32);
     if (this.banner && (this.banner.life -= dt) <= 0) this.banner = null;
 
     if (p.hp <= 0) {
@@ -254,7 +254,7 @@ export class Game implements World {
         b.hit.add(m.id);
         m.hp -= b.dmg; m.flash = 0.1;
         // tiny hit-push except heavy monsters
-        if (m.kind !== 'brute' && m.kind !== 'boss' && m.state !== 'dash') { m.x += b.vx * 0.006; m.y += b.vy * 0.006; }
+        if (m.kind !== 'brute' && !m.def.boss && m.state !== 'dash') { m.x += b.vx * 0.006; m.y += b.vy * 0.006; }
         audio.sfx('hit', 0.04);
         this.addText(m.x, m.y - m.def.radius, String(b.dmg), '#fff');
         this.burst(b.x, b.y, m.def.color, 3);
@@ -271,11 +271,11 @@ export class Game implements World {
     const p = this.p;
     this.acids = this.acids.filter((a) => {
       a.x += a.vx * dt; a.y += a.vy * dt; a.dist += Math.hypot(a.vx, a.vy) * dt;
-      if (Math.random() < 0.4) this.particles.push({ x: a.x, y: a.y, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.3), life: 0.3, max: 0.3, color: '#9f3', size: 0.06 });
-      if (Math.hypot(a.x - p.x, a.y - p.y) < ACID.radius + PLAYER_BASE.radius) {
-        if (this.hurtPlayer(a.dmg, a.x, a.y, false)) { this.burst(a.x, a.y, '#9f3', 10); return false; }
+      if (Math.random() < 0.4) this.particles.push({ x: a.x, y: a.y, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.3), life: 0.3, max: 0.3, color: a.color, size: 0.06 });
+      if (Math.hypot(a.x - p.x, a.y - p.y) < a.radius + PLAYER_BASE.radius) {
+        if (this.hurtPlayer(a.dmg, a.x, a.y, false)) { this.burst(a.x, a.y, a.color, 10); return false; }
       }
-      if (a.dist > a.maxDist || a.x < 0 || a.y < 0 || a.x > MAP_SIZE || a.y > MAP_SIZE) { this.burst(a.x, a.y, '#9f3', 6); return false; }
+      if (a.dist > a.maxDist || a.x < 0 || a.y < 0 || a.x > MAP_SIZE || a.y > MAP_SIZE) { this.burst(a.x, a.y, a.color, 6); return false; }
       return true;
     });
   }
@@ -296,7 +296,7 @@ export class Game implements World {
     this.addText(m.x, m.y - 0.3, '+' + m.expValue + ' EXP', '#7dffb0');
     for (let i = 0; i < 14; i++) this.burst(m.x, m.y, m.def.color, 1);
     audio.sfx('kill', 0.05);
-    if (m.kind === 'boss') onBossKilled(this, m);
+    if (m.def.boss) onBossKilled(this, m);
     else if (!this.boss && !this.summon) this.gauge = Math.min(gaugeNeed(this.stage), this.gauge + m.def.gauge);
     while (this.levelExp >= expToNext(this.level)) {
       this.levelExp -= expToNext(this.level);
@@ -336,8 +336,8 @@ export class Game implements World {
     // acid
     for (const a of this.acids) {
       if (!visible(a.x, a.y)) continue;
-      ctx.fillStyle = '#7fe02a'; ctx.beginPath(); ctx.arc(a.x, a.y, ACID.radius, 0, 7); ctx.fill();
-      ctx.fillStyle = '#d9ff8a'; ctx.beginPath(); ctx.arc(a.x - 0.05, a.y - 0.05, ACID.radius * 0.4, 0, 7); ctx.fill();
+      ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(a.x, a.y, a.radius, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(a.x - a.radius * 0.2, a.y - a.radius * 0.2, a.radius * 0.4, 0, 7); ctx.fill();
     }
 
     if (this.summon) drawSummon(ctx, this.summon);
@@ -345,7 +345,7 @@ export class Game implements World {
     const frozen = this.freeze > 0 && this.state === 'running';
     for (const m of this.monsters) {
       if (Math.hypot(m.x - p.x, m.y - p.y) >= p.vision + 1 + m.def.radius) continue;
-      if (m.kind === 'boss') drawBoss(ctx, m); else drawMonster(ctx, m);
+      if (m.def.boss) drawBoss(ctx, m); else drawMonster(ctx, m);
       if (frozen) { // icy tint while frozen after level up
         ctx.fillStyle = 'rgba(140,200,255,0.35)';
         ctx.beginPath(); ctx.arc(m.x, m.y, m.def.radius * 1.05, 0, 7); ctx.fill();
@@ -478,7 +478,7 @@ export class Game implements World {
     if (this.boss) {
       const b = this.boss;
       ctx.fillStyle = b.enraged ? '#ff4040' : '#ff8a8a';
-      ctx.fillText(`STAGE ${this.stage} BOSS · DREAD JUGGERNAUT${b.enraged ? ' · BLOODLUST' : ''}`, w / 2, gy + 4);
+      ctx.fillText(`STAGE ${this.stage} BOSS · ${b.def.name.toUpperCase()}${b.enraged ? ' · BLOODLUST' : ''}`, w / 2, gy + 4);
       bar(ctx, gx, gy + 13, gw, 16, b.hp / b.maxHp, b.enraged ? '#ff2a2a' : '#c4223b', '#2a0a10');
       ctx.fillStyle = '#fff'; ctx.fillText(`${Math.max(0, Math.ceil(b.hp))} / ${b.maxHp}`, w / 2, gy + 21);
     } else if (this.summon) {
