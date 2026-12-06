@@ -179,6 +179,48 @@ class AudioEngine {
     s.connect(f); f.connect(g); g.connect(out);
     s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
   }
+  /** Cinematic boom: falling sub, low rumble and a crash. */
+  impact(t: number, out: AudioNode, v = 1) {
+    this.osc('sine', 95, 28, t, 1.2, this.env(t, 0.9 * v, 0.003, 1.3, out));
+    this.noiseHit(t, 0.7, 'lowpass', 380, 0.7 * v, out);
+    this.crash(t, out, v);
+  }
+  crash(t: number, out: AudioNode, v = 1) { this.noiseHit(t, 1.5, 'highpass', 5200, 0.2 * v, out); }
+  /** Brass section: detuned saws whose filter swells open, then settles. */
+  brass(t: number, notes: number[], dur: number, out: AudioNode, v = 1) {
+    const ctx = this.ctx!;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 2;
+    f.frequency.setValueAtTime(350, t);
+    f.frequency.linearRampToValueAtTime(2600, t + Math.min(0.14, dur * 0.3));
+    f.frequency.linearRampToValueAtTime(1100, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.055 * v, t + 0.05);
+    g.gain.setValueAtTime(0.05 * v, t + dur * 0.7);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    f.connect(g); g.connect(out);
+    for (const n of notes) for (const dt of [-9, 0, 9]) this.osc('sawtooth', midi(n), midi(n), t, dur, f, dt);
+  }
+  /** Choir: soft-attack voices, triangle + sawtooth, slightly detuned. */
+  choir(t: number, notes: number[], dur: number, out: AudioNode, v = 1) {
+    const ctx = this.ctx!;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1700;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.05 * v, t + dur * 0.25);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    f.connect(g); g.connect(out);
+    for (const n of notes) { this.osc('triangle', midi(n), midi(n), t, dur, f, -6); this.osc('sawtooth', midi(n), midi(n), t, dur, f, 7); }
+  }
+  /** Build-up into the next phrase: rising noise plus a rising tone. */
+  riser(t: number, dur: number, out: AudioNode, v = 1) {
+    this.whoosh(t, dur, out, 0.8 * v);
+    const ctx = this.ctx!;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.04 * v, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.05);
+    g.connect(out);
+    this.osc('sawtooth', 110, 880, t, dur, g);
+  }
   /** Clock tick / tock. */
   tick(t: number, out: AudioNode, hi: boolean, v = 1) {
     this.osc('sine', hi ? 2400 : 1800, hi ? 2400 : 1800, t, 0.02, this.env(t, 0.06 * v, 0.001, 0.025, out));
@@ -346,99 +388,135 @@ const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {
       }
     },
   },
-  // ---- Boss themes. Each reads `this.intense` (Bloodlust) to add a layer.
+  // ---- Boss themes: cinematic boss-fight layers (impacts, taiko, string ostinato, brass, choir, risers)
+  // on top of each boss's own character. Each reads `this.intense` (Bloodlust) to add a layer.
 
-  // Dread Juggernaut — "Iron March": slow war-machine march in D Phrygian.
-  // War drums, anvil strikes, distorted riff and low brass stabs.
+  // Dread Juggernaut — "Iron March": D Phrygian war machine. Taiko, anvils, distorted riff, brass wall.
   juggernaut: {
-    bpm: 96,
+    bpm: 104,
     step(_ctx, out, n, t, sd) {
       const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
       const shift = [0, 0, 1, 0, 0, 0, 3, 1][bar];
-      if (s === 0 || s === 8 || s === 6) this.kick(t, out, 1.1);
-      if (s === 4 || s === 12) { this.snare(t, out, 1); this.tom(t, 33, out, 0.6); }
-      if ([0, 3, 6, 10].includes(s)) this.tom(t, 38 + shift, out, 0.8);
-      if ((bar === 3 || bar === 7) && s >= 12) this.tom(t, 50 - (s - 12) * 3, out, 0.9); // fill
-      if (s === 0) this.clang(t, out, bar % 2 ? 0.7 : 1);
+      if (s === 0 && bar % 4 === 0) this.impact(t, out, 1);
+      // taiko pattern
+      const taiko: Record<number, number> = { 0: 1, 3: 0.7, 6: 0.9, 8: 1, 10: 0.7, 11: 0.6, 12: 0.9, 14: 0.8 };
+      if (taiko[s]) { this.tom(t, s % 4 === 0 ? 31 : 38, out, taiko[s]); this.kick(t, out, taiko[s] * 0.9); }
+      if (s === 4 || s === 12) this.snare(t, out, 1.1);
+      if (bar % 4 === 3 && s >= 8) this.tom(t, 52 - (s - 8) * 2, out, 0.5 + (s - 8) * 0.08); // fill
+      if (s === 0 || s === 8) this.clang(t, out, s ? 0.6 : 1);
+      // driving 16th string ostinato
+      const ost = [50, 50, 53, 50, 51, 50, 55, 53];
+      this.pluck(t, ost[s % 8] + shift + 12, out, s % 4 === 0 ? 0.7 : 0.45, 'sawtooth');
       const riff = [38, 38, 41, 38, 43, 41, 38, 36];
-      if (s % 2 === 0) this.bass(t, riff[s / 2] + shift, sd * 1.8, out, 0.95, true);
-      if (s === 0 && bar % 2 === 0) for (const nt of [50, 57]) this.lead(t, nt + shift, sd * 12, out, 0.55, 'sawtooth');
-      if (s === 10 && bar % 2 === 1) for (const nt of [51, 58]) this.lead(t, nt + shift, sd * 4, out, 0.6, 'sawtooth');
+      if (s % 2 === 0) this.bass(t, riff[s / 2] + shift, sd * 1.8, out, 1, true);
+      // brass wall + choir
+      if (s === 0) this.brass(t, [50 + shift, 57 + shift, 62 + shift], sd * 15, out, 1);
+      if (s === 0 && bar % 2 === 0) this.choir(t, [62 + shift, 65 + shift, 69 + shift], sd * 32, out, 1);
+      // heroic-menacing brass melody on the back half
+      if (bar >= 4) {
+        const mel: Record<number, number> = { 0: 74, 6: 75, 8: 74, 12: 72 };
+        if (mel[s]) this.brass(t, [mel[s] + shift - 12, mel[s] + shift], sd * (s === 0 ? 5 : 3.5), out, 0.8);
+      }
+      if (bar === 7 && s === 0) this.riser(t, sd * 16, out, 1);
       if (hot) {
-        if (s % 2 === 1) this.kick(t, out, 0.55);
-        this.hat(t, out, 0.5, s % 4 === 2);
-        if (s === 8) this.lead(t, 74 + shift, sd * 6, out, 0.45, 'sawtooth');
+        if (s % 2 === 1) this.kick(t, out, 0.7);
+        this.hat(t, out, 0.55, s % 4 === 2);
+        if (s === 8) this.brass(t, [74 + shift, 81 + shift], sd * 6, out, 0.7);
       }
     },
   },
 
-  // Abyss Warden — "Eye of the Deep": slow, eerie. Heartbeat, drone, a dissonant choir
-  // and bells on a diminished scale, whispers sweeping past.
+  // Abyss Warden — "Eye of the Deep": colossal horror. Half-time slam, heartbeat, tritone ostinato,
+  // a vast dissonant choir and bells from the abyss.
   warden: {
-    bpm: 76,
+    bpm: 128,
     step(_ctx, out, n, t, sd) {
-      const bar = Math.floor(n / 16) % 4, s = n % 16, hot = this.intense;
+      const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
       const chords = [[47, 50, 53], [48, 51, 54], [47, 50, 53], [45, 49, 53]];
-      if (s === 0) this.pad(t, chords[bar], sd * 16 + 0.8, out, 1.1);
-      if (s === 0 && bar % 2 === 0) this.bass(t, 35, sd * 32, out, 0.6);
-      if (s === 0) this.kick(t, out, 0.85);
-      if (s === 2) this.kick(t, out, 0.55);
+      const ch = chords[Math.floor(bar / 2) % 4];
+      if (s === 0 && bar % 4 === 0) this.impact(t, out, 1.1);
+      // heartbeat kick + half-time slam
+      if (s === 0 || s === 2 || s === 10) this.kick(t, out, s === 2 ? 0.7 : 1);
+      if (s === 8) { this.snare(t, out, 1.2); this.tom(t, 33, out, 1); }
+      if (bar % 4 === 3 && s >= 12) this.tom(t, 45 - (s - 12) * 3, out, 0.9);
+      // tritone ostinato in the low strings
+      const ost = [35, 35, 41, 35, 38, 35, 41, 40];
+      if (s % 2 === 0) { this.pluck(t, ost[s / 2], out, 0.9, 'sawtooth'); this.bass(t, ost[s / 2] - 12, sd * 1.6, out, 0.8, true); }
+      // vast choir + low drone
+      if (s === 0 && bar % 2 === 0) { this.choir(t, [...ch, ch[0] + 12, ch[1] + 12], sd * 32, out, 1.3); this.bass(t, ch[0] - 24, sd * 32, out, 0.5); }
+      // dissonant brass stabs
+      if (s === 0 || (bar % 2 === 1 && s === 6)) this.brass(t, [ch[0], ch[0] + 6, ch[0] + 12], sd * 5, out, 0.9);
+      // bells from the abyss
       const bells: Record<number, number> = { 4: 71, 7: 77, 11: 74, 14: 80 };
-      if (bells[s] && (n * 7 + bar) % 5 !== 0) this.bell(t, bells[s] + (bar === 3 ? -2 : 0), out, 0.75);
-      if (s === 8 && bar % 2 === 1) this.whoosh(t, sd * 10, out, 0.25);
+      if (bells[s] && (n * 7 + bar) % 3 !== 0) this.bell(t, bells[s], out, 0.8);
+      if (s === 8 && bar % 2 === 1) this.whoosh(t, sd * 10, out, 0.4);
+      if (bar === 7 && s === 0) this.riser(t, sd * 16, out, 1);
       if (hot) {
-        if (s === 8) this.kick(t, out, 0.85);
-        if (s === 10) this.kick(t, out, 0.55);
-        if (s % 2 === 0) this.tick(t, out, s % 4 === 0, 0.6);
-        if (s === 12) this.lead(t, 83, sd * 3, out, 0.35, 'sawtooth');
+        if (s === 4 || s === 12) this.kick(t, out, 0.8);
+        this.hat(t, out, s % 2 ? 0.3 : 0.55);
+        const siren = [83, 82, 83, 84];
+        if (s === 0) this.brass(t, [siren[bar % 4], siren[bar % 4] - 12], sd * 14, out, 0.6);
       }
     },
   },
 
-  // Hollow Reaper — "Harvest of Shades": a dark waltz in E harmonic minor.
-  // Ticking clock, plucked harpsichord, a funeral bell tolling every few bars.
-  // (bars of 12 steps = triplet feel)
+  // Hollow Reaper — "Harvest of Shades": a grand danse macabre in E harmonic minor (bars of 12 = triplet feel).
+  // Funeral bells, galloping strings, a tragic brass theme and choir; the clock keeps ticking.
   reaper: {
-    bpm: 180,
+    bpm: 186,
     step(_ctx, out, n, t, sd) {
       const bar = Math.floor(n / 12) % 8, s = n % 12, hot = this.intense;
       const chords = [[52, 55, 59], [48, 52, 55], [45, 48, 52], [47, 51, 54]];
       const ch = chords[Math.floor(bar / 2) % 4];
-      if (s === 0) this.bass(t, ch[0] - 12, sd * 4, out, 0.8);
-      if (s === 4 || s === 8) for (const nt of ch) this.pluck(t, nt + 12, out, 0.5);
-      if (s % 2 === 0) this.tick(t, out, s % 4 === 0, 0.7);
-      if (s === 0 && bar % 4 === 0) { this.bell(t, 40, out, 1.2); this.bell(t, 52, out, 0.8); }
-      if (bar % 2 === 1 || hot) {
-        const arp = [ch[0] + 24, ch[1] + 24, ch[2] + 24, ch[1] + 24, ch[2] + 24, ch[0] + 36];
-        if (s % 2 === 0) this.pluck(t, arp[s / 2], out, 0.55, 'triangle');
-        if (hot && s % 2 === 1) this.pluck(t, arp[(s - 1) / 2] + 12, out, 0.35, 'triangle');
-      }
+      if (s === 0 && bar % 4 === 0) this.impact(t, out, 1);
+      // heavy oom-pah-pah
+      if (s === 0) { this.kick(t, out, 1.1); this.tom(t, ch[0] - 12, out, 0.9); this.bass(t, ch[0] - 12, sd * 4, out, 1, true); }
+      if (s === 4 || s === 8) { this.snare(t, out, 0.6); for (const nt of ch) this.pluck(t, nt + 12, out, 0.55); }
+      // galloping strings every step
+      const arp = [ch[0] + 24, ch[1] + 24, ch[2] + 24, ch[1] + 24, ch[2] + 24, ch[0] + 36];
+      this.pluck(t, arp[Math.floor(s / 2)] - (s % 2 ? 12 : 0), out, s % 2 ? 0.4 : 0.6, 'sawtooth');
+      // tragic brass theme
+      const theme = [76, 75, 76, 79, 77, 76, 75, 71];
+      if (s === 0) this.brass(t, [theme[bar], theme[bar] - 12], sd * (bar % 2 ? 11 : 7), out, 0.9);
+      if (s === 8 && bar % 2 === 0) this.brass(t, [theme[bar] - 1, theme[bar] - 13], sd * 4, out, 0.7);
+      if (s === 0 && bar % 2 === 0) this.choir(t, [ch[0] + 12, ch[1] + 12, ch[2] + 12], sd * 24, out, 1.2);
+      if (s === 0 && bar % 2 === 0) { this.bell(t, 40, out, 1.3); this.bell(t, 52, out, 0.9); }
+      if (s % 3 === 0) this.tick(t, out, s % 6 === 0, 0.8);
+      if (bar === 7 && s === 0) this.riser(t, sd * 12, out, 1);
       if (hot) {
         if (s % 3 === 0) this.kick(t, out, 0.8);
-        if (s === 6) this.snare(t, out, 0.7);
+        if (s === 6) this.snare(t, out, 0.9);
+        if (bar % 4 === 3 && s >= 6) this.snare(t, out, 0.4 + (s - 6) * 0.08);
+        if (s % 2 === 1) this.pluck(t, arp[(s - 1) / 2] + 12, out, 0.35, 'triangle');
       }
     },
   },
 
-  // Eclipse Twins — "Twin Eclipse": a fast duel in F# minor. Sol's blazing saw lead calls,
-  // Luna's cold bell-like lead answers; four-on-the-floor with an octave-pumping bass.
+  // Eclipse Twins — "Twin Eclipse": a fast, grand duel in F# minor. Sol's blazing saw lead calls,
+  // Luna's cold bell lead answers, over brass hits, choir and a pumping bass.
   twins: {
-    bpm: 164,
+    bpm: 168,
     step(_ctx, out, n, t, sd) {
       const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
-      if (s % 4 === 0) this.kick(t, out, 1);
-      if (s === 4 || s === 12) this.snare(t, out, 0.9);
-      if (bar % 4 === 3 && s >= 12) this.snare(t, out, 0.5 + (s - 12) * 0.12);
-      this.hat(t, out, s % 2 ? 0.35 : 0.6, s % 4 === 2);
       const root = [42, 42, 38, 40, 42, 42, 45, 44][bar];
-      if (s % 2 === 0) this.bass(t, root + (s % 4 === 2 ? 12 : 0), sd * 1.5, out, 0.85, true);
+      if (s === 0 && bar % 4 === 0) this.impact(t, out, 1);
+      if (s % 4 === 0) this.kick(t, out, 1);
+      if (s === 4 || s === 12) { this.snare(t, out, 1); this.tom(t, 40, out, 0.5); }
+      if (bar % 4 === 3 && s >= 8) this.snare(t, out, 0.4 + (s - 8) * 0.08);
+      this.hat(t, out, s % 2 ? 0.35 : 0.6, s % 4 === 2);
+      if (s % 2 === 0) this.bass(t, root + (s % 4 === 2 ? 12 : 0), sd * 1.5, out, 0.95, true);
+      // 16th string ostinato
+      this.pluck(t, [root + 24, root + 27, root + 31, root + 27][s % 4], out, s % 4 === 0 ? 0.6 : 0.4, 'sawtooth');
+      // syncopated brass hits
+      if (s === 0 || s === 10) this.brass(t, [root + 12, root + 19, root + 24], sd * (s ? 5 : 7), out, 0.9);
+      if (s === 0 && bar % 2 === 0) this.choir(t, [root + 24, root + 27, root + 31], sd * 32, out, 1.1);
       const sol: Record<number, number> = { 0: 66, 2: 69, 3: 71, 6: 73, 8: 71, 10: 69, 12: 66 };
       const luna: Record<number, number> = { 0: 78, 3: 76, 6: 73, 8: 76, 12: 81 };
       const up = bar >= 4 ? 2 : 0;
-      if ((bar % 2 === 0 || hot) && sol[s]) this.lead(t, sol[s] + up, sd * 1.8, out, 0.55, 'sawtooth');
-      if ((bar % 2 === 1 || hot) && luna[s]) { this.lead(t, luna[s] + up, sd * 2.5, out, 0.5, 'triangle'); this.bell(t, luna[s] + up + 12, out, 0.3); }
-      if (s === 0 && bar % 4 === 0) this.pad(t, [root + 12, root + 15, root + 19], sd * 32, out, 0.8);
-      if (hot && s % 2 === 1) this.pluck(t, [root + 24, root + 27, root + 31, root + 34][(s >> 1) % 4], out, 0.35, 'square');
+      if ((bar % 2 === 0 || hot) && sol[s]) this.lead(t, sol[s] + up, sd * 1.8, out, 0.7, 'sawtooth');
+      if ((bar % 2 === 1 || hot) && luna[s]) { this.lead(t, luna[s] + up, sd * 2.5, out, 0.6, 'triangle'); this.bell(t, luna[s] + up + 12, out, 0.4); }
+      if ((bar === 3 || bar === 7) && s === 0) this.riser(t, sd * 16, out, 0.9);
+      if (hot && s % 2 === 1) this.kick(t, out, 0.45);
     },
   },
 };
