@@ -10,6 +10,8 @@ export interface PlayerStats {
   bulletRange: number;
   vision: number;
   dashCooldown: number;
+  /** Dash length in tiles. */
+  dashDist: number;
   multishot: number;
   pierce: number;
   /** Critical chance (0–1): a crit deals ×2. */
@@ -35,6 +37,7 @@ export const STAT_CAPS = {
   bulletRange: 19,
   vision: 16,
   dashCooldown: 0.9, // minimum
+  dashDist: 1.8,
   multishot: 4,
   pierce: 3,
   crit: STATUS.crit.max,
@@ -121,6 +124,7 @@ export const CARDS: Card[] = [
   perk('burn', '🔥', 'Incendiary Rounds', 'กระสุนติดไฟ: ดาเมจทุก 2 วิ นาน 10 วิ · ตายแล้วไฟลามไปตัวข้างๆ', 'burn', (l) => `${pct(dotFrac(l))} ATK/2วิ`),
   perk('frost', '❄', 'Frost Rounds', 'ยิงโดนแล้วศัตรูเคลื่อนที่ช้าลง 2 วิ (บอสโดนครึ่งเดียว)', 'frost', (l) => `ช้าลง ${pct(STATUS.frost.base + STATUS.frost.per * (l - 1))}`),
   perk('chain', '⚡', 'Chain Lightning', 'ยิงโดนมีโอกาสปล่อยสายฟ้าไปศัตรูใกล้ๆ 2 ตัว (ดาเมจ 50%)', 'chain', (l) => `โอกาส ${pct(STATUS.chain.base + STATUS.chain.per * (l - 1))}`),
+  up('dashdist', '💨', 'Long Dash', 'ระยะ Dash +0.1 ช่อง', 'dashDist', (v) => Math.round((v + 0.1) * 10) / 10),
   // only offered when the player is missing HP
   { id: 'heal', icon: '✚', name: 'First Aid', desc: 'ฟื้น HP 50% ของสูงสุด', available: (s) => s.hp < s.maxHp, apply: (s, heal) => { heal(Math.ceil(s.maxHp / 2)); } },
 ];

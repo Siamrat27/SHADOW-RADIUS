@@ -28,7 +28,7 @@ export function createPlayer(): Player {
     x: START.x + 0.5, y: START.y + 0.5, hp: PLAYER_BASE.hp,
     maxHp: PLAYER_BASE.hp, speed: PLAYER_BASE.speed, dmg: PLAYER_BASE.dmg, fireRate: PLAYER_BASE.fireRate,
     bulletSpeed: PLAYER_BASE.bulletSpeed, bulletRange: PLAYER_BASE.bulletRange, vision: PLAYER_BASE.vision,
-    dashCooldown: PLAYER_BASE.dashCooldown, multishot: PLAYER_BASE.multishot, pierce: PLAYER_BASE.pierce,
+    dashCooldown: PLAYER_BASE.dashCooldown, dashDist: PLAYER_BASE.dashDist, multishot: PLAYER_BASE.multishot, pierce: PLAYER_BASE.pierce,
     crit: 0, poison: 0, burn: 0, frost: 0, chain: 0,
     iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, curseT: 0, rootT: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
     aimX: 1, aimY: 0,
@@ -59,7 +59,7 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   if (dashPressed && (cursed || rooted)) blocked(cursed ? 'CURSED' : 'ROOTED');
   else if (dashPressed && p.dashCd <= 0 && p.kbT <= 0) {
     const dx = mx || my ? mx : p.aimX, dy = mx || my ? my : p.aimY;
-    const v = PLAYER_BASE.dashDist / PLAYER_BASE.dashTime;
+    const v = p.dashDist / PLAYER_BASE.dashTime;
     p.dashT = PLAYER_BASE.dashTime; p.dashVx = dx * v; p.dashVy = dy * v;
     p.dashCd = p.dashCooldown;
     audio.sfx('dash');
