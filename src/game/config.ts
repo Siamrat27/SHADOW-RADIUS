@@ -272,9 +272,15 @@ export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; minSta
 /** After picking a level-up card, monsters, projectiles and the boss stay frozen this long (s). */
 export const LEVELUP_GRACE = 1;
 
-/** Experience needed to go from `level` to `level + 1`. */
+/**
+ * Experience needed to go from `level` to `level + 1`: 5 × level^1.4, made 5% cheaper per level (compounding,
+ * there are many cards to collect). It never drops below an earlier level's cost, so from ~Lv 27 it levels off at ~133.
+ */
+export const EXP_DISCOUNT = 0.95;
 export function expToNext(level: number): number {
-  return Math.round(5 * Math.pow(level, 1.4));
+  let need = 0;
+  for (let l = 1; l <= level; l++) need = Math.max(need, 5 * Math.pow(l, 1.4) * Math.pow(EXP_DISCOUNT, l - 1));
+  return Math.round(need);
 }
 
 /** Final score — must match sr_submit_score on the server. */
