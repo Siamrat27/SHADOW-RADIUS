@@ -21,6 +21,21 @@ export const PLAYER_BASE = {
   pierce: 0,
 };
 
+/**
+ * On-hit effects from cards (each card can be picked up to 3 times; Critical up to 30%).
+ * Poison and Burn: a tick of `dotBase` × ATK every `tick` s for `time` s (+`dotPer` per extra card).
+ * Poison stacks up to `poisonStacks` times on one target; Burn doesn't stack but spreads `burnSpread` tiles when the target dies.
+ */
+export const STATUS = {
+  tick: 2, time: 10,
+  dotBase: 0.1, dotPer: 0.05,
+  poisonStacks: 3,
+  burnSpread: 2.5,
+  frost: { base: 0.2, per: 0.1, time: 2, bossMult: 0.5 }, // slow (fraction of speed), bosses get half
+  chain: { base: 0.15, per: 0.1, range: 4, targets: 2, mult: 0.5 }, // chance, jumps to nearby enemies for mult × damage
+  crit: { per: 0.05, max: 0.3, mult: 2 },
+};
+
 /** Item drops from regular monsters killed by the player (not bosses, not self-destructing Bombers). */
 export type DropKind = 'heal' | 'shield' | 'haste';
 export const DROPS = {

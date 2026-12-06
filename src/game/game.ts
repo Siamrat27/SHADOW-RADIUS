@@ -6,10 +6,10 @@ import { forceEclipse } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, updateFx } from './bossfx';
 import { markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
-import { Card, rollCards } from './card';
+import { Card, dotFrac, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  BOSS, BOSS_ROSTER, BOSS_RUSH, DIFFICULTY, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
+  BOSS, BOSS_ROSTER, BOSS_RUSH, DIFFICULTY, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
@@ -337,10 +337,17 @@ export class Game implements World {
 
       this.lightCap = Infinity;
       for (const m of this.monsters) {
+        const x0 = m.x, y0 = m.y;
         if (m.def.boss) updateBoss(this, m, dt);
         else updateMonster(this, m, dt);
+        // Frost: scale this frame's movement down (not teleports)
+        if (m.slowT > 0) {
+          const mx = m.x - x0, my = m.y - y0;
+          if (mx * mx + my * my < 1) { m.x = x0 + mx * (1 - m.slow); m.y = y0 + my * (1 - m.slow); }
+        }
       }
       separate(this);
+      this.updateStatus(dt);
       const lightTarget = Math.min(this.p.vision, this.lightCap);
       this.light += (lightTarget - this.light) * Math.min(1, dt * (lightTarget < this.light ? 4 : 2));
       // bestiary: a monster counts as met once it is on screen
@@ -397,7 +404,9 @@ export class Game implements World {
         b.hit.add(m.id);
         // twins share one HP pool (on Sol); a stunned pair after a broken eclipse takes extra damage
         const owner = m.link ?? m;
-        const dmg = owner.vuln > 0 ? Math.round(b.dmg * TWINS.eclipse.vulnMult * 10) / 10 : b.dmg;
+        let dmg = owner.vuln > 0 ? Math.round(b.dmg * TWINS.eclipse.vulnMult * 10) / 10 : b.dmg;
+        const crit = Math.random() < this.p.crit;
+        if (crit) dmg = Math.round(dmg * STATUS.crit.mult * 10) / 10;
         // shields soak hits instead of HP: the Reaper's Veil and the Eclipse core
         const shielded = owner.veiled || owner.state === 'core';
         if (owner.veiled) owner.veilLeft -= dmg;
@@ -407,8 +416,10 @@ export class Game implements World {
         // tiny hit-push except heavy monsters
         if (m.kind !== 'brute' && !m.def.boss && m.state !== 'dash') { m.x += b.vx * 0.006; m.y += b.vy * 0.006; }
         audio.sfx('hit', 0.04);
-        this.addText(m.x, m.y - m.def.radius, String(dmg), shielded ? '#6ff0e0' : owner.vuln > 0 ? '#ffd27a' : '#fff');
+        this.addText(m.x, m.y - m.def.radius, crit ? `${dmg}!` : String(dmg), crit ? '#ffe14a' : shielded ? '#6ff0e0' : owner.vuln > 0 ? '#ffd27a' : '#fff');
         this.burst(b.x, b.y, m.def.color, 3);
+        if (crit) for (let i = 0; i < 6; i++) this.burst(b.x, b.y, '#ffe14a', 1);
+        if (!shielded) this.onHit(m, dmg);
         if (owner.hp <= 0) this.kill(owner);
         if (b.pierce-- <= 0) { alive = false; break; }
       }
@@ -455,8 +466,86 @@ export class Game implements World {
     });
   }
 
+  // ---------------------------------------------------------------- on-hit effects (cards)
+  /** Lightning arcs being drawn (world space). */
+  private arcs: { x1: number; y1: number; x2: number; y2: number; t: number }[] = [];
+
+  /** A bullet hit `m` for `dmg` (not a shield): Poison, Burn, Frost and Chain Lightning. */
+  private onHit(m: Monster, dmg: number) {
+    const p = this.p, S = STATUS;
+    if (p.poison > 0) {
+      if (m.poisonT <= 0) m.poisonCd = S.tick;
+      m.poisonT = S.time; m.poisonStacks = Math.min(S.poisonStacks, m.poisonStacks + 1);
+    }
+    if (p.burn > 0) {
+      if (m.burnT <= 0) m.burnCd = S.tick;
+      m.burnT = S.time;
+    }
+    if (p.frost > 0) {
+      m.slowT = S.frost.time;
+      m.slow = (S.frost.base + S.frost.per * (p.frost - 1)) * (m.def.boss ? S.frost.bossMult : 1);
+    }
+    if (p.chain > 0 && Math.random() < S.chain.base + S.chain.per * (p.chain - 1)) this.chainLightning(m, dmg);
+  }
+
+  private chainLightning(from: Monster, dmg: number) {
+    const C = STATUS.chain, src = from.link ?? from;
+    const near = this.monsters
+      .filter((o) => o.hp > 0 && !o.hidden && (o.link ?? o) !== src && Math.hypot(o.x - from.x, o.y - from.y) <= C.range + o.def.radius)
+      .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))
+      .slice(0, C.targets);
+    if (!near.length) return;
+    const d = Math.max(0.1, Math.round(dmg * C.mult * 10) / 10);
+    let px = from.x, py = from.y;
+    for (const o of near) {
+      const owner = o.link ?? o;
+      if (owner.hp <= 0) continue;
+      this.arcs.push({ x1: px, y1: py, x2: o.x, y2: o.y, t: 0.2 });
+      px = o.x; py = o.y;
+      o.flash = 0.1;
+      if (owner.veiled) owner.veilLeft -= d;
+      else if (owner.state !== 'core') owner.hp -= d;
+      this.addText(o.x, o.y - o.def.radius, String(d), '#8fe8ff');
+      if (owner.hp <= 0) this.kill(owner);
+    }
+    audio.sfx('rail', 0.12);
+  }
+
+  /** Poison / Burn ticks and the little particles that show each effect. */
+  private updateStatus(dt: number) {
+    const p = this.p, S = STATUS;
+    const tick = (m: Monster, frac: number, color: string) => {
+      const owner = m.link ?? m;
+      if (owner.hp <= 0 || owner.veiled || owner.state === 'core' || m.hidden) return; // shields block it
+      const d = Math.max(0.1, Math.round(p.dmg * frac * 10) / 10);
+      owner.hp -= d;
+      this.addText(m.x + rand(-0.3, 0.3), m.y - m.def.radius - 0.2, String(d), color);
+      if (owner.hp <= 0) this.kill(owner);
+    };
+    for (const m of this.monsters) {
+      if (m.hp <= 0) continue;
+      if (m.slowT > 0) {
+        m.slowT -= dt;
+        if (Math.random() < 0.15) this.particles.push({ x: m.x + rand(-0.4, 0.4), y: m.y + rand(-0.4, 0.4), vx: 0, vy: 0.4, life: 0.5, max: 0.5, color: '#bfeaff', size: 0.08 });
+      }
+      if (m.poisonT > 0) {
+        m.poisonT -= dt; m.poisonCd -= dt;
+        if (m.poisonCd <= 0) { m.poisonCd += S.tick; tick(m, dotFrac(p.poison) * m.poisonStacks, '#8dff5a'); }
+        if (m.poisonT <= 0) m.poisonStacks = 0;
+        if (Math.random() < 0.12 * m.poisonStacks) this.particles.push({ x: m.x + rand(-0.4, 0.4), y: m.y + rand(-0.3, 0.3), vx: rand(-0.2, 0.2), vy: -1, life: 0.6, max: 0.6, color: '#7dff4a', size: 0.09 });
+      }
+      if (m.burnT > 0) {
+        m.burnT -= dt; m.burnCd -= dt;
+        if (m.burnCd <= 0) { m.burnCd += S.tick; tick(m, dotFrac(p.burn), '#ff9a3c'); }
+        if (Math.random() < 0.35) this.particles.push({ x: m.x + rand(-0.4, 0.4), y: m.y + rand(-0.2, 0.3), vx: rand(-0.3, 0.3), vy: rand(-2, -1), life: 0.4, max: 0.4, color: Math.random() < 0.5 ? '#ff7a2a' : '#ffd23c', size: 0.11 });
+      }
+    }
+    this.monsters = this.monsters.filter((m) => m.hp > 0);
+  }
+
   private updateFx(dt: number) {
     this.shake = Math.max(0, this.shake - dt);
+    this.arcs = this.arcs.filter((a) => (a.t -= dt) > 0);
     this.particles = this.particles.filter((q) => {
       q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.92; q.vy *= 0.92;
       return q.life > 0;
@@ -466,6 +555,15 @@ export class Game implements World {
 
   private kill(m: Monster) {
     silence(m);
+    // a burning monster sets the ones next to it alight
+    if (m.burnT > 0 && this.p.burn > 0) {
+      for (const o of this.monsters) {
+        if (o === m || o.hp <= 0 || o.hidden || Math.hypot(o.x - m.x, o.y - m.y) > STATUS.burnSpread + o.def.radius) continue;
+        if (o.burnT <= 0) o.burnCd = STATUS.tick;
+        o.burnT = STATUS.time;
+      }
+      for (let i = 0; i < 14; i++) this.particles.push({ x: m.x, y: m.y, vx: rand(-4, 4), vy: rand(-4, 4), life: 0.4, max: 0.4, color: i % 2 ? '#ff8a3a' : '#ffd23c', size: 0.14 });
+    }
     if (m.kind === 'soul') { for (let i = 0; i < 10; i++) this.burst(m.x, m.y, i % 2 ? '#d0b8ff' : '#ffffff', 1); this.addText(m.x, m.y - 0.5, 'FREED', '#d0b8ff'); audio.sfx('kill', 0.05); return; }
     if (m.kind === 'wisp') { for (let i = 0; i < 8; i++) this.burst(m.x, m.y, '#bfe8ff', 1); audio.sfx('kill', 0.05); return; } // no kill / EXP / drop
     this.kills++;
@@ -566,6 +664,25 @@ export class Game implements World {
       }
     }
 
+    // lightning arcs (Chain Lightning)
+    if (this.arcs.length) {
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (const a of this.arcs) {
+        const k = a.t / 0.2, n = 6;
+        ctx.beginPath(); ctx.moveTo(a.x1, a.y1);
+        for (let i = 1; i < n; i++) {
+          const f = i / n, j = 0.35 * (Math.random() - 0.5);
+          ctx.lineTo(a.x1 + (a.x2 - a.x1) * f - (a.y2 - a.y1) * j / 4, a.y1 + (a.y2 - a.y1) * f + (a.x2 - a.x1) * j / 4);
+        }
+        ctx.lineTo(a.x2, a.y2);
+        ctx.shadowColor = '#7fe8ff'; ctx.shadowBlur = 14;
+        ctx.strokeStyle = `rgba(127,232,255,${0.9 * k})`; ctx.lineWidth = 0.14; ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = `rgba(255,255,255,${k})`; ctx.lineWidth = 0.05; ctx.stroke();
+      }
+      ctx.restore();
+    }
     // bullets
     ctx.lineCap = 'round';
     for (const b of this.bullets) {

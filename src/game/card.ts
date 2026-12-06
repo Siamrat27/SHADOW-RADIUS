@@ -1,5 +1,5 @@
 // Skill cards offered on level up. The full 50-card set from the requirement will live here.
-import { PLAYER_BASE } from './config';
+import { PLAYER_BASE, STATUS } from './config';
 
 export interface PlayerStats {
   maxHp: number;
@@ -12,6 +12,13 @@ export interface PlayerStats {
   dashCooldown: number;
   multishot: number;
   pierce: number;
+  /** Critical chance (0–1): a crit deals ×2. */
+  crit: number;
+  /** On-hit effect card levels (0 = not owned). */
+  poison: number;
+  burn: number;
+  frost: number;
+  chain: number;
 }
 
 /**
@@ -30,6 +37,11 @@ export const STAT_CAPS = {
   dashCooldown: 0.9, // minimum
   multishot: 4,
   pierce: 3,
+  crit: STATUS.crit.max,
+  poison: 3,
+  burn: 3,
+  frost: 3,
+  chain: 3,
 };
 
 export interface Card {
@@ -45,6 +57,21 @@ export interface Card {
 }
 
 type UpStat = Exclude<keyof PlayerStats, 'dashCooldown'>;
+type Perk = 'poison' | 'burn' | 'frost' | 'chain';
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+/** Per-tick damage of Poison / Burn at a card level, as a fraction of ATK. */
+export const dotFrac = (lvl: number) => STATUS.dotBase + STATUS.dotPer * (lvl - 1);
+
+/** A card that unlocks an on-hit effect and makes it stronger each time it's picked again (max 3). */
+function perk(id: string, icon: string, name: string, desc: string, stat: Perk, value: (lvl: number) => string): Card {
+  const cap = STAT_CAPS[stat];
+  return {
+    id, icon, name, desc,
+    available: (s) => s[stat] < cap,
+    apply: (s) => { s[stat] = Math.min(cap, s[stat] + 1); },
+    preview: (s) => `${s[stat] ? value(s[stat]) : 'ยังไม่มี'} → ${value(s[stat] + 1)} (Lv ${s[stat] + 1}/${cap})`,
+  };
+}
 const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
 /** A card that raises one stat (added or multiplied), clamped to its cap. */
@@ -84,6 +111,16 @@ export const CARDS: Card[] = [
     apply: (s) => { s.dashCooldown = Math.max(STAT_CAPS.dashCooldown, s.dashCooldown * 0.8); },
     preview: (s) => `${s.dashCooldown.toFixed(2)}s → ${Math.max(STAT_CAPS.dashCooldown, s.dashCooldown * 0.8).toFixed(2)}s (min ${STAT_CAPS.dashCooldown}s)`,
   },
+  {
+    id: 'crit', icon: '🎯', name: 'Critical Eye', desc: 'โอกาสคริติคอล +5% (คริ = ดาเมจ ×2)',
+    available: (s) => s.crit < STAT_CAPS.crit - 1e-6,
+    apply: (s) => { s.crit = Math.min(STAT_CAPS.crit, Math.round((s.crit + STATUS.crit.per) * 100) / 100); },
+    preview: (s) => `${pct(s.crit)} → ${pct(Math.min(STAT_CAPS.crit, s.crit + STATUS.crit.per))} (max ${pct(STAT_CAPS.crit)})`,
+  },
+  perk('poison', '☠', 'Venom Rounds', 'กระสุนติดพิษ: ดาเมจทุก 2 วิ นาน 10 วิ · ซ้อนได้ 3 ชั้น', 'poison', (l) => `${pct(dotFrac(l))} ATK/2วิ`),
+  perk('burn', '🔥', 'Incendiary Rounds', 'กระสุนติดไฟ: ดาเมจทุก 2 วิ นาน 10 วิ · ตายแล้วไฟลามไปตัวข้างๆ', 'burn', (l) => `${pct(dotFrac(l))} ATK/2วิ`),
+  perk('frost', '❄', 'Frost Rounds', 'ยิงโดนแล้วศัตรูเคลื่อนที่ช้าลง 2 วิ (บอสโดนครึ่งเดียว)', 'frost', (l) => `ช้าลง ${pct(STATUS.frost.base + STATUS.frost.per * (l - 1))}`),
+  perk('chain', '⚡', 'Chain Lightning', 'ยิงโดนมีโอกาสปล่อยสายฟ้าไปศัตรูใกล้ๆ 2 ตัว (ดาเมจ 50%)', 'chain', (l) => `โอกาส ${pct(STATUS.chain.base + STATUS.chain.per * (l - 1))}`),
   // only offered when the player is missing HP
   { id: 'heal', icon: '✚', name: 'First Aid', desc: 'ฟื้น HP 50% ของสูงสุด', available: (s) => s.hp < s.maxHp, apply: (s, heal) => { heal(Math.ceil(s.maxHp / 2)); } },
 ];
