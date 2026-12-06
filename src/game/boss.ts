@@ -42,12 +42,14 @@ export function startBossSummon(w: World) {
   w.acids.length = 0;
   const kind = bossKindFor(w.stage);
   const p = w.p, R = BOSS.summonDist, r = MONSTERS[kind].radius + 0.5;
-  let x = p.x, y = p.y;
-  for (let tries = 0; tries < 24; tries++) {
-    const a = Math.random() * Math.PI * 2;
-    x = p.x + Math.cos(a) * R; y = p.y + Math.sin(a) * R;
-    if (x > r && y > r && x < MAP_SIZE - r && y < MAP_SIZE - r) break;
-  }
+  // every boss fight starts in the middle of the map, so the boss never lands against an edge
+  for (let i = 0; i < 16; i++) w.burst(p.x, p.y, '#ff4d5e', 1);
+  p.x = p.y = MAP_SIZE / 2;
+  p.dashT = 0; p.kbT = 0;
+  fxRing(w.fx, p.x, p.y, 2.5, '#ff4d5e', 0.5, 0.2);
+  for (let i = 0; i < 16; i++) w.burst(p.x, p.y, '#ffb347', 1);
+  const a = Math.random() * Math.PI * 2;
+  const x = p.x + Math.cos(a) * R, y = p.y + Math.sin(a) * R;
   w.summon = { x: clamp(x, r, MAP_SIZE - r), y: clamp(y, r, MAP_SIZE - r), t: BOSS.summonDelay };
   w.shake = 1.2;
   w.banner = { text: '⚠ BOSS ⚠', sub: `STAGE ${w.stage} · ${(MONSTERS[kind].title ?? MONSTERS[kind].name).toUpperCase()}`, color: '#ff4d5e', life: 3 };
