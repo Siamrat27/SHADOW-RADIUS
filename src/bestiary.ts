@@ -40,7 +40,7 @@ export const BOSSES: Entry[] = [
     { name: 'Cleave', desc: 'ฟันรูปพัดกว้างด้านหน้า' },
     { name: 'Rampage Dash', desc: 'เล็งแล้วพุ่งชนต่อเนื่อง 3 ครั้ง' },
     { name: 'Seismic Slam', desc: 'ชาร์จแล้วทุบพื้นเป็นวง 7×7 ช่องรอบตัว' },
-    { name: 'Bloodlust', desc: 'HP ต่ำกว่า 30% เคลื่อนที่เร็วขึ้น 50%' },
+    { name: 'Bloodlust', desc: 'HP ต่ำกว่า 30% ใช้ Rampage Dash พุ่งชนไม่หยุดจนกว่าจะตาย' },
   ]),
   mk('warden', [
     { name: 'Orb Nova', desc: 'ยิงลูกพลัง 16 ลูกออกรอบทิศ' },

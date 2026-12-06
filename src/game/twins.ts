@@ -97,7 +97,7 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
   if (sol.state === 'core') {
     sol.t -= dt;
     const atk = bossAtk(sol, w.stage);
-    // harassment: rotating rings + aimed volleys
+    // harassment: rotating rings only
     sol.spiralT -= dt;
     if (sol.spiralT <= 0) {
       sol.spiralT += E.ring.every;
@@ -105,12 +105,6 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
       for (let i = 0; i < E.ring.count; i++) shoot(w, sol.x, sol.y, sol.spiralAng + (i / E.ring.count) * Math.PI * 2, E.ring.speed, Math.max(1, Math.round(atk * E.ring.mult)), 0.24, i % 2 ? GOLD : SILVER);
       fxRing(w.fx, sol.x, sol.y, 2.6, i2c(sol.spiralAng), 0.3, 0.12);
       audio.sfx('spit', 0.2);
-    }
-    sol.novaCd -= dt;
-    if (sol.novaCd <= 0) {
-      sol.novaCd += E.aimed.every;
-      const a0 = Math.atan2(p.y - sol.y, p.x - sol.x);
-      for (let i = 0; i < E.aimed.count; i++) shoot(w, sol.x, sol.y, a0 + (i - (E.aimed.count - 1) / 2) * E.aimed.spread, E.aimed.speed, Math.max(1, Math.round(atk * E.aimed.mult)), 0.28, '#ff7a3a');
     }
     if (sol.coreLeft <= 0) {
       // broken in time

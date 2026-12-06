@@ -99,6 +99,7 @@ export const BOSS = {
   rampage: { count: 3, mult: 1.4, telegraph: 0.9, retarget: 0.5, speed: 16, overshoot: 8, minDist: 4, cooldown: 9 },
   // Seismic Slam area widened from the spec's 5x5 to 7x7 (the 3x3 body only left 1 tile of reach)
   slam: { size: 7, mult: 1.8, charge: 1.3, triggerDist: 4.5, cooldown: 7 },
+  // Bloodlust: Rampage Dash over and over (re-aiming for rampage.retarget s between charges) until it dies
   bloodlust: { hpFrac: 0.3, speedMult: 1.5 },
 };
 
@@ -144,7 +145,6 @@ export const TWINS = {
     // so steady fire breaks it just in time whatever your ATK, with a little slack for dodging
     channel: 4, hitFrac: 0.7, minHits: 6,
     ring: { every: 0.55, count: 12, speed: 4.5, mult: 0.6 }, // core fires rings to harass you
-    aimed: { every: 1.1, count: 3, spread: 0.18, speed: 7, mult: 0.7 },
     burstFrac: 0.8, // Eclipse Burst: 80% of your max HP, ignores dash, never kills outright (leaves 1 HP)
     stun: 3.75, vulnMult: 1.5, // broken core: both stunned and take +50% damage
   },

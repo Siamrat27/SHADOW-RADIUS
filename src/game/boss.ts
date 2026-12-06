@@ -183,7 +183,11 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
   switch (m.state) {
     case 'chase': {
       m.faceX = nx; m.faceY = ny;
-      if (m.slamCd <= 0 && dist <= B.slam.triggerDist) {
+      if (m.enraged) {
+        // Bloodlust: nothing but Rampage Dash, one charge after another until it dies
+        m.state = 'telegraph'; m.t = B.rampage.telegraph; m.dashLeft = B.rampage.count;
+        m.lockX = nx; m.lockY = ny; m.dashLen = dist + B.rampage.overshoot;
+      } else if (m.slamCd <= 0 && dist <= B.slam.triggerDist) {
         m.state = 'slam'; m.t = B.slam.charge;
       } else if (m.rampCd <= 0 && dist >= B.rampage.minDist) {
         m.state = 'telegraph'; m.t = B.rampage.telegraph; m.dashLeft = B.rampage.count;
@@ -234,6 +238,7 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
       const hitWall = m.x <= def.radius || m.y <= def.radius || m.x >= MAP_SIZE - def.radius || m.y >= MAP_SIZE - def.radius;
       if (hitWall) { w.shake = Math.max(w.shake, 0.3); fxRing(w.fx, m.x, m.y, 3, '#ffb070', 0.35); }
       if (m.t <= 0 || hitWall) {
+        if (m.enraged) m.dashLeft = Math.max(m.dashLeft, 2); // Bloodlust: never runs out of charges
         m.dashLeft--;
         if (m.dashLeft > 0) { m.state = 'telegraph'; m.t = B.rampage.retarget; }
         else { m.state = 'recover'; m.t = 0.9; m.rampCd = B.rampage.cooldown; }
