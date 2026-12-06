@@ -149,3 +149,4 @@ tr.me td { background: rgba(255, 194, 74, .12); }
 .presets button { border: 1px solid #3a3236; font-size: 12px; padding: 6px 10px; }
 .card.dev .play { margin-top: 16px; }
 .hotkeys { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: 12px; color: var(--muted); margin-top: 14px; }
+.choice .preview { display: block; margin-top: 6px; font-style: normal; font-size: 11px; color: var(--amber); opacity: .85; font-family: ui-monospace, monospace; }

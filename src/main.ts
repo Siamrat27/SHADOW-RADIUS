@@ -294,13 +294,13 @@ function startGame(dev: DevOptions | null = null) {
     api.startRun().then((id) => { runId = id; }).catch(() => { runId = null; });
   }
   game = new Game(canvas, {
-    onLevelUp(choices, level) {
+    onLevelUp(choices, level, player) {
       show(`
         <div class="levelup">
           <h2>LEVEL UP! <span>Lv ${level}</span></h2>
           <p class="muted">เลือกอัปเกรด 1 อย่าง (กด 1 / 2 / 3)</p>
           <div class="choices">
-            ${choices.map((c, i) => `<button class="choice" data-i="${i}"><kbd>${i + 1}</kbd><span class="icon">${c.icon}</span><b>${esc(c.name)}</b><small>${esc(c.desc)}</small></button>`).join('')}
+            ${choices.map((c, i) => `<button class="choice" data-i="${i}"><kbd>${i + 1}</kbd><span class="icon">${c.icon}</span><b>${esc(c.name)}</b><small>${esc(c.desc)}</small>${c.preview ? `<em class="preview">${esc(c.preview(player))}</em>` : ''}</button>`).join('')}
           </div>
         </div>`, 'dim');
       ui.querySelectorAll<HTMLButtonElement>('.choice').forEach((b) => b.addEventListener('click', () => { game?.chooseUpgrade(Number(b.dataset.i)); if (game?.state !== 'levelup') hide(); }));

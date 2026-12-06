@@ -21,7 +21,7 @@ export interface GameStats {
 }
 
 export interface GameCallbacks {
-  onLevelUp(choices: Card[], level: number): void;
+  onLevelUp(choices: Card[], level: number, player: Player): void;
   onPause(paused: boolean): void;
   onGameOver(stats: GameStats): void;
 }
@@ -352,12 +352,12 @@ export class Game implements World {
   }
 
   private openLevelUp() {
-    this.choices = rollCards(this.taken, this.p, 3);
+    this.choices = rollCards(this.p, 3);
     if (!this.choices.length) { this.pendingLevels = 0; return; }
     this.state = 'levelup';
     this.input.clearPressed();
     audio.sfx('levelup');
-    this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1);
+    this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1, this.p);
   }
 
   // ---------------------------------------------------------------- render
