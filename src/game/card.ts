@@ -66,7 +66,14 @@ export const CARDS: Card[] = [
   up('firerate', '🔥', 'Rapid Fire', 'อัตรายิง +20%', 'fireRate', (v) => v * 1.2),
   up('bulletspeed', '➶', 'Velocity', 'ความเร็วกระสุน +25% และระยะยิง +2', 'bulletSpeed', (v) => v * 1.25,
     (s) => { s.bulletRange = Math.min(STAT_CAPS.bulletRange, s.bulletRange + 2); }),
-  up('multishot', '⋔', 'Split Shot', 'ยิงเพิ่ม +1 นัดต่อครั้ง (กระจาย)', 'multishot', (v) => v + 1),
+  {
+    ...up('multishot', '⋔', 'Split Shot', 'ยิงเพิ่ม +1 นัดต่อครั้ง (กระจาย) แต่ดาเมจทุกนัด −20%', 'multishot', (v) => v + 1),
+    preview: (s) => {
+      const per = (n: number) => fmt(Math.round(s.dmg * PLAYER_BASE.splitFalloff ** (n - 1) * 10) / 10);
+      const n = s.multishot, m = Math.min(STAT_CAPS.multishot, n + 1);
+      return `${n}×${per(n)} → ${m}×${per(m)} (max ${STAT_CAPS.multishot} นัด)`;
+    },
+  },
   up('pierce', '➹', 'Piercing', 'กระสุนทะลุศัตรูได้ +1 ตัว', 'pierce', (v) => v + 1),
   up('speed', '👟', 'Swift Feet', 'ความเร็วเคลื่อนที่ +10%', 'speed', (v) => v + PLAYER_BASE.speed * 0.1),
   // the extra max HP comes filled: current HP rises by the same amount

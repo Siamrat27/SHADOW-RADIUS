@@ -17,6 +17,7 @@ export const PLAYER_BASE = {
   dashTime: 0.12, // s
   dashCooldown: 1.5, // s
   multishot: 1,
+  splitFalloff: 0.8, // each extra Split Shot bullet: every bullet deals ×0.8 (1 → 100%, 2 → 80% each, 3 → 64% each)
   pierce: 0,
 };
 

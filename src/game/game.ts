@@ -13,7 +13,7 @@ import {
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
-import { Bullet, Player, createPlayer, damagePlayer, drawPlayer, updatePlayer } from './player';
+import { Bullet, Player, createPlayer, damagePlayer, drawPlayer, shotDmg, updatePlayer } from './player';
 import { Acid, Banner, FloatText, Particle, Point, Summon, World, clamp, rand } from './world';
 
 export interface GameStats {
@@ -371,7 +371,7 @@ export class Game implements World {
         b.hit.add(m.id);
         // twins share one HP pool (on Sol); a stunned pair after a broken eclipse takes extra damage
         const owner = m.link ?? m;
-        const dmg = owner.vuln > 0 ? Math.round(b.dmg * TWINS.eclipse.vulnMult) : b.dmg;
+        const dmg = owner.vuln > 0 ? Math.round(b.dmg * TWINS.eclipse.vulnMult * 10) / 10 : b.dmg;
         // shields soak hits instead of HP: the Reaper's Veil and the Eclipse core
         const shielded = owner.veiled || owner.state === 'core';
         if (owner.veiled) owner.veilLeft -= dmg;
@@ -821,7 +821,7 @@ export class Game implements World {
   private drawDevHud() {
     const { ctx, p, w, h } = this;
     const lines = [
-      `GOD ${this.god ? 'ON' : 'OFF'} · ATK ${p.dmg} · FireRate ${p.fireRate.toFixed(1)} · Shots ${p.multishot}`,
+      `GOD ${this.god ? 'ON' : 'OFF'} · ATK ${p.dmg} (${shotDmg(p)}/นัด) · FireRate ${p.fireRate.toFixed(1)} · Shots ${p.multishot}`,
       `Boss fight ${this.bossFightT.toFixed(1)}s · Damage taken ${this.devDmgTaken}${this.boss ? ` · Boss HP ${Math.ceil(this.boss.hp)}/${this.boss.maxHp}` : ''}`,
       DEV_HOTKEYS.map(([key, , short]) => `[${key}] ${short}`).join('  '),
     ];

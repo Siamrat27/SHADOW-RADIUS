@@ -14,6 +14,7 @@ import { MAP_SIZE, WRAITH } from './config';
 import { bossAtk } from './boss';
 import { fxDecal, fxFlash, fxGhost, fxRing } from './bossfx';
 import type { Monster } from './monster';
+import { shotDmg } from './player';
 import { PR, World, clamp, rand } from './world';
 
 const PALE = '#bfe8ff', SOUL = '#8fd8ff', VOID = '#6a5cff', LOST = '#d0b8ff';
@@ -81,7 +82,7 @@ function spawnSouls(w: World, m: Monster) {
     const a = base + (i / n) * Math.PI * 2;
     const o = w.spawn('soul', { x: m.x + Math.cos(a) * S.orbit, y: m.y + Math.sin(a) * S.orbit });
     if (!o) continue;
-    o.maxHp = o.hp = Math.max(1, w.p.dmg * S.hits); // takes `hits` shots, whatever your damage
+    o.maxHp = o.hp = Math.max(1, shotDmg(w.p) * S.hits); // takes `hits` shots, whatever your damage
     o.spiralAng = a; o.t = o.castT = S.time; o.state = 'chase';
     fxGhost(w.fx, o.x, o.y, 0.6, LOST, 0.5);
   }

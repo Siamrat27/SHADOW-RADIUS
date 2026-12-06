@@ -102,7 +102,7 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
       bullets.push({
         x: p.x + Math.cos(a) * 0.45, y: p.y + Math.sin(a) * 0.45,
         vx: Math.cos(a) * p.bulletSpeed, vy: Math.sin(a) * p.bulletSpeed,
-        dist: 0, maxDist: p.bulletRange, dmg: p.dmg, pierce: p.pierce, hit: new Set(),
+        dist: 0, maxDist: p.bulletRange, dmg: shotDmg(p), pierce: p.pierce, hit: new Set(),
       });
     }
   }
@@ -248,4 +248,9 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player) {
   ctx.beginPath(); ctx.arc(hp[0], hp[1], PR * 0.38, ang - 0.75, ang + 0.75); ctx.stroke();
   ctx.restore();
   ctx.globalAlpha = 1;
+}
+
+/** Damage of one normal bullet: Split Shot spreads your ATK over more bullets (×0.8 per extra bullet). */
+export function shotDmg(p: { dmg: number; multishot: number }) {
+  return Math.round(p.dmg * PLAYER_BASE.splitFalloff ** (p.multishot - 1) * 10) / 10;
 }
