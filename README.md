@@ -5,7 +5,7 @@
 ## Controls
 - **WASD / Arrow keys** — move (8 directions)
 - **Hold left click** — shoot toward the cursor
-- **Shift** — dash 1 tile (2 s cooldown)
+- **Shift** — dash 1.5 tiles (1.5 s cooldown)
 - **Esc / P** — pause
 - **1 / 2 / 3** — pick an upgrade on level up
 
