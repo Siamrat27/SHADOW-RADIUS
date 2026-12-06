@@ -134,26 +134,53 @@ function modeSelect() {
   const m = session?.kind === 'user' ? session.me : null;
   const unlocked = !!m?.nightmare_unlocked;
   const pct = (k: number) => `+${Math.round((k - 1) * 100)}%`;
-  show(`
-    <div class="card modes">
-      <h2>เลือกโหมด</h2>
-      <button class="mode-pick" data-mode="normal">
-        <b>NORMAL</b><small>โหมดปกติ</small>
-      </button>
-      ${unlocked ? `
-      <button class="mode-pick nightmare" data-mode="nightmare">
-        <b>☠ NIGHTMARE</b><small>ฝันร้าย</small>
-        <ul>
-          <li>มอนสเตอร์ HP / ATK ${pct(NIGHTMARE.monsterMult)} · บอส HP / ATK ×${NIGHTMARE.bossMult}</li>
-          <li>บอสเข้า Bloodlust ตั้งแต่ HP ${NIGHTMARE.bloodlustHp * 100}%</li>
-          <li>ฟื้น HP ไม่ได้ (ไม่มีการ์ด First Aid, ชนะบอสไม่ heal)</li>
-          <li>EXP ${pct(NIGHTMARE.monsterMult)} / บอส ×${NIGHTMARE.bossMult} · Leaderboard แยก</li>
-        </ul>
+  const best = m?.best_stage ?? 0;
+  const nightmare = unlocked ? `
+      <button class="mode-card nightmare" data-mode="nightmare">
+        <div class="mode-art"><span class="mode-icon">☠</span><i class="drip"></i><i class="drip d2"></i><i class="drip d3"></i></div>
+        <div class="mode-body">
+          <span class="mode-name">NIGHTMARE</span>
+          <span class="mode-sub">ฝันร้าย · สำหรับผู้รอดชีวิตตัวจริง</span>
+          <ul>
+            <li>มอนสเตอร์ HP / ATK <b>${pct(NIGHTMARE.monsterMult)}</b></li>
+            <li>บอส HP / ATK <b>×${NIGHTMARE.bossMult}</b> · Bloodlust ที่ <b>${NIGHTMARE.bloodlustHp * 100}%</b></li>
+            <li><b>ฟื้น HP ไม่ได้</b> ทั้งการ์ดและหลังชนะบอส</li>
+            <li>EXP มากขึ้น · Leaderboard แยก</li>
+          </ul>
+          <span class="mode-cta">เข้าสู่ฝันร้าย ▶</span>
+        </div>
       </button>` : `
-      <div class="mode-pick locked">
-        <b>🔒 NIGHTMARE</b><small>ผ่าน Stage 5 ในโหมด Normal 1 ครั้งเพื่อปลดล็อก${m?.best_stage ? ` · ดีที่สุดตอนนี้ Stage ${m.best_stage}` : ''}</small>
-      </div>`}
-      <button class="ghost wide" data-act="back">← กลับ</button>
+      <div class="mode-card nightmare locked">
+        <div class="mode-art"><span class="mode-icon">🔒</span></div>
+        <div class="mode-body">
+          <span class="mode-name">NIGHTMARE</span>
+          <span class="mode-sub">ยังไม่ปลดล็อก</span>
+          <p class="lock-hint">ผ่าน <b>Stage 5</b> ในโหมด Normal 1 ครั้ง เพื่อปลดล็อก</p>
+          <div class="lock-progress"><i style="width:${Math.min(100, (best / 6) * 100)}%"></i></div>
+          <span class="lock-best">ดีที่สุดตอนนี้: Stage ${best || '-'} / 6</span>
+        </div>
+      </div>`;
+  show(`
+    <div class="modes">
+      <h2 class="modes-title">เลือกโหมด</h2>
+      <div class="mode-grid">
+        <button class="mode-card normal" data-mode="normal">
+          <div class="mode-art"><span class="mode-icon">🔦</span></div>
+          <div class="mode-body">
+            <span class="mode-name">NORMAL</span>
+            <span class="mode-sub">โหมดปกติ · เอาชีวิตรอดในความมืด</span>
+            <ul>
+              <li>มอนสเตอร์และบอสค่าพลังปกติ</li>
+              <li>ชนะบอสแล้ว <b>ฟื้น HP เต็ม</b></li>
+              <li>มีการ์ด First Aid ช่วยฟื้น HP</li>
+              <li>ผ่าน Stage 5 เพื่อปลดล็อก Nightmare</li>
+            </ul>
+            <span class="mode-cta">เริ่มเล่น ▶</span>
+          </div>
+        </button>
+        ${nightmare}
+      </div>
+      <button class="ghost modes-back" data-act="back">← กลับเมนู</button>
     </div>`);
   ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => startGame(b.dataset.mode as GameMode)));
   $('[data-act=back]').addEventListener('click', menu);
