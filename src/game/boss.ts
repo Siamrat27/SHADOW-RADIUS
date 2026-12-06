@@ -72,9 +72,14 @@ export function updateSummon(w: World, dt: number) {
 export function onBossKilled(w: World, m: Monster) {
   w.boss = null;
   w.stage++;
+  // victory reward: full heal
+  const healed = Math.ceil(w.p.maxHp - w.p.hp);
+  w.p.hp = w.p.maxHp;
+  if (healed > 0) w.addText(w.p.x, w.p.y - 1.1, `+${healed} HP`, '#7dffb0');
+  for (let i = 0; i < 16; i++) w.burst(w.p.x, w.p.y, '#7dffb0', 1);
   w.gauge = 0;
   for (let i = 0; i < 80; i++) w.burst(m.x, m.y, i % 2 ? m.def.color : '#ffd27a', 1);
-  w.banner = { text: `STAGE ${w.stage}`, sub: `BOSS DEFEATED · +${m.expValue} EXP`, color: '#ffd27a', life: 3 };
+  w.banner = { text: `STAGE ${w.stage}`, sub: `BOSS DEFEATED · +${m.expValue} EXP · HP FULL`, color: '#ffd27a', life: 3 };
   w.shake = 0.5;
   audio.sfx('bossdown');
   audio.music('battle');
