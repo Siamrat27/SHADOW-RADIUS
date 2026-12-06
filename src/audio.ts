@@ -239,6 +239,18 @@ class AudioEngine {
           this.osc('square', 660, 660, t + i * 0.36 + 0.18, 0.16, this.env(t + i * 0.36 + 0.18, 0.1, 0.005, 0.16, o));
         }
         break;
+      case 'slash': {
+        const f = this.noiseHit(t, 0.28, 'bandpass', 3500, 0.5, o, 3);
+        f.frequency.exponentialRampToValueAtTime(400, t + 0.25);
+        this.osc('sawtooth', 300, 80, t, 0.2, this.env(t, 0.15, 0.003, 0.2, o));
+        break;
+      }
+      case 'vanish': {
+        const f = this.noiseHit(t, 0.5, 'bandpass', 400, 0.3, o, 6);
+        f.frequency.exponentialRampToValueAtTime(4000, t + 0.45);
+        this.osc('sine', 880, 220, t, 0.45, this.env(t, 0.12, 0.02, 0.45, o));
+        break;
+      }
       case 'boom':
         this.osc('sine', 160, 28, t, 0.6, this.env(t, 1, 0.002, 0.6, o));
         this.noiseHit(t, 0.55, 'lowpass', 1400, 0.8, o);
@@ -254,7 +266,7 @@ class AudioEngine {
   }
 }
 
-export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'boom' | 'bossdown' | 'gameover';
+export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'boom' | 'slash' | 'vanish' | 'bossdown' | 'gameover';
 
 // ------------------------------------------------------------ tracks (A minor, original patterns)
 const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {

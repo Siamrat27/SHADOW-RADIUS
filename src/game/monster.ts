@@ -4,7 +4,7 @@ import { audio } from '../audio';
 import { ACID, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
 import { PR, World, clamp, rand } from './world';
 
-export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse';
+export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse' | 'fade';
 
 export interface Monster {
   id: number; kind: MonsterKind; def: MonsterDef;
@@ -18,6 +18,8 @@ export interface Monster {
   dashLeft: number; dashLen: number; slamCd: number; rampCd: number; enraged: boolean;
   novaCd: number; novaWarn: number; beamCd: number; beamWarn: number; beamT: number; beamAng: number; beamLen: number; beamTick: number;
   spiralT: number; spiralAng: number;
+  // Hollow Reaper
+  stepCd: number; veilCd: number; veiled: boolean; veilLeft: number; lastHp: number; castT: number;
   /** Silences this Bomber's fuse sound. */
   stopSound: (() => void) | null;
 }
@@ -30,6 +32,7 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
     lockX: 1, lockY: 0, flash: 0, wobble: Math.random() * 10,
     dashLeft: 0, dashLen: 0, slamCd: 0, rampCd: 0, enraged: false,
     novaCd: 0, novaWarn: 0, beamCd: 0, beamWarn: 0, beamT: 0, beamAng: 0, beamLen: 0, beamTick: 0, spiralT: 0, spiralAng: 0,
+    stepCd: 0, veilCd: 0, veiled: false, veilLeft: 0, lastHp: def.hp, castT: 1,
     stopSound: null,
   };
 }

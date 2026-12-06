@@ -1,9 +1,11 @@
 // Stage bosses: summon event, stage progression, and each boss's AI + drawing.
 //   Stage 1 — Dread Juggernaut: Cleave, Rampage Dash, Seismic Slam, Bloodlust (+50% speed)
 //   Stage 2 — Abyss Warden:     Orb Nova, Abyss Beam (can overlap), Bloodlust (non-stop orb spiral)
+//   Stage 3 — Hollow Reaper:    see reaper.ts
 // After the roster ends it loops with stronger stats.
 import { audio } from '../audio';
-import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, WARDEN } from './config';
+import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, REAPER, WARDEN } from './config';
+import { drawReaper, updateReaper } from './reaper';
 import { type Monster, silence } from './monster';
 import { PR, Summon, World, clamp, rand } from './world';
 
@@ -20,7 +22,7 @@ function bossLoop(stage: number) {
   return Math.floor((stage - 1) / BOSS_ROSTER.length);
 }
 
-function bossAtk(m: Monster, stage: number) {
+export function bossAtk(m: Monster, stage: number) {
   return m.def.dmg + BOSS.atkGrowth * bossLoop(stage);
 }
 
@@ -62,6 +64,7 @@ export function updateSummon(w: World, dt: number) {
   m.expValue = m.def.exp + BOSS.expGrowth * n;
   m.atkCd = 1; m.slamCd = 3; m.rampCd = 4; // Juggernaut openers
   m.novaCd = 1.5; m.beamCd = 4; // Warden openers
+  m.stepCd = REAPER.step.first; m.veilCd = REAPER.veil.first; m.lastHp = m.hp; // Reaper openers
   m.faceX = Math.sign(w.p.x - s.x) || 1; m.faceY = 0;
   w.boss = m;
   w.shake = 0.8;
@@ -97,13 +100,15 @@ export function updateBoss(w: World, m: Monster, dt: number) {
   }
   m.flash -= dt;
   // Passive — Bloodlust (each boss reacts differently below)
-  if (!m.enraged && m.hp < m.maxHp * (m.kind === 'warden' ? WARDEN.bloodlust.hpFrac : BOSS.bloodlust.hpFrac)) {
+  const enrageAt = m.kind === 'warden' ? WARDEN.bloodlust.hpFrac : m.kind === 'reaper' ? REAPER.bloodlust.hpFrac : BOSS.bloodlust.hpFrac;
+  if (!m.enraged && m.hp < m.maxHp * enrageAt) {
     m.enraged = true;
     w.banner = { text: 'BLOODLUST!', sub: '', color: '#ff2a2a', life: 2 };
     w.shake = 0.6;
     audio.sfx('roar');
   }
   if (m.kind === 'warden') updateWarden(w, m, dt);
+  else if (m.kind === 'reaper') updateReaper(w, m, dt);
   else updateJuggernaut(w, m, dt);
   m.x = clamp(m.x, m.def.radius, MAP_SIZE - m.def.radius);
   m.y = clamp(m.y, m.def.radius, MAP_SIZE - m.def.radius);
@@ -111,6 +116,7 @@ export function updateBoss(w: World, m: Monster, dt: number) {
 
 export function drawBoss(ctx: CanvasRenderingContext2D, m: Monster) {
   if (m.kind === 'warden') drawWarden(ctx, m);
+  else if (m.kind === 'reaper') drawReaper(ctx, m);
   else drawJuggernaut(ctx, m);
 }
 

@@ -5,7 +5,7 @@ import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateB
 import { Card, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  DIFFICULTY, LEVELUP_GRACE, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
+  DIFFICULTY, LEVELUP_GRACE, REAPER, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
@@ -533,6 +533,14 @@ export class Game implements World {
       ctx.fillText(`STAGE ${this.stage} BOSS · ${b.def.name.toUpperCase()}${b.enraged ? ' · BLOODLUST' : ''}`, w / 2, gy + 4);
       bar(ctx, gx, gy + 13, gw, 16, b.hp / b.maxHp, b.enraged ? '#ff2a2a' : '#c4223b', '#2a0a10');
       ctx.fillStyle = '#fff'; ctx.fillText(`${Math.max(0, Math.ceil(b.hp))} / ${b.maxHp}`, w / 2, gy + 21);
+      if (b.veiled) { // Hollow Reaper is invisible: show how much damage breaks the Veil
+        const total = b.maxHp * REAPER.veil.breakFrac;
+        panel(ctx, gx + gw * 0.15, gy + 68, gw * 0.7, 34);
+        ctx.fillStyle = '#6ff0e0'; ctx.font = 'bold 11px system-ui, sans-serif';
+        ctx.fillText('VEILED · ยิงโดนเพื่อเปิดเผยตัว', w / 2, gy + 79);
+        bar(ctx, gx + gw * 0.2, gy + 88, gw * 0.6, 7, b.veilLeft / total, '#6ff0e0', '#0d2524');
+        ctx.font = 'bold 12px system-ui, sans-serif';
+      }
     } else if (this.summon) {
       const blink = Math.sin(performance.now() / 80) > 0;
       ctx.fillStyle = blink ? '#ff4d5e' : '#fff';
@@ -574,7 +582,7 @@ export class Game implements World {
     ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, p.vision * k, 0, 7); ctx.stroke();
     ctx.fillStyle = '#4aa3ff'; ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, 3, 0, 7); ctx.fill();
-    const bp = this.boss ?? this.summon;
+    const bp = this.boss?.veiled ? null : this.boss ?? this.summon;
     if (bp) {
       ctx.fillStyle = Math.sin(performance.now() / 120) > 0 ? '#ff3344' : '#aa1122';
       ctx.beginPath(); ctx.arc(mx + bp.x * k, my + bp.y * k, 5, 0, 7); ctx.fill();

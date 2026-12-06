@@ -20,8 +20,8 @@ export const PLAYER_BASE = {
   pierce: 0,
 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'juggernaut' | 'warden';
-export type BossKind = 'juggernaut' | 'warden';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'juggernaut' | 'warden' | 'reaper';
+export type BossKind = 'juggernaut' | 'warden' | 'reaper';
 
 export interface MonsterDef {
   name: string;
@@ -51,11 +51,13 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Stage 1 boss — Body Size 3x3 (radius 1.5)
   juggernaut: { name: 'Dread Juggernaut', speed: 3, dmg: 5, hp: 150, exp: 50, gauge: 0, skill: 'Cleave / Rampage Dash / Seismic Slam / Bloodlust', radius: 1.5, color: '#5b3a2e', attackRange: 1, windup: 0.6, cooldown: 1.2, boss: true },
   // Stage 2 boss — slow, tanky, hits hard. Body Size ~3x3
+  // Stage 3 boss — fast hunter: scythe sweeps, teleports behind you, turns invisible
+  reaper: { name: 'Hollow Reaper', speed: 2.4, dmg: 8, hp: 600, exp: 150, gauge: 0, skill: 'Reaper Sweep / Shadow Step / Veil / Bloodlust', radius: 1.2, color: '#1d2b2e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
   warden: { name: 'Abyss Warden', speed: 1.2, dmg: 7, hp: 320, exp: 100, gauge: 0, skill: 'Orb Nova / Abyss Beam / Bloodlust', radius: 1.6, color: '#2b2350', attackRange: 0, windup: 0, cooldown: 0, boss: true },
 };
 
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */
-export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden'];
+export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper'];
 
 /** Stage Phase Gauge, boss scaling and Dread Juggernaut skills. DMG = ATK × multiplier. */
 export const BOSS = {
@@ -82,6 +84,18 @@ export const WARDEN = {
   beam: { warn: 1.1, lockTime: 0.45, duration: 3, mult: 0.6, tick: 0.4, turnRate: 0.36, width: 0.8, cooldown: 8, range: 18, maxLen: 40 },
   // Bloodlust: Orb Nova becomes a non-stop spiral until death
   bloodlust: { hpFrac: 0.3, every: 0.22, arms: 4, spin: 0.33 },
+};
+
+/** Hollow Reaper (stage 3). */
+export const REAPER = {
+  // Skill 1: big half-circle scythe sweep in front of it
+  sweep: { radius: 4.5, mult: 1.0, windup: 0.75, recover: 0.4, cooldown: 1.6, triggerDist: 4.2 },
+  // Skill 2: fades out, reappears behind the player (opposite where they aim) and sweeps at once
+  step: { fade: 0.3, behind: 2.4, windup: 0.5, cooldown: 7, first: 4 },
+  // Skill 3: turns invisible until the player deals breakFrac of its max HP
+  veil: { breakFrac: 0.07, cooldown: 14, first: 8 },
+  // Bloodlust: Shadow Step far more often, moves faster
+  bloodlust: { hpFrac: 0.3, stepCooldown: 2.2, speedMult: 1.6 },
 };
 
 /** Spawn pacing (d = difficulty). Lower numbers = calmer. No regular spawns during a boss fight. */
