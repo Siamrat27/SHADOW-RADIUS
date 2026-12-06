@@ -125,6 +125,8 @@ export function damagePlayer(w: World, dmg: number, fromX: number, fromY: number
   return true;
 }
 
+let lastX = 0, lastY = 0, stride = 0;
+
 export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player) {
   const blink = p.iframes > 0 && Math.floor(performance.now() / 60) % 2 === 0;
   // dash cooldown ring
@@ -140,16 +142,78 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player) {
     ctx.strokeStyle = `rgba(160,245,255,${0.6 + 0.3 * pulse})`; ctx.lineWidth = 0.06;
     ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.35, 0, 7); ctx.stroke();
   }
+  // walk cycle from how far the player moved since the last frame
+  const moved = Math.hypot(p.x - lastX, p.y - lastY);
+  lastX = p.x; lastY = p.y;
+  if (moved > 0.001 && moved < 1) stride += moved * 9;
+  const now = performance.now() / 1000;
+  const ax = p.aimX, ay = p.aimY, sx = -ay, sy = ax, ang = Math.atan2(ay, ax);
+  const P = (f: number, s2: number): [number, number] => [p.x + ax * f + sx * s2, p.y + ay * f + sy * s2];
+  const dot = (q: [number, number], rad: number, col: string) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(q[0], q[1], rad, 0, 7); ctx.fill(); };
+  const dashing = p.dashT > 0;
+
+  // dash afterimages
+  if (dashing) {
+    const v = Math.hypot(p.dashVx, p.dashVy) || 1;
+    for (let i = 1; i <= 3; i++) {
+      ctx.globalAlpha = 0.18 / i;
+      dot([p.x - (p.dashVx / v) * 0.3 * i, p.y - (p.dashVy / v) * 0.3 * i], PR, '#8fd8ff');
+    }
+  }
   ctx.globalAlpha = blink ? 0.35 : 1;
   // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.28, PR, PR * 0.45, 0, 0, 7); ctx.fill();
-  // gun
-  ctx.strokeStyle = '#cfd8e6'; ctx.lineWidth = 0.16; ctx.lineCap = 'butt';
-  ctx.beginPath(); ctx.moveTo(p.x + p.aimX * 0.15, p.y + p.aimY * 0.15); ctx.lineTo(p.x + p.aimX * 0.62, p.y + p.aimY * 0.62); ctx.stroke();
-  // body
-  ctx.fillStyle = p.dashT > 0 ? '#bfe8ff' : '#3d8fe0';
-  ctx.beginPath(); ctx.arc(p.x, p.y, PR, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#0d2a4a'; ctx.lineWidth = 0.06; ctx.stroke();
-  ctx.fillStyle = '#9fd0ff'; ctx.beginPath(); ctx.arc(p.x + p.aimX * 0.13, p.y + p.aimY * 0.13, PR * 0.45, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.28, PR, PR * 0.45, 0, 0, 7); ctx.fill();
+  // boots stepping
+  const st = Math.sin(stride) * PR * 0.35;
+  for (const sd of [-1, 1]) dot(P(st * sd, PR * 0.38 * sd), PR * 0.2, '#1b2433');
+  // backpack
+  ctx.fillStyle = '#2a3a52';
+  ctx.save(); ctx.translate(...P(-PR * 0.62, 0)); ctx.rotate(ang);
+  ctx.fillRect(-PR * 0.28, -PR * 0.5, PR * 0.5, PR * 1.0);
+  ctx.fillStyle = '#7ee6ff'; ctx.fillRect(-PR * 0.2, -PR * 0.12, PR * 0.1, PR * 0.24); // status light
+  ctx.restore();
+  // armoured torso: wide across the shoulders
+  ctx.save();
+  ctx.shadowColor = '#4cc3ff'; ctx.shadowBlur = 8;
+  ctx.fillStyle = dashing ? '#bfe8ff' : '#2f78c4';
+  ctx.beginPath(); ctx.ellipse(p.x, p.y, PR * 0.72, PR * 1.02, ang, 0, 7); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#0a1f38'; ctx.lineWidth = 0.05;
+  ctx.beginPath(); ctx.ellipse(p.x, p.y, PR * 0.72, PR * 1.02, ang, 0, 7); ctx.stroke();
+  // shoulder pads
+  for (const sd of [-1, 1]) {
+    dot(P(-PR * 0.05, PR * 0.72 * sd), PR * 0.3, '#4f9be8');
+    ctx.strokeStyle = '#0a1f38'; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.arc(...P(-PR * 0.05, PR * 0.72 * sd), PR * 0.3, 0, 7); ctx.stroke();
+  }
+  // rifle held in both hands
+  const recoil = p.fireCd > 0 ? Math.max(0, p.fireCd * p.fireRate - 0.7) * 0.25 : 0;
+  const g0 = P(PR * 0.1 - recoil, PR * 0.18), g1 = P(PR * 1.75 - recoil, PR * 0.18);
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = '#151a22'; ctx.lineWidth = 0.13;
+  ctx.beginPath(); ctx.moveTo(...g0); ctx.lineTo(...P(PR * 1.15 - recoil, PR * 0.18)); ctx.stroke();
+  ctx.strokeStyle = '#9aa7b8'; ctx.lineWidth = 0.06;
+  ctx.beginPath(); ctx.moveTo(...P(PR * 1.1 - recoil, PR * 0.18)); ctx.lineTo(...g1); ctx.stroke();
+  ctx.fillStyle = '#7ee6ff'; ctx.beginPath(); ctx.arc(...P(PR * 0.7 - recoil, PR * 0.18), 0.03, 0, 7); ctx.fill(); // sight
+  // gloves on the grip and the foregrip
+  dot(P(PR * 0.45 - recoil, PR * 0.32), PR * 0.17, '#e0b48a');
+  dot(P(PR * 1.0 - recoil, PR * 0.22), PR * 0.16, '#e0b48a');
+  // muzzle flash right after a shot
+  if (p.fireCd * p.fireRate > 0.75) {
+    const mz = P(PR * 1.85, PR * 0.18), fl = 0.06 + 0.03 * Math.random();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    dot(mz, fl * 1.7, 'rgba(255,200,90,0.3)'); dot(mz, fl, '#fff3c0');
+    ctx.restore();
+  }
+  // helmet + visor facing the aim
+  const hp = P(PR * 0.08, 0);
+  dot(hp, PR * 0.5, '#d7e3f2');
+  ctx.strokeStyle = '#0a1f38'; ctx.lineWidth = 0.04; ctx.beginPath(); ctx.arc(hp[0], hp[1], PR * 0.5, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(80,100,130,0.6)'; ctx.lineWidth = 0.025;
+  ctx.beginPath(); ctx.moveTo(...P(-PR * 0.4, 0)); ctx.lineTo(...P(PR * 0.2, 0)); ctx.stroke(); // helmet ridge
+  ctx.save();
+  ctx.shadowColor = '#5fe0ff'; ctx.shadowBlur = 10;
+  ctx.strokeStyle = `rgba(110,235,255,${0.85 + 0.15 * Math.sin(now * 3)})`; ctx.lineWidth = 0.08; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(hp[0], hp[1], PR * 0.38, ang - 0.75, ang + 0.75); ctx.stroke();
+  ctx.restore();
   ctx.globalAlpha = 1;
 }
