@@ -161,7 +161,29 @@ export const TWINS = {
 };
 
 /** Game modes. Nightmare unlocks after clearing Stage 5 in Normal once (checked on the server). */
-export type GameMode = 'normal' | 'nightmare';
+export type GameMode = 'normal' | 'nightmare' | 'bossrush';
+
+/**
+ * Boss Rush: the five bosses back to back, no regular monsters and no level-ups.
+ * Before each boss your build is set to `presets[i]` — about what a Normal run has by then, a little under,
+ * so it isn't a walkover. HP carries over: after a boss you get back `heal` of max HP (plus any max HP the next preset adds).
+ */
+export const BOSS_RUSH = {
+  break: 4, // s between bosses
+  heal: 0.4,
+  presets: [
+    { maxHp: 22, dmg: 3, fireRate: 3.6, speed: 3.3, multishot: 1, pierce: 0, vision: 10, dashCooldown: 1.5, bulletSpeed: 12, bulletRange: 13 }, // Juggernaut
+    { maxHp: 25, dmg: 4, fireRate: 3.6, speed: 3.3, multishot: 2, pierce: 0, vision: 12, dashCooldown: 1.2, bulletSpeed: 15, bulletRange: 15 }, // Warden
+    { maxHp: 28, dmg: 5, fireRate: 4.0, speed: 3.6, multishot: 2, pierce: 1, vision: 12, dashCooldown: 1.2, bulletSpeed: 15, bulletRange: 15 }, // Reaper
+    { maxHp: 31, dmg: 5, fireRate: 4.8, speed: 3.9, multishot: 2, pierce: 1, vision: 14, dashCooldown: 1.0, bulletSpeed: 15, bulletRange: 15 }, // Eclipse Twins
+    { maxHp: 34, dmg: 6, fireRate: 5.2, speed: 4.2, multishot: 3, pierce: 2, vision: 16, dashCooldown: 1.0, bulletSpeed: 18.8, bulletRange: 17 }, // Lantern Wraith
+  ],
+};
+
+/** Boss Rush score: 1000 per boss beaten, plus a speed bonus (1200 − seconds) for clearing all of them. Same formula on the server. */
+export function rushScore(bosses: number, seconds: number, cleared: boolean): number {
+  return bosses * 1000 + (cleared ? Math.max(0, 1200 - Math.floor(seconds)) : 0);
+}
 export const NIGHTMARE = {
   monsterMult: 1.5, // regular monsters: HP, ATK, EXP (not speed)
   bossMult: 2, // bosses: HP, ATK, EXP (not speed)

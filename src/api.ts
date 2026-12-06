@@ -40,10 +40,10 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
   return data as T;
 }
 
-export interface Me { username: string; is_admin?: boolean; nightmare_unlocked?: boolean; best_stage?: number; best_nightmare?: number; best_score: number; games: number; rank: number; }
+export interface Me { username: string; is_admin?: boolean; nightmare_unlocked?: boolean; best_stage?: number; best_nightmare?: number; best_bossrush?: number; best_score: number; games: number; rank: number; }
 export interface Captcha { id: string; question: string; }
 export interface LeaderRow { rank: number; username: string; score: number; kills: number; level: number; duration_s: number; stage?: number; created_at: string; }
-export type Mode = 'normal' | 'nightmare';
+export type Mode = 'normal' | 'nightmare' | 'bossrush';
 
 export const api = {
   get token() { return localStorage.getItem(TOKEN_KEY); },

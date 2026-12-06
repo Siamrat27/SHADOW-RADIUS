@@ -9,7 +9,7 @@ import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateB
 import { Card, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  BOSS, DIFFICULTY, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
+  BOSS, BOSS_ROSTER, BOSS_RUSH, DIFFICULTY, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
@@ -19,6 +19,8 @@ import { Acid, Banner, FloatText, Particle, Point, Summon, World, clamp, rand } 
 export interface GameStats {
   /** Run ended from the pause menu instead of by dying. */
   surrendered?: boolean;
+  /** Boss Rush: every boss beaten. */
+  cleared?: boolean;
   exp: number;
   kills: number;
   level: number;
@@ -63,6 +65,9 @@ export class Game implements World {
   stage = 1;
   gauge = 0;
   readonly nightmare: boolean;
+  readonly rush: boolean;
+  /** Boss Rush: seconds until the next boss (or until the win screen after the last one). */
+  private rushBreak = 0;
   boss: Monster | null = null;
   summon: Summon | null = null;
   shake = 0;
@@ -93,6 +98,7 @@ export class Game implements World {
 
   constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks, readonly mode: GameMode = 'normal', readonly dev: DevOptions | null = null) {
     this.nightmare = mode === 'nightmare';
+    this.rush = mode === 'bossrush';
     this.ctx = canvas.getContext('2d')!;
     this.input = new Input(canvas);
     window.addEventListener('resize', this.resize);
@@ -100,6 +106,7 @@ export class Game implements World {
     this.resize();
     this.zoom = this.targetZoom();
     if (dev) this.applyDev(dev);
+    else if (this.rush) { this.rushBuild(); startBossSummon(this); }
     else for (let i = 0; i < 6; i++) this.spawn('zombie');
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
@@ -115,7 +122,21 @@ export class Game implements World {
   }
 
   get stats(): GameStats {
-    return { exp: this.exp, kills: this.kills, level: this.level, seconds: Math.floor(this.elapsed), score: computeScore(this.exp, this.elapsed), stage: this.stage, mode: this.mode };
+    const cleared = this.rush && this.stage > BOSS_ROSTER.length;
+    const score = this.rush ? rushScore(this.stage - 1, this.elapsed, cleared) : computeScore(this.exp, this.elapsed);
+    return { exp: this.exp, kills: this.kills, level: this.level, seconds: Math.floor(this.elapsed), score, stage: this.stage, mode: this.mode, ...(cleared ? { cleared } : {}) };
+  }
+
+  /** Boss Rush: set the build for the boss of the current stage; HP carries over with a partial heal. */
+  private rushBuild() {
+    const p = this.p, before = p.maxHp, first = this.stage === 1;
+    Object.assign(p, BOSS_RUSH.presets[Math.min(this.stage, BOSS_RUSH.presets.length) - 1]);
+    if (first) { p.hp = p.maxHp; return; }
+    const gain = Math.max(0, p.maxHp - before) + p.maxHp * BOSS_RUSH.heal;
+    const hp0 = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + gain);
+    this.addText(p.x, p.y - 1.1, `+${Math.ceil(p.hp - hp0)} HP · POWER UP`, '#7dffb0');
+    for (let i = 0; i < 16; i++) this.burst(p.x, p.y, '#7dffb0', 1);
   }
 
   /** Ends the run now (pause menu "give up"): reported like a death, so the score is still saved. */
@@ -300,13 +321,18 @@ export class Game implements World {
       const d = this.difficulty();
       const bossPhase = !!(this.boss || this.summon);
       this.spawnTimer -= dt;
-      if (this.spawnTimer <= 0 && !bossPhase) {
+      if (this.spawnTimer <= 0 && !bossPhase && !this.rush) {
         this.spawnTimer = SPAWN.interval(d);
         const maxAlive = SPAWN.maxAlive(d);
         const batch = SPAWN.batch(d);
         for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(pickKind(this.elapsed, d, this.stage));
       }
-      if (!bossPhase && this.gauge >= gaugeNeed(this.stage)) startBossSummon(this);
+      if (!bossPhase && !this.rush && this.gauge >= gaugeNeed(this.stage)) startBossSummon(this);
+      if (this.rush && this.rushBreak > 0 && (this.rushBreak -= dt) <= 0) {
+        if (this.stage > BOSS_ROSTER.length) { this.state = 'over'; this.monsters.forEach(silence); this.cb.onGameOver(this.stats); return; }
+        this.rushBuild();
+        startBossSummon(this);
+      }
       updateSummon(this, dt);
 
       this.lightCap = Infinity;
@@ -444,11 +470,11 @@ export class Game implements World {
     if (m.kind === 'wisp') { for (let i = 0; i < 8; i++) this.burst(m.x, m.y, '#bfe8ff', 1); audio.sfx('kill', 0.05); return; } // no kill / EXP / drop
     this.kills++;
     this.exp += m.expValue;
-    this.levelExp += m.expValue;
-    this.addText(m.x, m.y - 0.3, '+' + m.expValue + ' EXP', '#7dffb0');
+    if (!this.rush) this.levelExp += m.expValue; // no level-ups in Boss Rush
+    if (!this.rush) this.addText(m.x, m.y - 0.3, '+' + m.expValue + ' EXP', '#7dffb0');
     for (let i = 0; i < 14; i++) this.burst(m.x, m.y, m.def.color, 1);
     audio.sfx('kill', 0.05);
-    if (m.def.boss) onBossKilled(this, m);
+    if (m.def.boss) { onBossKilled(this, m); if (this.rush) this.rushBreak = BOSS_RUSH.break; }
     else if (Math.random() < DROPS.chance) {
       // no healing items in Nightmare
       const kinds: DropKind[] = this.nightmare ? ['shield', 'haste'] : ['heal', 'shield', 'haste'];
@@ -711,8 +737,13 @@ export class Game implements World {
     ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'left';
     ctx.fillText(`HP ${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`, pad + 6, pad + 9);
     const need = expToNext(this.level);
-    bar(ctx, pad, pad + 26, bw, 14, this.levelExp / need, '#3fd17a', '#0f2a1a');
-    ctx.fillText(`Lv ${this.level}  ·  ${this.levelExp} / ${need} EXP`, pad + 6, pad + 33);
+    if (this.rush) { // no levels in Boss Rush: show how far through the roster you are
+      bar(ctx, pad, pad + 26, bw, 14, (this.stage - 1) / BOSS_ROSTER.length, '#8a5cff', '#1a1030');
+      ctx.fillText(`⚔ BOSS RUSH  ·  ${Math.min(this.stage - 1, BOSS_ROSTER.length)} / ${BOSS_ROSTER.length}`, pad + 6, pad + 33);
+    } else {
+      bar(ctx, pad, pad + 26, bw, 14, this.levelExp / need, '#3fd17a', '#0f2a1a');
+      ctx.fillText(`Lv ${this.level}  ·  ${this.levelExp} / ${need} EXP`, pad + 6, pad + 33);
+    }
 
     // stage gauge / boss HP (top center)
     ctx.textAlign = 'center';
@@ -743,6 +774,13 @@ export class Game implements World {
       ctx.fillStyle = blink ? '#ff4d5e' : '#fff';
       ctx.fillText('⚠ BOSS SUMMONING ⚠', w / 2, gy + 4);
       bar(ctx, gx, gy + 13, gw, 16, 1, '#ff4d5e', '#2a0a10');
+    } else if (this.rush) {
+      const done = this.stage > BOSS_ROSTER.length;
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillText(done ? '⚔ BOSS RUSH CLEARED ⚔' : `⚔ BOSS RUSH · ${this.stage - 1} / ${BOSS_ROSTER.length}`, w / 2, gy + 4);
+      bar(ctx, gx, gy + 13, gw, 16, (this.stage - 1) / BOSS_ROSTER.length, '#e0a020', '#2a1e08');
+      ctx.fillStyle = '#fff';
+      ctx.fillText(done ? 'ชนะแล้ว!' : `บอสตัวต่อไปใน ${Math.max(0, this.rushBreak).toFixed(1)}s`, w / 2, gy + 21);
     } else {
       const f = this.gauge / gaugeNeed(this.stage);
       ctx.fillStyle = '#ffd27a';
@@ -768,7 +806,7 @@ export class Game implements World {
     ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = '#fff';
     ctx.fillText(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, w / 2 - 70, infoY);
     ctx.fillStyle = '#ffd27a';
-    ctx.fillText(`SCORE ${computeScore(this.exp, this.elapsed).toLocaleString()}`, w / 2 + 50, infoY);
+    ctx.fillText(`SCORE ${this.stats.score.toLocaleString()}`, w / 2 + 50, infoY);
 
     // minimap
     const mm = Math.min(140, w * 0.2), mx = w - mm - pad, my = pad;

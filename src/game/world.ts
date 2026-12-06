@@ -23,6 +23,8 @@ export interface World {
   stage: number;
   /** Nightmare mode: tougher monsters, no healing. */
   nightmare: boolean;
+  /** Boss Rush: bosses back to back, no regular monsters. */
+  rush: boolean;
   gauge: number;
   boss: Monster | null;
   summon: Summon | null;

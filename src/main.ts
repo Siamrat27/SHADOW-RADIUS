@@ -3,7 +3,7 @@ import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
 import { Game, GameStats } from './game/game';
-import { BOSS, BOSS_ROSTER, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
+import { BOSS, BOSS_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 
@@ -131,7 +131,7 @@ function menu() {
   let account: string;
   if (session?.kind === 'user') {
     const m = session.me;
-    who = `<p class="who">เล่นในชื่อ <b>${esc(m.username)}</b> · Best <b>${m.best_score.toLocaleString()}</b>${m.games ? ` · อันดับ <b>#${m.rank}</b>` : ''}${m.best_nightmare ? ` · ☠ <b>${m.best_nightmare.toLocaleString()}</b>` : ''}</p>`;
+    who = `<p class="who">เล่นในชื่อ <b>${esc(m.username)}</b> · Best <b>${m.best_score.toLocaleString()}</b>${m.games ? ` · อันดับ <b>#${m.rank}</b>` : ''}${m.best_nightmare ? ` · ☠ <b>${m.best_nightmare.toLocaleString()}</b>` : ''}${m.best_bossrush ? ` · ⚔ <b>${m.best_bossrush.toLocaleString()}</b>` : ''}</p>`;
     account = `
       <div class="row">
         <button data-act="board">🏆 Leaderboard</button>
@@ -184,11 +184,11 @@ function modeSelect() {
   const unlocked = !!m?.nightmare_unlocked;
   const pct = (k: number) => `+${Math.round((k - 1) * 100)}%`;
   const best = m?.best_stage ?? 0;
-  const guestLock = `
-      <div class="mode-card nightmare locked">
+  const guestLock = (cls: string, name: string) => `
+      <div class="mode-card ${cls} locked">
         <div class="mode-art"><span class="mode-icon">🔒</span></div>
         <div class="mode-body">
-          <span class="mode-name">NIGHTMARE</span>
+          <span class="mode-name">${name}</span>
           <span class="mode-sub">สำหรับสมาชิกเท่านั้น</span>
           <p class="lock-hint"><b>Login เพื่อเล่นโหมดนี้</b><br><span class="muted small">แล้วผ่าน Stage 5 ในโหมด Normal 1 ครั้งเพื่อปลดล็อก</span></p>
           <div class="lock-actions">
@@ -197,7 +197,33 @@ function modeSelect() {
           </div>
         </div>
       </div>`;
-  const nightmare = !m ? guestLock : unlocked ? `
+  const progressLock = (cls: string, name: string) => `
+      <div class="mode-card ${cls} locked">
+        <div class="mode-art"><span class="mode-icon">🔒</span></div>
+        <div class="mode-body">
+          <span class="mode-name">${name}</span>
+          <span class="mode-sub">ยังไม่ปลดล็อก</span>
+          <p class="lock-hint">ผ่าน <b>Stage 5</b> ในโหมด Normal 1 ครั้ง เพื่อปลดล็อก</p>
+          <div class="lock-progress"><i style="width:${Math.min(100, (best / 6) * 100)}%"></i></div>
+          <span class="lock-best">ดีที่สุดตอนนี้: Stage ${best || '-'} / 6</span>
+        </div>
+      </div>`;
+  const bossrush = !m ? guestLock('bossrush', 'BOSS RUSH') : unlocked ? `
+      <button class="mode-card bossrush" data-mode="bossrush">
+        <div class="mode-art"><span class="mode-icon">⚔</span></div>
+        <div class="mode-body">
+          <span class="mode-name">BOSS RUSH</span>
+          <span class="mode-sub">สู้บอสทั้ง ${BOSS_ROSTER.length} ตัวติดกัน ไม่มีพัก</span>
+          <ul>
+            <li><b>ไม่มีมอนสเตอร์ทั่วไป</b> · ไม่ต้องเก็บเลเวล</li>
+            <li>ค่าพลังปรับให้อัตโนมัติก่อนบอสแต่ละตัว</li>
+            <li>HP ต่อเนื่อง · ฟื้น <b>${BOSS_RUSH.heal * 100}%</b> หลังล้มบอสแต่ละตัว</li>
+            <li>ล้มครบ ${BOSS_ROSTER.length} ตัว = จบ · ยิ่งเร็วยิ่งได้คะแนน</li>
+          </ul>
+          <span class="mode-cta">ท้าบอส ▶</span>
+        </div>
+      </button>` : progressLock('bossrush', 'BOSS RUSH');
+  const nightmare = !m ? guestLock('nightmare', 'NIGHTMARE') : unlocked ? `
       <button class="mode-card nightmare" data-mode="nightmare">
         <div class="mode-art"><span class="mode-icon">☠</span><i class="drip"></i><i class="drip d2"></i><i class="drip d3"></i></div>
         <div class="mode-body">
@@ -211,17 +237,7 @@ function modeSelect() {
           </ul>
           <span class="mode-cta">เข้าสู่ฝันร้าย ▶</span>
         </div>
-      </button>` : `
-      <div class="mode-card nightmare locked">
-        <div class="mode-art"><span class="mode-icon">🔒</span></div>
-        <div class="mode-body">
-          <span class="mode-name">NIGHTMARE</span>
-          <span class="mode-sub">ยังไม่ปลดล็อก</span>
-          <p class="lock-hint">ผ่าน <b>Stage 5</b> ในโหมด Normal 1 ครั้ง เพื่อปลดล็อก</p>
-          <div class="lock-progress"><i style="width:${Math.min(100, (best / 6) * 100)}%"></i></div>
-          <span class="lock-best">ดีที่สุดตอนนี้: Stage ${best || '-'} / 6</span>
-        </div>
-      </div>`;
+      </button>` : progressLock('nightmare', 'NIGHTMARE');
   show(`
     <div class="modes">
       <h2 class="modes-title">เลือกโหมด</h2>
@@ -235,19 +251,20 @@ function modeSelect() {
               <li>มอนสเตอร์และบอสค่าพลังปกติ</li>
               <li>ชนะบอสแล้ว <b>ฟื้น HP เต็ม</b></li>
               <li>มีการ์ด First Aid ช่วยฟื้น HP</li>
-              <li>ผ่าน Stage 5 เพื่อปลดล็อก Nightmare</li>
+              <li>ผ่าน Stage 5 เพื่อปลดล็อก Nightmare และ Boss Rush</li>
             </ul>
             <span class="mode-cta">เริ่มเล่น ▶</span>
           </div>
         </button>
         ${nightmare}
+        ${bossrush}
       </div>
       <button class="ghost modes-back" data-act="back">← กลับเมนู</button>
     </div>`);
   ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => startGame(b.dataset.mode as GameMode)));
   $('[data-act=back]').addEventListener('click', menu);
-  ui.querySelector('.lock-actions [data-act=login]')?.addEventListener('click', () => authForm('login'));
-  ui.querySelector('.lock-actions [data-act=register]')?.addEventListener('click', () => authForm('register'));
+  ui.querySelectorAll('.lock-actions [data-act=login]').forEach((b) => b.addEventListener('click', () => authForm('login')));
+  ui.querySelectorAll('.lock-actions [data-act=register]').forEach((b) => b.addEventListener('click', () => authForm('register')));
 }
 
 // ------------------------------------------------------------------ auth
@@ -382,7 +399,9 @@ function devMenu() {
 // ------------------------------------------------------------------ leaderboard
 async function leaderboard(mode: GameMode = 'normal') {
   const fromGameOver = !!game && !!lastStats;
-  const tabs = `<div class="tabs">${(['normal', 'nightmare'] as GameMode[]).map((t) => `<button class="${t === mode ? 'sel' : ''}" data-tab="${t}">${t === 'normal' ? 'Normal' : '☠ Nightmare'}</button>`).join('')}</div>`;
+  const label: Record<GameMode, string> = { normal: 'Normal', nightmare: '☠ Nightmare', bossrush: '⚔ Boss Rush' };
+  const tabs = `<div class="tabs">${(['normal', 'nightmare', 'bossrush'] as GameMode[]).map((t) => `<button class="${t === mode ? 'sel' : ''}" data-tab="${t}">${label[t]}</button>`).join('')}</div>`;
+  const rush = mode === 'bossrush';
   const wireTabs = () => ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => leaderboard(b.dataset.tab as GameMode)));
   if (!fromGameOver) backdrop();
   const back = () => (fromGameOver && lastStats ? gameOverScreen(lastStats) : menu());
@@ -395,10 +414,12 @@ async function leaderboard(mode: GameMode = 'normal') {
         <h2>🏆 Leaderboard</h2>
         ${tabs}
         ${rows.length ? `<table>
-          <tr><th>#</th><th>ผู้เล่น</th><th>คะแนน</th><th>Stage</th><th>เวลา</th><th>Kills</th><th>Lv</th></tr>
-          ${rows.map((r) => `<tr class="${r.username === me ? 'me' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td>${esc(r.username)}</td><td><b>${r.score.toLocaleString()}</b></td><td>${r.stage ?? '-'}</td><td>${fmtTime(r.duration_s)}</td><td>${r.kills}</td><td>${r.level}</td></tr>`).join('')}
+          ${rush ? '<tr><th>#</th><th>ผู้เล่น</th><th>คะแนน</th><th>บอสที่ล้ม</th><th>เวลา</th></tr>' : '<tr><th>#</th><th>ผู้เล่น</th><th>คะแนน</th><th>Stage</th><th>เวลา</th><th>Kills</th><th>Lv</th></tr>'}
+          ${rows.map((r) => `<tr class="${r.username === me ? 'me' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td>${esc(r.username)}</td><td><b>${r.score.toLocaleString()}</b></td>${rush
+            ? `<td>${r.kills >= BOSS_ROSTER.length ? '✔ ' : ''}${r.kills} / ${BOSS_ROSTER.length}</td><td>${fmtTime(r.duration_s)}</td>`
+            : `<td>${r.stage ?? '-'}</td><td>${fmtTime(r.duration_s)}</td><td>${r.kills}</td><td>${r.level}</td>`}</tr>`).join('')}
         </table>` : '<p class="muted">ยังไม่มีใครทำคะแนน เป็นคนแรกเลย!</p>'}
-        <p class="muted small">คะแนน = EXP × 10 + วินาทีที่รอด · แสดงคะแนนดีที่สุดของแต่ละคน</p>
+        <p class="muted small">${rush ? `คะแนน = บอสที่ล้ม × 1,000 + (ถ้าล้มครบ) โบนัสความเร็ว 1,200 − วินาที` : 'คะแนน = EXP × 10 + วินาทีที่รอด'} · แสดงคะแนนดีที่สุดของแต่ละคน</p>
         <button data-act="back">← กลับ</button>
       </div>`, fromGameOver ? 'dim' : '');
   } catch (e) {
@@ -465,7 +486,7 @@ function settingsMenu() {
 
 function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
   if (dev && !isAdmin()) dev = null;
-  if (mode === 'nightmare' && !dev && !(session?.kind === 'user' && session.me.nightmare_unlocked)) mode = 'normal';
+  if ((mode === 'nightmare' || mode === 'bossrush') && !dev && !(session?.kind === 'user' && session.me.nightmare_unlocked)) mode = 'normal';
   currentDev = dev;
   currentMode = mode;
   justUnlocked = false;
@@ -542,23 +563,28 @@ function gameOverScreen(s: GameStats) {
   else if (submitState.status === 'saving') saveLine = `<p class="muted">กำลังบันทึกคะแนน…</p>`;
   else if (submitState.status === 'saved' && session?.kind === 'user') {
     const m = session.me;
-    saveLine = s.mode === 'nightmare'
+    saveLine = s.mode === 'bossrush'
+      ? `<p class="ok">✓ บันทึกแล้ว · ⚔ Best ${(m.best_bossrush ?? 0).toLocaleString()}${s.score >= (m.best_bossrush ?? 0) ? ' · <b>NEW BEST!</b>' : ''}</p>`
+      : s.mode === 'nightmare'
       ? `<p class="ok">✓ บันทึกแล้ว · ☠ Best ${(m.best_nightmare ?? 0).toLocaleString()}${s.score >= (m.best_nightmare ?? 0) ? ' · <b>NEW BEST!</b>' : ''}</p>`
       : `<p class="ok">✓ บันทึกแล้ว · Best ${m.best_score.toLocaleString()} · อันดับ #${m.rank}${s.score >= m.best_score ? ' · <b>NEW BEST!</b>' : ''}</p>`;
     if (justUnlocked) saveLine += `<p class="unlock">☠ ปลดล็อกโหมด NIGHTMARE แล้ว!</p>`;
   } else saveLine = `<p class="error">${esc(submitState.msg ?? 'บันทึกไม่สำเร็จ')}</p>`;
   show(`
     <div class="card gameover">
-      <h2>${s.surrendered ? 'SURRENDERED' : 'YOU DIED'}</h2>
-      ${s.mode === 'nightmare' ? '<p class="nm-tag">☠ NIGHTMARE</p>' : ''}
+      <h2${s.cleared ? ' class="win"' : ''}>${s.cleared ? 'BOSS RUSH CLEARED' : s.surrendered ? 'SURRENDERED' : 'YOU DIED'}</h2>
+      ${s.mode === 'nightmare' ? '<p class="nm-tag">☠ NIGHTMARE</p>' : s.mode === 'bossrush' ? '<p class="nm-tag rush">⚔ BOSS RUSH</p>' : ''}
       <div class="score">${s.score.toLocaleString()}</div>
-      <div class="stats">
+      ${s.mode === 'bossrush' ? `<div class="stats">
+        <div><b>${s.stage - 1} / ${BOSS_ROSTER.length}</b><small>บอสที่ล้ม</small></div>
+        <div><b>${fmtTime(s.seconds)}</b><small>เวลา</small></div>
+      </div>` : `<div class="stats">
         <div><b>${fmtTime(s.seconds)}</b><small>เวลารอด</small></div>
         <div><b>${s.kills}</b><small>Kills</small></div>
         <div><b>${s.exp}</b><small>EXP</small></div>
         <div><b>${s.level}</b><small>Level</small></div>
         <div><b>${s.stage}</b><small>Stage</small></div>
-      </div>
+      </div>`}
       ${saveLine}
       <button class="play" data-act="again"><span>↻</span> PLAY AGAIN</button>
       <div class="row">
