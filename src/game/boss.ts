@@ -4,7 +4,7 @@
 //   Stage 3 — Hollow Reaper:    see reaper.ts
 //   Stage 4 — Eclipse Twins:    see twins.ts (two bodies, one HP pool on Sol)
 // After the roster ends it loops with stronger stats.
-import { audio } from '../audio';
+import { type TrackName, audio } from '../audio';
 import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, NIGHTMARE, REAPER, TWINS, WARDEN } from './config';
 import { drawLuna, drawSol, spawnLuna, updateLuna, updateSol } from './twins';
 import { fxDecal, fxFlash, fxGhost, fxIntro, fxRing, fxSlash } from './bossfx';
@@ -51,8 +51,11 @@ export function startBossSummon(w: World) {
   w.shake = 1.2;
   w.banner = { text: '⚠ BOSS ⚠', sub: `STAGE ${w.stage} · ${(MONSTERS[kind].title ?? MONSTERS[kind].name).toUpperCase()}`, color: '#ff4d5e', life: 3 };
   audio.sfx('warning');
-  audio.music('boss');
+  audio.music(BOSS_THEME[kind]);
 }
+
+/** Each boss has its own theme song. */
+const BOSS_THEME: Record<BossKind, TrackName> = { juggernaut: 'juggernaut', warden: 'warden', reaper: 'reaper', sol: 'twins' };
 
 /** Counts the summoning circle down and brings the boss in when it finishes. */
 export function updateSummon(w: World, dt: number) {
@@ -129,6 +132,7 @@ export function updateBoss(w: World, m: Monster, dt: number) {
     w.shake = 0.6;
     audio.sfx('roar');
   }
+  if (!m.link) audio.intense = m.enraged; // Bloodlust adds a layer to the theme
   bossAura(w, m);
   if (m.kind === 'warden') updateWarden(w, m, dt);
   else if (m.kind === 'reaper') updateReaper(w, m, dt);
