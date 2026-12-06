@@ -6,7 +6,7 @@ import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateB
 import { Card, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  DIFFICULTY, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
+  DIFFICULTY, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
@@ -52,6 +52,8 @@ export class Game implements World {
   p: Player = createPlayer();
   monsters: Monster[] = [];
   acids: Acid[] = [];
+  /** Items on the ground. */
+  private drops: { x: number; y: number; kind: DropKind; t: number }[] = [];
   particles: Particle[] = [];
   stage = 1;
   gauge = 0;
@@ -287,6 +289,7 @@ export class Game implements World {
       this.updateAcid(dt);
     }
     this.updateBullets(dt);
+    this.updateDrops(dt);
     this.updateFx(dt);
     if (this.dev) {
       if (this.boss && this.boss !== this.seenBoss) {
@@ -365,6 +368,30 @@ export class Game implements World {
     });
   }
 
+  private updateDrops(dt: number) {
+    const p = this.p;
+    this.drops = this.drops.filter((d) => {
+      d.t -= dt;
+      if (Math.hypot(d.x - p.x, d.y - p.y) <= DROPS.pickup) {
+        if (d.kind === 'heal') {
+          const before = p.hp;
+          p.hp = Math.min(p.maxHp, p.hp + DROPS.heal);
+          this.addText(p.x, p.y - 0.8, `+${Math.ceil(p.hp - before)} HP`, '#7dffb0');
+        } else if (d.kind === 'shield') {
+          p.shieldT = DROPS.shield;
+          this.addText(p.x, p.y - 0.8, `SHIELD ${DROPS.shield}s`, '#8ff4ff');
+        } else {
+          p.hasteT = DROPS.haste.time;
+          this.addText(p.x, p.y - 0.8, `SPEED +${Math.round((DROPS.haste.mult - 1) * 100)}%`, '#ffd23c');
+        }
+        this.burst(d.x, d.y, DROP_STYLE[d.kind].color, 12);
+        audio.sfx('pickup');
+        return false;
+      }
+      return d.t > 0;
+    });
+  }
+
   private updateFx(dt: number) {
     this.shake = Math.max(0, this.shake - dt);
     this.particles = this.particles.filter((q) => {
@@ -383,6 +410,11 @@ export class Game implements World {
     for (let i = 0; i < 14; i++) this.burst(m.x, m.y, m.def.color, 1);
     audio.sfx('kill', 0.05);
     if (m.def.boss) onBossKilled(this, m);
+    else if (Math.random() < DROPS.chance) {
+      // no healing items in Nightmare
+      const kinds: DropKind[] = this.nightmare ? ['shield', 'haste'] : ['heal', 'shield', 'haste'];
+      this.drops.push({ x: m.x, y: m.y, kind: kinds[Math.floor(Math.random() * kinds.length)], t: DROPS.life });
+    }
     else if (!this.boss && !this.summon) this.gauge = Math.min(gaugeNeed(this.stage), this.gauge + m.def.gauge);
     while (this.levelExp >= expToNext(this.level)) {
       this.levelExp -= expToNext(this.level);
@@ -424,6 +456,21 @@ export class Game implements World {
       if (!visible(a.x, a.y)) continue;
       ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(a.x, a.y, a.radius, 0, 7); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(a.x - a.radius * 0.2, a.y - a.radius * 0.2, a.radius * 0.4, 0, 7); ctx.fill();
+    }
+
+    // item drops
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const d of this.drops) {
+      if (!visible(d.x, d.y)) continue;
+      if (d.t < 3 && Math.floor(d.t * 8) % 2 === 0) continue; // blink before vanishing
+      const st = DROP_STYLE[d.kind], bob = Math.sin(performance.now() / 250 + d.x) * 0.08;
+      const g = ctx.createRadialGradient(d.x, d.y + bob, 0.05, d.x, d.y + bob, 0.7);
+      g.addColorStop(0, st.glow); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(d.x, d.y + bob, 0.7, 0, 7); ctx.fill();
+      ctx.strokeStyle = st.color; ctx.lineWidth = 0.05;
+      ctx.beginPath(); ctx.arc(d.x, d.y + bob, 0.36, 0, 7); ctx.stroke();
+      ctx.font = '0.45px system-ui, sans-serif'; ctx.fillStyle = '#fff';
+      ctx.fillText(st.icon, d.x, d.y + bob + 0.02);
     }
 
     if (this.summon) drawSummon(ctx, this.summon);
@@ -565,6 +612,17 @@ export class Game implements World {
       ctx.fillStyle = '#ff4d5e'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'left';
       ctx.fillText('☠ NIGHTMARE', pad, pad + 72);
     }
+    // active item buffs
+    let bx = pad - 8 + (this.nightmare ? 126 : 0);
+    for (const [t, max, kind] of [[p.shieldT, DROPS.shield, 'shield'], [p.hasteT, DROPS.haste.time, 'haste']] as [number, number, DropKind][]) {
+      if (t <= 0) continue;
+      const st = DROP_STYLE[kind];
+      panel(ctx, bx, pad + 60, 74, 22);
+      ctx.fillStyle = st.color; ctx.fillRect(bx + 4, pad + 78, 66 * (t / max), 2);
+      ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
+      ctx.fillText(`${st.icon} ${t.toFixed(1)}s`, bx + 8, pad + 71);
+      bx += 80;
+    }
     panel(ctx, pad - 8, pad - 8, bw + 16, 64);
     bar(ctx, pad, pad, bw, 18, p.hp / p.maxHp, '#e5484d', '#3a1214');
     ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'left';
@@ -683,6 +741,12 @@ export class Game implements World {
     lines.forEach((l, i) => { ctx.fillStyle = i === 2 ? '#9aa' : '#eee'; ctx.fillText(l, x + 10, y + 30 + i * 18); });
   }
 }
+
+const DROP_STYLE: Record<DropKind, { icon: string; color: string; glow: string }> = {
+  heal: { icon: '❤', color: '#ff6b7a', glow: 'rgba(255,90,110,0.55)' },
+  shield: { icon: '🛡', color: '#8ff4ff', glow: 'rgba(120,230,255,0.5)' },
+  haste: { icon: '👟', color: '#ffd23c', glow: 'rgba(255,210,60,0.5)' },
+};
 
 function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = 'rgba(8,10,16,0.65)';

@@ -20,6 +20,17 @@ export const PLAYER_BASE = {
   pierce: 0,
 };
 
+/** Item drops from regular monsters killed by the player (not bosses, not self-destructing Bombers). */
+export type DropKind = 'heal' | 'shield' | 'haste';
+export const DROPS = {
+  chance: 0.03,
+  life: 15, // s on the ground before it fades (blinks the last 3 s)
+  pickup: 0.75, // tiles
+  heal: 5, // HP (not offered in Nightmare: no healing)
+  shield: 10, // s of blocking every hit (Eclipse Burst still goes through)
+  haste: { time: 5, mult: 1.5 },
+};
+
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
 export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 5, speed: 22, range: 22, size: 0.4 };
 
@@ -71,7 +82,10 @@ export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol']
 /** Stage Phase Gauge, boss scaling and Dread Juggernaut skills. DMG = ATK × multiplier. */
 export const BOSS = {
   gaugeBase: 30, // gauge points to fill in stage 1 (~55 s of zombie kills)
-  gaugeGrowth: 0.4, // +40% gauge needed per stage
+  // gauge needed = gaugeBase × (1 + gaugeGrowth·n + gaugeCurve·n²), n = stage − 1. Grows faster each stage
+  // because the player kills faster and more as the build gets stronger: 30, 78, 144, 228, 330, 450 …
+  gaugeGrowth: 1.3,
+  gaugeCurve: 0.3,
   hpGrowth: 0.6, // +60% HP each time the roster loops
   atkGrowth: 2, // +2 ATK each time the roster loops
   expGrowth: 50,

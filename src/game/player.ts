@@ -1,7 +1,7 @@
 // The player: stats, movement, dash, shooting, taking damage and drawing.
 import { audio } from '../audio';
 import type { PlayerStats } from './card';
-import { BRUTE_KNOCKBACK, MAP_SIZE, PLAYER_BASE, PLAYER_SKILL, START } from './config';
+import { BRUTE_KNOCKBACK, DROPS, MAP_SIZE, PLAYER_BASE, PLAYER_SKILL, START } from './config';
 import type { Input } from './input';
 import { PR, World, clamp, rand } from './world';
 
@@ -11,6 +11,8 @@ export interface Player extends PlayerStats {
   dashCd: number; dashT: number; dashVx: number; dashVy: number;
   /** Rail Cannon (E) cooldown left, seconds. */
   skillCd: number;
+  /** Item buffs: seconds left of the shield and of the speed boost. */
+  shieldT: number; hasteT: number;
   kbT: number; kbVx: number; kbVy: number;
   aimX: number; aimY: number;
 }
@@ -25,7 +27,7 @@ export function createPlayer(): Player {
     maxHp: PLAYER_BASE.hp, speed: PLAYER_BASE.speed, dmg: PLAYER_BASE.dmg, fireRate: PLAYER_BASE.fireRate,
     bulletSpeed: PLAYER_BASE.bulletSpeed, bulletRange: PLAYER_BASE.bulletRange, vision: PLAYER_BASE.vision,
     dashCooldown: PLAYER_BASE.dashCooldown, multishot: PLAYER_BASE.multishot, pierce: PLAYER_BASE.pierce,
-    iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
+    iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
     aimX: 1, aimY: 0,
   };
 }
@@ -43,7 +45,7 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   const axis = input.axis();
   const ml = Math.hypot(axis.x, axis.y);
   const mx = ml ? axis.x / ml : 0, my = ml ? axis.y / ml : 0;
-  p.dashCd -= dt; p.iframes -= dt; p.fireCd -= dt; p.skillCd -= dt;
+  p.dashCd -= dt; p.iframes -= dt; p.fireCd -= dt; p.skillCd -= dt; p.shieldT -= dt; p.hasteT -= dt;
 
   // Shift: dash 1 tile toward the movement direction (or the cursor when standing still)
   if ((input.consume('ShiftLeft') || input.consume('ShiftRight')) && p.dashCd <= 0 && p.kbT <= 0) {
@@ -56,7 +58,11 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   }
   if (p.dashT > 0) { p.dashT -= dt; p.x += p.dashVx * dt; p.y += p.dashVy * dt; }
   else if (p.kbT > 0) { p.kbT -= dt; p.x += p.kbVx * dt; p.y += p.kbVy * dt; }
-  else { p.x += mx * p.speed * dt; p.y += my * p.speed * dt; }
+  else {
+    const sp = p.speed * (p.hasteT > 0 ? DROPS.haste.mult : 1);
+    p.x += mx * sp * dt; p.y += my * sp * dt;
+    if (p.hasteT > 0 && ml && Math.random() < 0.5) w.particles.push({ x: p.x - mx * 0.3, y: p.y - my * 0.3 + 0.2, vx: -mx + rand(-0.5, 0.5), vy: -my + rand(-0.5, 0.5), life: 0.3, max: 0.3, color: '#ffd23c', size: 0.09 });
+  }
   p.x = clamp(p.x, PR, MAP_SIZE - PR);
   p.y = clamp(p.y, PR, MAP_SIZE - PR);
 
@@ -96,6 +102,13 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
 export function damagePlayer(w: World, dmg: number, fromX: number, fromY: number, knockback: boolean): boolean {
   const p = w.p;
   if (p.dashT > 0 || p.iframes > 0) return false;
+  if (p.shieldT > 0) { // item shield blocks the hit
+    p.iframes = 0.25;
+    w.addText(p.x, p.y - 0.6, 'BLOCK', '#8ff4ff');
+    w.burst(p.x, p.y, '#8ff4ff', 6);
+    audio.sfx('hit', 0.1);
+    return false;
+  }
   p.hp -= dmg;
   p.iframes = PLAYER_BASE.iframes;
   w.shake = Math.max(w.shake, 0.25);
@@ -118,6 +131,14 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player) {
   if (p.dashCd > 0) {
     ctx.strokeStyle = 'rgba(120,200,255,0.5)'; ctx.lineWidth = 0.06;
     ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - p.dashCd / p.dashCooldown)); ctx.stroke();
+  }
+  // item shield bubble (flickers in its last 2 s)
+  if (p.shieldT > 0 && (p.shieldT > 2 || Math.floor(performance.now() / 120) % 2 === 0)) {
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+    ctx.fillStyle = `rgba(120,230,255,${0.12 + 0.08 * pulse})`;
+    ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.35, 0, 7); ctx.fill();
+    ctx.strokeStyle = `rgba(160,245,255,${0.6 + 0.3 * pulse})`; ctx.lineWidth = 0.06;
+    ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.35, 0, 7); ctx.stroke();
   }
   ctx.globalAlpha = blink ? 0.35 : 1;
   // shadow

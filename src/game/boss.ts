@@ -12,7 +12,8 @@ import { type Monster, silence } from './monster';
 import { PR, Summon, World, clamp, rand } from './world';
 
 export function gaugeNeed(stage: number) {
-  return Math.round(BOSS.gaugeBase * (1 + BOSS.gaugeGrowth * (stage - 1)));
+  const n = stage - 1;
+  return Math.round(BOSS.gaugeBase * (1 + BOSS.gaugeGrowth * n + BOSS.gaugeCurve * n * n));
 }
 
 export function bossKindFor(stage: number): BossKind {

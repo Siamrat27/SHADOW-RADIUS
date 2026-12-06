@@ -258,6 +258,9 @@ class AudioEngine {
         f.frequency.exponentialRampToValueAtTime(600, t + 0.28);
         break;
       }
+      case 'pickup':
+        [76, 83, 88].forEach((n, i) => this.osc('triangle', midi(n), midi(n), t + i * 0.05, 0.15, this.env(t + i * 0.05, 0.16, 0.003, 0.15, o)));
+        break;
       case 'boom':
         this.osc('sine', 160, 28, t, 0.6, this.env(t, 1, 0.002, 0.6, o));
         this.noiseHit(t, 0.55, 'lowpass', 1400, 0.8, o);
@@ -273,7 +276,7 @@ class AudioEngine {
   }
 }
 
-export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'boom' | 'slash' | 'vanish' | 'rail' | 'bossdown' | 'gameover';
+export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'boom' | 'slash' | 'vanish' | 'rail' | 'pickup' | 'bossdown' | 'gameover';
 
 // ------------------------------------------------------------ tracks (A minor, original patterns)
 const TRACKS: Record<TrackName, { bpm: number; step: Step }> = {
