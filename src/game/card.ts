@@ -17,11 +17,12 @@ export interface PlayerStats {
 /**
  * Hard limits for each upgradable stat. A card stops appearing once its stat reaches the cap,
  * and an upgrade never pushes a stat past it. dashCooldown is a minimum (lower = better).
+ * Max HP and ATK have no cap.
  */
 export const STAT_CAPS = {
-  maxHp: 38,
+  maxHp: Infinity,
   speed: PLAYER_BASE.speed * 1.4, // +40%
-  dmg: 8,
+  dmg: Infinity,
   fireRate: 6,
   bulletSpeed: 20,
   bulletRange: 19,
@@ -54,7 +55,7 @@ function up(id: string, icon: string, name: string, desc: string, stat: UpStat, 
     id, icon, name, desc,
     available: (s) => s[stat] < cap - 1e-6,
     apply: (s) => { s[stat] = Math.max(s[stat], next(s)); extra?.(s); },
-    preview: (s) => `${fmt(s[stat])} → ${fmt(next(s))} (max ${fmt(cap)})`,
+    preview: (s) => `${fmt(s[stat])} → ${fmt(next(s))}${Number.isFinite(cap) ? ` (max ${fmt(cap)})` : ''}`,
   };
 }
 
@@ -78,12 +79,31 @@ export const CARDS: Card[] = [
   { id: 'heal', icon: '✚', name: 'First Aid', desc: 'ฟื้น HP 50% ของสูงสุด', available: (s) => s.hp < s.maxHp, apply: (s, heal) => { heal(Math.ceil(s.maxHp / 2)); } },
 ];
 
-/** Draws `n` different cards whose stat isn't capped yet and that are currently useful. */
-export function rollCards(player: PlayerStats & { hp: number }, n = 3): Card[] {
+/**
+ * How strongly a card you've picked less often is favoured: each pick it trails the
+ * most-picked upgrade adds this much weight (base weight 1). Never a guarantee.
+ * e.g. picks HP 2, ATK 3, Speed 0 → weights HP 1.8, ATK 1, Speed 3.4.
+ */
+const CATCH_UP = 0.8;
+
+/**
+ * Draws `n` different cards whose stat isn't capped yet and that are currently useful.
+ * `taken` = how many times each card was picked this run; stats you've neglected show up more,
+ * so a run drifts toward a balanced build instead of one stat over and over.
+ */
+export function rollCards(player: PlayerStats & { hp: number }, taken: Record<string, number>, n = 3): Card[] {
   const pool = CARDS.filter((c) => !c.available || c.available(player));
+  const upgrades = pool.filter((c) => c.id !== 'heal');
+  const most = Math.max(0, ...upgrades.map((c) => taken[c.id] ?? 0));
+  const weight = (c: Card) => {
+    if (c.id === 'heal') return 0.5 + 2.5 * (1 - player.hp / player.maxHp); // more likely the more HP you're missing
+    return 1 + CATCH_UP * (most - (taken[c.id] ?? 0));
+  };
   const out: Card[] = [];
   while (out.length < n && pool.length) {
-    const i = Math.floor(Math.random() * pool.length);
+    let r = Math.random() * pool.reduce((s, c) => s + weight(c), 0);
+    let i = 0;
+    while (i < pool.length - 1 && (r -= weight(pool[i])) > 0) i++;
     out.push(pool.splice(i, 1)[0]);
   }
   return out;

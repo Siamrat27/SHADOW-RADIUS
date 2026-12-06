@@ -360,7 +360,7 @@ export class Game implements World {
   }
 
   private openLevelUp() {
-    this.choices = rollCards(this.p, 3);
+    this.choices = rollCards(this.p, this.taken, 3);
     if (!this.choices.length) { this.pendingLevels = 0; return; }
     this.state = 'levelup';
     this.input.clearPressed();
