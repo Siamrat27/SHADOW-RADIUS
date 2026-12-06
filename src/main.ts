@@ -191,8 +191,8 @@ const STAT_FIELDS: [keyof DevStats, string, number][] = [
 /** Rough player builds for balance checks: fresh start, ~Lv 10, ~Lv 20. */
 const PRESETS: Record<string, DevStats> = {
   'เริ่มเกม': defaultDevOptions().stats,
-  'กลางเกม ~Lv10': { maxHp: 26, dmg: 4, fireRate: 4.3, speed: 3.6, multishot: 2, pierce: 1, vision: 12, dashCooldown: 1.6 },
-  'ท้ายเกม ~Lv20': { maxHp: 32, dmg: 6, fireRate: 6.2, speed: 4.4, multishot: 3, pierce: 2, vision: 16, dashCooldown: 1.3 },
+  'กลางเกม ~Lv10': { maxHp: 26, dmg: 4, fireRate: 4.3, speed: 3.6, multishot: 2, pierce: 1, vision: 12, dashCooldown: 1.2 },
+  'ท้ายเกม ~Lv20': { maxHp: 32, dmg: 6, fireRate: 6.2, speed: 4.4, multishot: 3, pierce: 2, vision: 16, dashCooldown: 1 },
 };
 
 function devMenu() {

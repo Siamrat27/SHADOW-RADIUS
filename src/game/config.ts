@@ -15,7 +15,7 @@ export const PLAYER_BASE = {
   iframes: 0.5, // s of invulnerability after being hit
   dashDist: 1.5, // tiles
   dashTime: 0.12, // s
-  dashCooldown: 2, // s
+  dashCooldown: 1.5, // s
   multishot: 1,
   pierce: 0,
 };
