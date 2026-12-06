@@ -67,7 +67,7 @@ export function updateReaper(w: World, m: Monster, dt: number) {
         fxRing(w.fx, m.x, m.y, 2.5, m.enraged ? BLOOD : TEAL, 0.4, 0.2);
         audio.sfx('dash');
       } else if (dist <= R.sweep.triggerDist && m.atkCd <= 0) {
-        startSweep(m, nx, ny, R.sweep.windup);
+        startSweep(m, nx, ny, m.veiled ? R.veil.windup : R.sweep.windup);
       } else if (dist > def.radius + PR + 0.4) {
         m.x += nx * speed * dt; m.y += ny * speed * dt;
       }
@@ -91,7 +91,7 @@ export function updateReaper(w: World, m: Monster, dt: number) {
         fxDecal(w.fx, m.x, m.y, 2, 'scorch', 'rgba(0,20,18,0.85)', 3);
         fxFlash(w.fx, col, 0.12);
         const ddx = p.x - m.x, ddy = p.y - m.y, d = Math.hypot(ddx, ddy) || 1;
-        startSweep(m, ddx / d, ddy / d, R.step.windup);
+        startSweep(m, ddx / d, ddy / d, m.veiled ? R.veil.windup : R.step.windup);
         m.stepCd = m.enraged ? R.bloodlust.stepCooldown : R.step.cooldown;
         audio.sfx('dash');
       }
