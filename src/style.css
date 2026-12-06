@@ -95,9 +95,6 @@ body.playing .sound { top: auto; bottom: 14px; }
 kbd { display: inline-block; min-width: 20px; padding: 1px 6px; margin: 0 1px; border-radius: 3px; background: #1b181c;
   border: 1px solid #3d363b; border-bottom-width: 2px; font: 600 11px system-ui, sans-serif; color: #e9e4dc; }
 
-.bestiary { margin-top: 12px; text-align: left; font-size: 13px; color: var(--muted); }
-.bestiary summary { cursor: pointer; text-align: center; }
-.bestiary i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 
 table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; }
 th, td { padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,.06); text-align: left; }
@@ -218,3 +215,44 @@ button.mode-card.nightmare:hover { border-color: var(--blood-hi); box-shadow: 0 
 .vol-row b { text-align: right; font-variant-numeric: tabular-nums; }
 .vol-row input[type=range] { width: 100%; accent-color: #ff4d5e; cursor: pointer; }
 .vol-row.check { display: flex; gap: 10px; margin-bottom: 6px; cursor: pointer; }
+
+/* ---------- bestiary ---------- */
+.card.bestiary-card { width: min(940px, 100%); }
+.tabs button small { opacity: .7; margin-left: 4px; font-size: 11px; }
+.beasts { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 12px; margin: 6px 0 12px;
+  max-height: min(64vh, 640px); overflow-y: auto; padding-right: 4px; text-align: left; }
+.beast { display: grid; grid-template-columns: 128px 1fr; gap: 6px 14px; padding: 12px; border: 1px solid rgba(255,255,255,.07);
+  border-radius: 6px; background: linear-gradient(160deg, rgba(255,255,255,.03), rgba(0,0,0,.25)); }
+.beast.boss { border-color: rgba(196,34,59,.35); background: linear-gradient(160deg, rgba(196,34,59,.10), rgba(0,0,0,.3)); }
+.beast .portrait { position: relative; width: 128px; height: 112px; border-radius: 4px; overflow: hidden;
+  background: radial-gradient(circle at 50% 55%, rgba(255,255,255,.06), rgba(0,0,0,.55) 70%); }
+.beast.boss .portrait { background: radial-gradient(circle at 50% 55%, rgba(196,34,59,.22), rgba(0,0,0,.6) 70%); }
+.beast .portrait canvas { width: 100%; height: 100%; display: block; }
+.beast .portrait .q { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font: 44px var(--display); color: rgba(255,77,94,.85); text-shadow: 0 0 14px rgba(255,40,60,.7), 2px 2px 0 #000; }
+.beast h3 { margin: 0; font-family: var(--display); font-weight: 400; letter-spacing: 1px; font-size: 18px; color: #f1ebe2; }
+.beast.boss h3 { color: var(--blood-hi); }
+.beast .title { margin: 0; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--amber); }
+.beast .epithet { margin: 2px 0 0; font-size: 12px; color: var(--muted); font-style: italic; }
+.beast.unknown h3 { color: var(--muted); letter-spacing: 4px; }
+.beast .bstats { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+.bstat { display: grid; grid-template-columns: 30px 1fr 52px; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+.bstat b { color: var(--text); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+.bar { height: 7px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0,0,0,.4); }
+.bar i { display: block; height: 100%; border-radius: 4px; animation: grow .6s ease-out both; }
+.bar.hp i { background: linear-gradient(90deg, #8e1022, #ff4d5e); box-shadow: 0 0 8px rgba(255,77,94,.5); }
+.bar.atk i { background: linear-gradient(90deg, #a0521a, #ffb347); box-shadow: 0 0 8px rgba(255,179,71,.45); }
+.bar.spd i { background: linear-gradient(90deg, #136e8a, #5fe0ff); box-shadow: 0 0 8px rgba(95,224,255,.45); }
+.bar.exp i { background: linear-gradient(90deg, #3d7a1a, #9dff6a); box-shadow: 0 0 8px rgba(157,255,106,.4); }
+@keyframes grow { from { width: 0; } }
+.beast .skills { grid-column: 1 / -1; list-style: none; margin: 4px 0 0; padding: 8px 0 0; border-top: 1px dashed rgba(255,255,255,.08);
+  display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+.beast .skills li { display: grid; grid-template-columns: 150px 1fr; gap: 10px; }
+.beast .skills b { color: var(--amber); font-weight: 500; }
+.beast.boss .skills b { color: var(--blood-hi); }
+.beast .skills span { color: #cfc8bd; }
+@media (max-width: 520px) { .beasts { grid-template-columns: 1fr; } .beast .skills li { grid-template-columns: 1fr; gap: 0; } }
+.beasts::-webkit-scrollbar { width: 6px; }
+.beasts::-webkit-scrollbar-track { background: transparent; }
+.beasts::-webkit-scrollbar-thumb { background: rgba(196,34,59,.45); border-radius: 3px; }
+.beasts { scrollbar-width: thin; scrollbar-color: rgba(196,34,59,.45) transparent; }

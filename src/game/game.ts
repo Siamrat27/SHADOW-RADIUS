@@ -3,6 +3,7 @@
 import { audio } from '../audio';
 import { forceEclipse } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, updateFx } from './bossfx';
+import { markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
@@ -290,6 +291,10 @@ export class Game implements World {
         else updateMonster(this, m, dt);
       }
       separate(this);
+      // bestiary: a monster counts as met once it is on screen
+      for (const m of this.monsters) {
+        if (!m.hidden && (m.def.boss || Math.hypot(m.x - this.p.x, m.y - this.p.y) < this.p.vision)) markSeen(m.kind);
+      }
       this.updateAcid(dt);
     }
     this.updateBullets(dt);

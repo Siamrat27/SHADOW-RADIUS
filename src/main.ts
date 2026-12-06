@@ -1,3 +1,4 @@
+import { BOSSES, Entry, REGULAR, animatePortraits, entrySeen } from './bestiary';
 import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
@@ -70,11 +71,58 @@ const CONTROLS = `
     <span><kbd>M</kbd> เสียง</span>
   </div>`;
 
-function bestiary() {
-  return `<details class="bestiary"><summary>☠ ข้อมูลมอนสเตอร์</summary><table>
-    <tr><th>ชื่อ</th><th>Speed</th><th>ATK</th><th>HP</th><th>EXP</th><th>Gauge</th><th>Skill</th></tr>
-    ${Object.values(MONSTERS).map((m) => `<tr><td><i style="background:${m.color}"></i>${m.name}</td><td>${m.speed}</td><td>${m.dmg}</td><td>${m.hp}</td><td>${m.exp}</td><td>${m.gauge || '-'}</td><td>${m.skill ?? '-'}</td></tr>`).join('')}
-  </table></details>`;
+function bestiary(tab: 'regular' | 'boss' = 'regular') {
+  backdrop();
+  const list = tab === 'regular' ? REGULAR : BOSSES;
+  const found = (l: Entry[]) => l.filter(entrySeen).length;
+  // bars: square-root scale against the strongest in this tab, so small values still show
+  const max = { hp: 0, atk: 0, speed: 0, exp: 0 };
+  for (const e of list) { max.hp = Math.max(max.hp, e.hp); max.atk = Math.max(max.atk, e.atk); max.speed = Math.max(max.speed, e.speed); max.exp = Math.max(max.exp, e.exp); }
+  const bar = (label: string, cls: string, v: number, m: number, text?: string) => `
+    <div class="bstat"><span>${label}</span><div class="bar ${cls}"><i style="width:${Math.max(6, Math.sqrt(v / m) * 100).toFixed(0)}%"></i></div><b>${text ?? v}</b></div>`;
+  const card = (e: Entry) => {
+    const seen = entrySeen(e);
+    const boss = !!MONSTERS[e.kind].boss;
+    if (!seen) return `
+      <div class="beast unknown${boss ? ' boss' : ''}">
+        <div class="portrait"><canvas data-portrait="${e.kind}"></canvas><span class="q">?</span></div>
+        <div class="info">
+          <h3>???</h3>
+          <p class="muted small">ยังไม่เคยพบ${boss ? ' · เอาชนะด่านก่อนหน้าเพื่อเผชิญหน้า' : ' · ออกไปสำรวจให้ไกลขึ้น'}</p>
+          <div class="bstats">${['HP', 'ATK', 'SPD', 'EXP'].map((l) => `<div class="bstat"><span>${l}</span><div class="bar"><i style="width:0"></i></div><b>?</b></div>`).join('')}</div>
+        </div>
+      </div>`;
+    return `
+      <div class="beast${boss ? ' boss' : ''}">
+        <div class="portrait"><canvas data-portrait="${e.kind}"></canvas></div>
+        <div class="info">
+          <h3>${esc(e.name)}</h3>
+          ${e.title && e.title !== e.name ? `<p class="title">${esc(e.title)}</p>` : ''}
+          ${e.epithet ? `<p class="epithet">${esc(e.epithet)}</p>` : ''}
+          <div class="bstats">
+            ${bar('HP', 'hp', e.hp, max.hp)}
+            ${bar('ATK', 'atk', e.atk, max.atk, e.atkText)}
+            ${bar('SPD', 'spd', e.speed, max.speed, e.speedText)}
+            ${bar('EXP', 'exp', e.exp, max.exp)}
+          </div>
+        </div>
+        <ul class="skills">${e.skills.map((s) => `<li><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></li>`).join('')}</ul>
+      </div>`;
+  };
+  show(`
+    <div class="card bestiary-card">
+      <h2>☠ ข้อมูลมอนสเตอร์</h2>
+      <div class="tabs">
+        <button class="${tab === 'regular' ? 'sel' : ''}" data-tab="regular">มอนสเตอร์ทั่วไป <small>${found(REGULAR)}/${REGULAR.length}</small></button>
+        <button class="${tab === 'boss' ? 'sel' : ''}" data-tab="boss">👑 บอส <small>${found(BOSSES)}/${BOSSES.length}</small></button>
+      </div>
+      <div class="beasts">${list.map(card).join('')}</div>
+      <p class="muted small">ค่าพลังพื้นฐานในโหมด Normal · บอสแข็งแกร่งขึ้นทุกครั้งที่วนรอบ</p>
+      <button data-act="back">← กลับ</button>
+    </div>`);
+  ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => bestiary(b.dataset.tab as 'regular' | 'boss')));
+  $('[data-act=back]').addEventListener('click', () => menu());
+  animatePortraits(ui, list);
 }
 
 function menu() {
@@ -109,8 +157,8 @@ function menu() {
       <button class="play" data-act="play" autofocus><span>▶</span> PLAY</button>
       ${who}
       ${account}
+      <button class="ghost wide" data-act="bestiary">☠ ข้อมูลมอนสเตอร์</button>
       ${CONTROLS}
-      ${bestiary()}
     </div>`);
   ui.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => b.addEventListener('click', () => onMenu(b.dataset.act!)));
 }
@@ -122,6 +170,7 @@ async function onMenu(act: string) {
       return modeSelect();
     case 'dev': return isAdmin() ? devMenu() : menu();
     case 'board': return leaderboard();
+    case 'bestiary': return bestiary();
     case 'login': return authForm('login');
     case 'register': return authForm('register');
     case 'logout': await api.logout(); session = null; return menu();

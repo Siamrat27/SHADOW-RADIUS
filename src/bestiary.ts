@@ -1,0 +1,130 @@
+// Bestiary data and live portraits. Portraits use the game's own drawing code; monsters the player
+// hasn't met are drawn as a black silhouette with no information.
+import { drawBoss } from './game/boss';
+import { MONSTERS, MonsterKind } from './game/config';
+import { createMonster, drawMonster } from './game/monster';
+import { isSeen } from './game/seen';
+
+export interface Skill { name: string; desc: string; }
+export interface Entry {
+  kind: MonsterKind;
+  /** Extra kinds that count as "met" for this entry (e.g. Luna for the twins). */
+  also?: MonsterKind[];
+  name: string; title?: string; epithet?: string;
+  hp: number; atk: number; speed: number; exp: number;
+  atkText?: string; speedText?: string;
+  skills: Skill[];
+}
+
+const mk = (kind: MonsterKind, skills: Skill[], extra: Partial<Entry> = {}): Entry => {
+  const d = MONSTERS[kind];
+  return { kind, name: d.name, title: d.title, epithet: d.epithet, hp: d.hp, atk: d.dmg, speed: d.speed, exp: d.exp, skills, ...extra };
+};
+
+export const REGULAR: Entry[] = [
+  mk('zombie', [{ name: 'ตะปบ', desc: 'เดินเข้าหาช้าๆ แล้วตะปบเมื่ออยู่ประชิด มาเป็นฝูง อย่าปล่อยให้ล้อม' }]),
+  mk('sprinter', [{ name: 'Dash', desc: 'เมื่อเข้าใกล้ราว 3 ช่อง จะสั่นตัวเตือนแล้วพุ่งตรงเข้าใส่ หลบออกด้านข้าง' }]),
+  mk('brute', [
+    { name: 'Knockback', desc: 'ง้างหมัดช้า แต่ทุบแรงและกระเด็นถอยหลัง 2 ช่อง' },
+    { name: 'หนังหนา', desc: 'HP สูงมาก ใช้กระสุนเยอะกว่าจะล้ม' },
+  ]),
+  mk('spitter', [{ name: 'Acid Spit', desc: 'ยืนห่างแล้วถ่มกรดจากระยะ 5 ช่อง กรดบินช้า เดินหลบได้' }]),
+  mk('bomber', [
+    { name: 'Self-Destruct', desc: 'วิ่งเร็วมากมาหยุดข้างตัว จุดชนวน 2 วิ แล้วระเบิดรอบตัว 2 ช่อง' },
+    { name: 'ไม่ได้ EXP', desc: 'ถ้าปล่อยให้ระเบิดเองจะไม่ได้ EXP ต้องยิงให้ตายก่อน' },
+  ]),
+];
+
+export const BOSSES: Entry[] = [
+  mk('juggernaut', [
+    { name: 'Cleave', desc: 'ฟันรูปพัดกว้างด้านหน้า' },
+    { name: 'Rampage Dash', desc: 'เล็งแล้วพุ่งชนต่อเนื่อง 3 ครั้ง' },
+    { name: 'Seismic Slam', desc: 'ชาร์จแล้วทุบพื้นเป็นวง 7×7 ช่องรอบตัว' },
+    { name: 'Bloodlust', desc: 'HP ต่ำกว่า 30% เคลื่อนที่เร็วขึ้น 50%' },
+  ]),
+  mk('warden', [
+    { name: 'Orb Nova', desc: 'ยิงลูกพลัง 16 ลูกออกรอบทิศ' },
+    { name: 'Abyss Beam', desc: 'เตือนแล้วยิงเลเซอร์ยาวที่หมุนตามตัวคุณช้าๆ 3 วินาที' },
+    { name: 'Bloodlust', desc: 'Orb Nova กลายเป็นเกลียว 4 แขนที่ยิงไม่หยุด' },
+  ]),
+  mk('reaper', [
+    { name: 'Reaper Sweep', desc: 'ง้างเคียว 1.5 วิ แล้วฟันครึ่งวงกลมรัศมี 9 ช่อง วิ่งไปอยู่ข้างหลังมัน' },
+    { name: 'Shadow Step', desc: 'หายตัวไปโผล่ข้างหลังคุณ แล้วฟันทันที' },
+    { name: 'Veil', desc: 'ล่องหนและไม่รับดาเมจ จนกว่าจะยิงโดนสะสมมากพอ' },
+    { name: 'Bloodlust', desc: 'ใช้ Shadow Step ถี่ขึ้นมาก และเคลื่อนที่เร็วขึ้น' },
+  ]),
+  mk('sol', [
+    { name: 'HP ร่วม', desc: 'Sol (ประชิด) กับ Luna (ระยะไกล) ใช้หลอด HP เดียวกัน ยิงตัวไหนก็ได้' },
+    { name: 'Twin Fang · Solar Lunge', desc: 'Sol ฟันรูปพัด 2 ครั้งติด และพุ่งตรงไกล 6 ช่อง' },
+    { name: 'Moon Bolt · Crescent Rain', desc: 'Luna ยิง 3 นัดกระจาย และเรียกเศษจันทร์ตกใส่จุดที่คุณยืน' },
+    { name: 'Total Eclipse', desc: 'ที่ HP 70 / 40 / 15% รวมร่างเป็นแกน ยิงให้โดนครบก่อนหมดเวลา ไม่งั้นโดน Eclipse Burst 80% HP' },
+    { name: 'Bloodlust', desc: 'ทั้งคู่เคลื่อนที่เร็วขึ้น 50%' },
+  ], {
+    name: 'Sol & Luna', also: ['luna'],
+    atkText: `${MONSTERS.sol.dmg} / ${MONSTERS.luna.dmg}`, speedText: `${MONSTERS.sol.speed} / ${MONSTERS.luna.speed}`,
+  }),
+];
+
+export const entrySeen = (e: Entry) => isSeen(e.kind) || !!e.also?.some(isSeen);
+
+// ------------------------------------------------------------------ portraits
+/** Draws one frame of an entry's portrait. `view` = world units across the canvas. */
+function drawPortrait(ctx: CanvasRenderingContext2D, e: Entry, w: number, h: number, silhouette: boolean, scratch: HTMLCanvasElement) {
+  const boss = !!MONSTERS[e.kind].boss;
+  const r = MONSTERS[e.kind].radius;
+  const view = e.kind === 'sol' ? 7.5 : boss ? r * 4.6 : r * 4.2;
+  const S = w / view;
+  scratch.width = w; scratch.height = h;
+  const g = scratch.getContext('2d')!;
+  g.setTransform(S, 0, 0, S, w / 2, h / 2 + (boss ? 0 : r * 0.15 * S));
+  const mons = portraitMonsters(e);
+  for (const m of mons) (boss ? drawBoss : drawMonster)(g, m);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (silhouette) {
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#050608'; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'source-over';
+  }
+  ctx.clearRect(0, 0, w, h);
+  ctx.save();
+  if (silhouette) { ctx.shadowColor = 'rgba(196,34,59,0.8)'; ctx.shadowBlur = 10; }
+  ctx.drawImage(scratch, 0, 0);
+  ctx.restore();
+}
+
+const cache = new Map<MonsterKind, ReturnType<typeof createMonster>[]>();
+function portraitMonsters(e: Entry) {
+  let list = cache.get(e.kind);
+  if (!list) {
+    if (e.kind === 'sol') {
+      const sol = createMonster(1, 'sol', -1.9, 0.3), luna = createMonster(2, 'luna', 2.0, -0.4);
+      sol.partner = luna; luna.link = sol;
+      sol.faceX = 0.6; sol.faceY = 0.8; luna.faceX = -0.6; luna.faceY = 0.8;
+      list = [luna, sol];
+    } else {
+      const m = createMonster(1, e.kind, 0, 0);
+      m.faceX = 0.6; m.faceY = 0.8;
+      list = [m];
+    }
+    cache.set(e.kind, list);
+  }
+  for (const m of list) m.wobble += 0.05;
+  return list;
+}
+
+/** Animates every `canvas[data-portrait]` inside `root` until they leave the page. */
+export function animatePortraits(root: HTMLElement, entries: Entry[]) {
+  const canvases = Array.from(root.querySelectorAll<HTMLCanvasElement>('canvas[data-portrait]'));
+  const scratch = document.createElement('canvas');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  for (const c of canvases) { c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr; }
+  const tick = () => {
+    if (!canvases.some((c) => c.isConnected)) return;
+    for (const c of canvases) {
+      const e = entries.find((x) => x.kind === c.dataset.portrait);
+      if (e) drawPortrait(c.getContext('2d')!, e, c.width, c.height, !entrySeen(e), scratch);
+    }
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
