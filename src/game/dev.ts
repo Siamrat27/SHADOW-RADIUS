@@ -1,7 +1,7 @@
 // Developer test mode (admin accounts only): jump straight into a boss fight with custom stats.
 // Dev runs never submit scores.
 import { BOSS_ROSTER, BossKind, PLAYER_BASE } from './config';
-import type { PlayerStats } from './card';
+import { PERK_ZERO, type PlayerStats } from './card';
 
 /** Every stat a card can change. */
 export type DevStats = PlayerStats;
@@ -39,7 +39,7 @@ export function defaultDevOptions(): DevOptions {
     stats: {
       maxHp: b.hp, dmg: b.dmg, fireRate: b.fireRate, speed: b.speed, multishot: b.multishot, pierce: b.pierce, vision: b.vision,
       dashCooldown: b.dashCooldown, dashDist: b.dashDist, bulletSpeed: b.bulletSpeed, bulletRange: b.bulletRange,
-      crit: 0, poison: 0, burn: 0, frost: 0, chain: 0,
+      crit: 0, poison: 0, burn: 0, frost: 0, chain: 0, ...PERK_ZERO,
     },
   };
 }

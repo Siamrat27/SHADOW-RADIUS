@@ -6,7 +6,7 @@ import { Game, GameStats } from './game/game';
 import { BOSS, BOSS_ROSTER, CASUAL, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
-import { CARD_KIND, STAT_CAPS } from './game/card';
+import { CARD_KIND, PERK_NAMES, STAT_CAPS } from './game/card';
 import { KIND_THEME, cardArt } from './cardart';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -366,6 +366,8 @@ const STAT_FIELDS: [keyof DevStats, string, number, number][] = [
   ['vision', 'ระยะมอง', 1, 1], ['dashCooldown', 'Dash CD (s)', 0.1, 0.1], ['dashDist', 'ระยะ Dash', 0.1, 0.1], ['crit', 'คริ (0–1)', 0.05, 0],
   ['poison', 'Venom Lv', 1, 0], ['burn', 'Incendiary Lv', 1, 0], ['frost', 'Frost Lv', 1, 0], ['chain', 'Chain Lv', 1, 0],
 ];
+/** The new perk / evolution cards, as levels (0 = not taken). */
+const PERK_FIELDS = Object.keys(PERK_NAMES) as (keyof typeof PERK_NAMES)[];
 const capText = (k: keyof DevStats) => {
   const c = STAT_CAPS[k];
   return Number.isFinite(c) ? ` <span class="muted">(${k === 'dashCooldown' ? 'min' : 'max'} ${Math.round(c * 100) / 100})</span>` : '';
@@ -394,7 +396,7 @@ function devMenu() {
         <small>Stage ${stageFor(k, o.loop)} · HP ${hp} · ATK ${atk} · Speed ${d.speed}</small><small class="muted">${esc(d.skill ?? '')}</small></button>`;
     }).join('');
     show(`
-      <form class="card dev">
+      <form novalidate class="card dev">
         <h2>🛠 DEV MODE</h2>
         <p class="muted small">ทดสอบระบบและความสมดุล · รอบนี้ไม่บันทึกคะแนน</p>
         <h3>บอส</h3>
@@ -411,6 +413,10 @@ function devMenu() {
         <div class="stat-grid">
           ${STAT_FIELDS.map(([key, label, step, min]) => `<label>${label}${capText(key)}<input name="${key}" type="number" min="${min}" step="${step}" value="${o.stats[key]}"></label>`).join('')}
         </div>
+        <h3>การ์ดพิเศษ / Legendary (Lv · 0 = ไม่มี)</h3>
+        <div class="stat-grid">
+          ${PERK_FIELDS.map((key) => `<label>${esc(PERK_NAMES[key])} <span class="muted">(max ${STAT_CAPS[key]})</span><input name="${key}" type="number" min="0" max="${STAT_CAPS[key]}" step="1" value="${o.stats[key] ?? 0}"></label>`).join('')}
+        </div>
         <p class="muted small">ค่าเริ่มต้นของเกม: HP ${PLAYER_BASE.hp} · ATK ${PLAYER_BASE.dmg} · ยิง ${PLAYER_BASE.fireRate}/s · ความเร็ว ${PLAYER_BASE.speed} · ระยะมอง ${PLAYER_BASE.vision} · Dash CD ${PLAYER_BASE.dashCooldown}s · ค่าในวงเล็บคือเพดานจากการ์ด (Dev ใส่เกินได้)</p>
         <button type="submit" class="play"><span>⚔</span> ${o.boss ? 'สู้บอสเลย' : 'เริ่มเล่น'}</button>
         <div class="hotkeys">${DEV_HOTKEYS.map(([k, d]) => `<span><kbd>${k}</kbd> ${esc(d)}</span>`).join('')}</div>
@@ -426,6 +432,7 @@ function devMenu() {
       o.god = fd.get('god') === 'on';
       o.nightmare = fd.get('nightmare') === 'on';
       for (const [k, , , min] of STAT_FIELDS) o.stats[k] = Math.max(min, num(k, o.stats[k]));
+      for (const k of PERK_FIELDS) o.stats[k] = Math.max(0, Math.min(STAT_CAPS[k], Math.round(num(k, o.stats[k] ?? 0))));
       saveDevOptions(o);
     };
     ui.querySelectorAll<HTMLButtonElement>('[data-boss]').forEach((b) => b.addEventListener('click', () => { read(); o.boss = (b.dataset.boss || null) as BossKind | null; render(); }));
@@ -544,23 +551,26 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
     api.startRun(mode).then((id) => { runId = id; }).catch(() => { runId = null; });
   }
   game = new Game(canvas, {
-    onLevelUp(choices, level, player) {
+    onLevelUp(choices, level, player, canReroll) {
       show(`
         <div class="levelup">
           <h2>LEVEL UP! <span>Lv ${level}</span></h2>
           <p class="muted">เลือกอัปเกรด 1 อย่าง (กด ${choices.map((_, i) => i + 1).join(' / ')})</p>
           <div class="choices">
             ${choices.map((c, i) => {
-              const kind = CARD_KIND[c.id] ?? 'offense', t = KIND_THEME[kind];
+              const kind = c.kind ?? CARD_KIND[c.id] ?? 'offense', t = KIND_THEME[kind];
               const motes = Array.from({ length: 7 }, (_, j) => `<i style="left:${8 + j * 13}%;animation-delay:${(-j * 0.37).toFixed(2)}s;animation-duration:${(1.6 + (j % 3) * 0.5).toFixed(1)}s"></i>`).join('');
-              return `<button class="choice k-${kind}" data-i="${i}" style="--c:${t.c};--c2:${t.c2};--dk:${t.dk};animation-delay:${i * 70}ms">
-                <kbd>${i + 1}</kbd><span class="tag">${t.label}</span>
+              const ribbon = c.rarity === 'rare' ? '<span class="rarity">RARE ×2</span>' : c.rarity === 'legendary' ? '<span class="rarity">★ LEGENDARY</span>' : '';
+              return `<button class="choice k-${kind} r-${c.rarity}" data-i="${i}" style="--c:${t.c};--c2:${t.c2};--dk:${t.dk};animation-delay:${i * 70}ms">
+                <kbd>${i + 1}</kbd><span class="tag">${t.label}</span>${ribbon}
                 <span class="art"><span class="motes">${motes}</span>${cardArt(c.id, kind)}</span>
                 <b>${esc(c.name)}</b><small>${esc(c.desc)}</small>${c.preview ? `<em class="preview">${esc(c.preview(player))}</em>` : ''}
               </button>`;
             }).join('')}
           </div>
-        </div>`, 'dim');
+        </div>
+        <button class="reroll" ${canReroll ? '' : 'disabled'} title="สุ่มการ์ดใหม่ทั้ง 4 ใบ (1 ครั้งต่อการเลเวลอัป)">↻ สุ่มใหม่ <kbd>R</kbd><small>${canReroll ? 'เหลือ 1 ครั้ง' : 'ใช้แล้ว'}</small></button>`, 'dim');
+      ui.querySelector<HTMLButtonElement>('.reroll')?.addEventListener('click', () => game?.reroll());
       ui.querySelectorAll<HTMLButtonElement>('.choice').forEach((b) => b.addEventListener('click', () => { game?.chooseUpgrade(Number(b.dataset.i)); if (game?.state !== 'levelup') hide(); }));
       // keyboard choice is handled by the game; hide overlay once it resumes
       const poll = () => { if (!game) return; if (game.state === 'running') hide(); else if (game.state === 'levelup') requestAnimationFrame(poll); };

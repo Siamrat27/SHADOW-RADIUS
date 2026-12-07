@@ -5,10 +5,11 @@ import { drawPyreAir, drawPyreGround } from './pyre';
 import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
 import { audio } from '../audio';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
-import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, fxRing, updateFx } from './bossfx';
+import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, fxFlash, fxRing, updateFx } from './bossfx';
 import { markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, dotFrac, rollCards } from './card';
+import { PERKS } from './config';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
   BOSS, CASUAL, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
@@ -34,7 +35,8 @@ export interface GameStats {
 }
 
 export interface GameCallbacks {
-  onLevelUp(choices: Card[], level: number, player: Player): void;
+  /** `canReroll`: the one free reroll of this level-up hasn't been used yet. */
+  onLevelUp(choices: Card[], level: number, player: Player, canReroll: boolean): void;
   onPause(paused: boolean): void;
   onGameOver(stats: GameStats): void;
 }
@@ -92,6 +94,18 @@ export class Game implements World {
   private pendingLevels = 0;
   private taken: Record<string, number> = {};
   private choices: Card[] = [];
+  /** This level-up's reroll was used. */
+  private rerolled = false;
+  // --- card effects in the world
+  private flares: { x0: number; y0: number; x: number; y: number; t: number }[] = [];
+  private fires: { x: number; y: number; t: number; cd: number }[] = [];
+  private ice: { x: number; y: number; t: number }[] = [];
+  private decoy: { x: number; y: number; t: number } | null = null;
+  private booms: { x: number; y: number; r: number; dmg: number; ice: boolean }[] = [];
+  private bladeCd = new Map<number, number>();
+  private decoyGuard = false;
+  private wasDashing = false;
+  private fogCv: HTMLCanvasElement | null = null;
   /** Seconds left of the post-level-up freeze (monsters/projectiles don't act). */
   private freeze = 0;
   // --- developer mode
@@ -162,8 +176,8 @@ export class Game implements World {
     const c = this.choices[index];
     if (!c) return;
     c.apply(this.p, (n) => { this.p.hp = Math.min(this.p.maxHp, this.p.hp + n); });
-    this.taken[c.id] = (this.taken[c.id] ?? 0) + 1;
-    this.addText(this.p.x, this.p.y - 0.8, c.name, '#9ef');
+    this.taken[c.id] = (this.taken[c.id] ?? 0) + (c.rarity === 'rare' ? 2 : 1);
+    this.addText(this.p.x, this.p.y - 0.8, c.name, c.rarity === 'legendary' ? '#ffd23c' : c.rarity === 'rare' ? '#bfe6ff' : '#9ef');
     this.pendingLevels--;
     if (this.pendingLevels > 0) this.openLevelUp();
     else {
@@ -244,10 +258,11 @@ export class Game implements World {
   }
 
   hurtPlayer(dmg: number, fromX: number, fromY: number, knockback: boolean): boolean {
-    if (this.state !== 'running' || this.freeze > 0) return false;
+    if (this.state !== 'running' || this.freeze > 0 || this.decoyGuard) return false;
     const before = this.p.hp;
     const hit = damagePlayer(this, this.dmgTaken(dmg), fromX, fromY, knockback);
     if (hit && this.dev) this.devDmgTaken += before - this.p.hp;
+    if (hit && this.p.thorns) this.thorns();
     if (this.god) this.p.hp = this.p.maxHp; // damage still shows and is counted, but you never die
     return hit;
   }
@@ -316,6 +331,7 @@ export class Game implements World {
     }
     if (this.state === 'levelup') {
       for (let i = 0; i < this.choices.length; i++) if (this.input.consume('Digit' + (i + 1)) || this.input.consume('Numpad' + (i + 1))) { this.chooseUpgrade(i); break; }
+      if (this.state === 'levelup' && this.input.consume('KeyR')) this.reroll();
     }
     if (this.dev && this.state === 'running') this.devKeys();
     if (this.state === 'running') this.update(dt);
@@ -361,10 +377,17 @@ export class Game implements World {
       updateSummon(this, dt);
 
       this.lightCap = Infinity;
+      // Afterimage: regular monsters chase the decoy instead (and can't hurt you while doing it)
+      const dec = this.decoy && this.decoy.t > 0 ? this.decoy : null;
       for (const m of this.monsters) {
         const x0 = m.x, y0 = m.y;
         if (m.def.boss) updateBoss(this, m, dt);
-        else updateMonster(this, m, dt);
+        else if (dec) {
+          const px = p.x, py = p.y;
+          p.x = dec.x; p.y = dec.y; this.decoyGuard = true;
+          updateMonster(this, m, dt);
+          this.decoyGuard = false; p.x = px; p.y = py;
+        } else updateMonster(this, m, dt);
         // Frost: scale this frame's movement down (not teleports)
         if (m.slowT > 0) {
           const mx = m.x - x0, my = m.y - y0;
@@ -373,7 +396,8 @@ export class Game implements World {
       }
       separate(this);
       this.updateStatus(dt);
-      const lightTarget = Math.min(this.p.vision, this.lightCap);
+      this.updatePerks(dt);
+      const lightTarget = Math.min(this.p.vision + (this.p.familiar ? PERKS.familiar.light : 0), this.lightCap);
       this.light += (lightTarget - this.light) * Math.min(1, dt * (lightTarget < this.light ? 4 : 2));
       // bestiary: a monster counts as met once it is on screen
       for (const m of this.monsters) {
@@ -404,6 +428,17 @@ export class Game implements World {
     });
     if (this.banner && (this.banner.life -= dt) <= 0) this.banner = null;
 
+    if (p.hp <= 0 && p.secondWind && p.windStage !== this.stage) { // Second Wind: once per stage
+      p.windStage = this.stage;
+      p.hp = Math.max(1, Math.ceil(p.maxHp * PERKS.secondWind));
+      p.iframes = 2;
+      this.banner = { text: 'SECOND WIND', sub: '', color: '#ffd23c', life: 2 };
+      fxFlash(this.fx, '#fff3c0', 0.5);
+      fxRing(this.fx, p.x, p.y, 6, '#ffd23c', 0.6, 0.3);
+      for (let i = 0; i < 40; i++) this.burst(p.x, p.y, i % 2 ? '#ffd23c' : '#ffffff', 1);
+      for (const m of this.monsters) if (!m.def.boss) { const d = Math.hypot(m.x - p.x, m.y - p.y) || 1; if (d < 4) { m.x += (m.x - p.x) / d * (4 - d); m.y += (m.y - p.y) / d * (4 - d); } }
+      audio.sfx('levelup');
+    }
     if (p.hp <= 0) {
       p.hp = 0;
       this.state = 'over';
@@ -419,14 +454,19 @@ export class Game implements World {
     for (const b of this.bullets) {
       const sx = b.vx * dt, sy = b.vy * dt;
       if (b.rail && !b.wake) { b.wake = { x0: b.x, y0: b.y, x1: b.x, y1: b.y, t: PLAYER_SKILL.wake }; this.railWakes.push(b.wake); }
+      if (this.p.homing && !b.rail && !b.lance && !b.aux) this.steer(b, dt);
       b.x += sx; b.y += sy; b.dist += Math.hypot(sx, sy);
+      if (b.scorch) { // Scorched Rail: fire patches along the path
+        b.sd = (b.sd ?? 0) - Math.hypot(sx, sy);
+        if (b.sd <= 0) { b.sd += PERKS.scorch.every; this.fires.push({ x: b.x, y: b.y, t: PERKS.scorch.life, cd: 0.2 }); }
+      }
       if (b.wake) { b.wake.x1 = b.x; b.wake.y1 = b.y; b.wake.t = PLAYER_SKILL.wake; } // stays lit while the shot flies
       let alive = b.dist < b.maxDist && b.x > 0 && b.y > 0 && b.x < MAP_SIZE && b.y < MAP_SIZE;
       if (!alive) { this.burst(b.x, b.y, '#ffd27a', 3); continue; }
       // Mirthmaker: nothing hurts it, but its games use your shots (hats, passing the bomb, paper clowns)
-      if (this.boss?.kind === 'mirth' && mirthBullet(this, this.boss, b.x - sx, b.y - sy, b.x, b.y)) continue;
+      if (!b.aux && this.boss?.kind === 'mirth' && mirthBullet(this, this.boss, b.x - sx, b.y - sy, b.x, b.y)) continue;
       // Aegis Husk shields break ordinary bullets (Rail Cannon shots punch through)
-      if (!b.rail) {
+      if (!b.rail && !b.lance) {
         const wall = this.monsters.find((m) => m.kind === 'aegis' && m.hp > 0 && shieldBlocks(m, b.x - sx, b.y - sy, b.x, b.y));
         if (wall) {
           for (let i = 0; i < 5; i++) this.burst(b.x, b.y, i % 2 ? '#bfe6ff' : '#ffffff', 1);
@@ -436,7 +476,7 @@ export class Game implements World {
       }
       for (const m of this.monsters) {
         if (m.hp <= 0 || m.hidden || m.kind === 'mirth' || b.hit.has(m.id)) continue;
-        const r = m.def.radius + (b.rail ? PLAYER_SKILL.size : 0.12);
+        const r = m.def.radius + (b.size ?? 0.12);
         if (Math.abs(m.x - b.x) > r || Math.abs(m.y - b.y) > r) continue;
         if (Math.hypot(m.x - b.x, m.y - b.y) > r) continue;
         b.hit.add(m.id);
@@ -445,12 +485,13 @@ export class Game implements World {
           for (let i = 0; i < 5; i++) this.burst(b.x, b.y, i % 2 ? '#8ff4ff' : '#ffffff', 1);
           m.flash = 0.05;
           audio.sfx('block', 0.05);
-          if (b.rail) continue;
+          if (b.rail || b.lance) continue;
           alive = false; break;
         }
         // twins share one HP pool (on Sol); a stunned pair after a broken eclipse takes extra damage
         const owner = m.link ?? m;
         let dmg = owner.vuln > 0 ? Math.round(b.dmg * TWINS.eclipse.vulnMult * 10) / 10 : b.dmg;
+        if (m.markT > 0) dmg = Math.round(dmg * PERKS.mark.mult * 10) / 10; // Hunter's Mark
         const crit = Math.random() < this.p.crit;
         if (crit) dmg = Math.round(dmg * STATUS.crit.mult * 10) / 10;
         // shields soak hits instead of HP: the Reaper's Veil and the Eclipse core
@@ -475,8 +516,28 @@ export class Game implements World {
           }
         }
         if (!shielded) this.onHit(m, dmg);
+        // Storm of Blades: a crit shatters into shards
+        if (crit && this.p.storm && !b.rail && !b.lance && !b.shard && !b.aux) {
+          const St = PERKS.storm;
+          for (let i = 0; i < St.shards; i++) {
+            const a = Math.random() * Math.PI * 2;
+            this.bullets.push({ x: m.x, y: m.y, vx: Math.cos(a) * 14, vy: Math.sin(a) * 14, dist: 0, maxDist: St.range, dmg: Math.max(0.1, Math.round(dmg * St.mult * 10) / 10), pierce: 0, hit: new Set([m.id]), shard: true, aux: '#ffe14a' });
+          }
+        }
         if (owner.hp <= 0) this.kill(owner);
-        if (b.pierce-- <= 0) { alive = false; break; }
+        if (b.pierce-- <= 0) {
+          // Ricochet: bounce on to the nearest enemy it hasn't hit yet
+          const next = (b.bounce ?? 0) > 0 ? this.nearest(m.x, m.y, PERKS.ricochet.range, (o) => !b.hit.has(o.id)) : null;
+          if (next) {
+            const d = Math.hypot(next.x - m.x, next.y - m.y) || 1, sp = Math.hypot(b.vx, b.vy);
+            b.x = m.x; b.y = m.y; b.vx = (next.x - m.x) / d * sp; b.vy = (next.y - m.y) / d * sp;
+            b.bounce!--; b.pierce = 0; b.dist = 0; b.maxDist = PERKS.ricochet.range + 1;
+            b.dmg = Math.max(0.1, Math.round(b.dmg * PERKS.ricochet.mult * 10) / 10);
+            this.burst(m.x, m.y, '#ffe28a', 3);
+            break;
+          }
+          alive = false; break;
+        }
       }
       if (alive) out.push(b);
     }
@@ -542,7 +603,7 @@ export class Game implements World {
       m.slowT = S.frost.time;
       m.slow = (S.frost.base + S.frost.per * (p.frost - 1)) * (m.def.boss ? S.frost.bossMult : 1);
     }
-    if (p.chain > 0 && Math.random() < S.chain.base + S.chain.per * (p.chain - 1)) this.chainLightning(m, dmg);
+    if (p.chain > 0 && Math.random() < S.chain.base + S.chain.per * (p.chain - 1) + (p.shatter ? PERKS.shatter.chance : 0)) this.chainLightning(m, dmg);
   }
 
   private chainLightning(from: Monster, dmg: number) {
@@ -559,6 +620,8 @@ export class Game implements World {
       if (owner.hp <= 0) continue;
       this.arcs.push({ x1: px, y1: py, x2: o.x, y2: o.y, t: 0.2 });
       px = o.x; py = o.y;
+      // Shatter Storm: lightning on a frozen enemy shatters it
+      if (this.p.shatter && o.slowT > 0) this.booms.push({ x: o.x, y: o.y, r: PERKS.shatter.r, dmg: this.p.dmg * PERKS.shatter.mult, ice: true });
       o.flash = 0.1;
       if (owner.veiled) owner.veilLeft -= d;
       else if (owner.state !== 'core' && owner.state !== 'nova') owner.hp -= d;
@@ -587,13 +650,13 @@ export class Game implements World {
       }
       if (m.poisonT > 0) {
         m.poisonT -= dt; m.poisonCd -= dt;
-        if (m.poisonCd <= 0) { m.poisonCd += S.tick; tick(m, dotFrac(p.poison) * m.poisonStacks, '#8dff5a'); }
+        if (m.poisonCd <= 0) { m.poisonCd += S.tick * (p.plague ? PERKS.plague.tickMult : 1); tick(m, dotFrac(p.poison) * m.poisonStacks, '#8dff5a'); }
         if (m.poisonT <= 0) m.poisonStacks = 0;
         if (Math.random() < 0.12 * m.poisonStacks) this.particles.push({ x: m.x + rand(-0.4, 0.4), y: m.y + rand(-0.3, 0.3), vx: rand(-0.2, 0.2), vy: -1, life: 0.6, max: 0.6, color: '#7dff4a', size: 0.09 });
       }
       if (m.burnT > 0) {
         m.burnT -= dt; m.burnCd -= dt;
-        if (m.burnCd <= 0) { m.burnCd += S.tick; tick(m, dotFrac(p.burn), '#ff9a3c'); }
+        if (m.burnCd <= 0) { m.burnCd += S.tick * (p.plague ? PERKS.plague.tickMult : 1); tick(m, dotFrac(p.burn), '#ff9a3c'); }
         if (Math.random() < 0.35) this.particles.push({ x: m.x + rand(-0.4, 0.4), y: m.y + rand(-0.2, 0.3), vx: rand(-0.3, 0.3), vy: rand(-2, -1), life: 0.4, max: 0.4, color: Math.random() < 0.5 ? '#ff7a2a' : '#ffd23c', size: 0.11 });
       }
     }
@@ -643,6 +706,7 @@ export class Game implements World {
     }
     if (m.kind === 'soul') { for (let i = 0; i < 10; i++) this.burst(m.x, m.y, i % 2 ? '#d0b8ff' : '#ffffff', 1); this.addText(m.x, m.y - 0.5, 'FREED', '#d0b8ff'); audio.sfx('kill', 0.05); return; }
     if (m.kind === 'wisp') { for (let i = 0; i < 8; i++) this.burst(m.x, m.y, '#bfe8ff', 1); audio.sfx('kill', 0.05); return; } // no kill / EXP / drop
+    this.onKillPerks(m);
     this.kills++;
     this.exp += m.expValue;
     if (!this.rush) this.levelExp += m.expValue; // no level-ups in Boss Rush
@@ -664,12 +728,214 @@ export class Game implements World {
   }
 
   private openLevelUp() {
-    this.choices = rollCards(this.p, this.taken, 4, this.nightmare);
+    this.choices = rollCards(this.p, this.taken, 4, { nightmare: this.nightmare, stage: this.stage });
     if (!this.choices.length) { this.pendingLevels = 0; return; }
     this.state = 'levelup';
+    this.rerolled = false;
     this.input.clearPressed();
     audio.sfx('levelup');
-    this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1, this.p);
+    this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1, this.p, true);
+  }
+
+  /** The one free reroll per level-up: four new cards. */
+  reroll() {
+    if (this.state !== 'levelup' || this.rerolled) return;
+    this.rerolled = true;
+    this.choices = rollCards(this.p, this.taken, 4, { nightmare: this.nightmare, stage: this.stage });
+    audio.sfx('click');
+    this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1, this.p, false);
+  }
+
+  // ---------------------------------------------------------------- newer card effects
+  /** Nearest live, visible, hittable monster to (x, y) within `range` (Mirthmaker and warded twins excluded). */
+  private nearest(x: number, y: number, range: number, ok: (m: Monster) => boolean = () => true): Monster | null {
+    let best: Monster | null = null, bd = range;
+    for (const m of this.monsters) {
+      if (m.hp <= 0 || m.hidden || m.kind === 'mirth' || twinWarded(m) || !ok(m)) continue;
+      const d = Math.hypot(m.x - x, m.y - y) - m.def.radius;
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
+  }
+
+  /** Damage from a card effect (blades, explosions, fire, light...): respects shields, Mark, broken-eclipse bonus. */
+  private zap(m: Monster, dmg: number, color: string): boolean {
+    const owner = m.link ?? m;
+    if (m.hp <= 0 || owner.hp <= 0 || m.hidden || m.kind === 'mirth' || twinWarded(m) || owner.state === 'core' || owner.state === 'nova') return false;
+    let d = dmg * (owner.vuln > 0 ? TWINS.eclipse.vulnMult : 1) * (m.markT > 0 ? PERKS.mark.mult : 1);
+    d = Math.max(0.1, Math.round(d * 10) / 10);
+    if (owner.veiled) owner.veilLeft -= d; else owner.hp -= d;
+    m.flash = 0.1;
+    this.addText(m.x, m.y - m.def.radius, String(d), color);
+    if (owner.hp <= 0) this.kill(owner);
+    return true;
+  }
+
+  /** Homing: turn a bullet a little toward the nearest enemy ahead of it. */
+  private steer(b: Bullet, dt: number) {
+    const sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp;
+    const t = this.nearest(b.x, b.y, PERKS.homing.range, (m) => !b.hit.has(m.id) && ((m.x - b.x) * ux + (m.y - b.y) * uy) > 0.3 * Math.hypot(m.x - b.x, m.y - b.y));
+    if (!t) return;
+    const want = Math.atan2(t.y - b.y, t.x - b.x), cur = Math.atan2(uy, ux);
+    const diff = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
+    const a = cur + clamp(diff, -PERKS.homing.turn * this.p.homing * dt, PERKS.homing.turn * this.p.homing * dt);
+    b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp;
+  }
+
+  /** Thorns: spikes all round when you get hit. */
+  private thorns() {
+    const p = this.p, T = PERKS.thorns, n = T.count + T.per * (p.thorns - 1), off = Math.random();
+    for (let i = 0; i < n; i++) {
+      const a = off + (i / n) * Math.PI * 2;
+      this.bullets.push({ x: p.x, y: p.y, vx: Math.cos(a) * 12, vy: Math.sin(a) * 12, dist: 0, maxDist: T.range, dmg: Math.max(0.1, Math.round(p.dmg * T.mult * 10) / 10), pierce: 1, hit: new Set(), aux: '#ff9ec0' });
+    }
+    fxRing(this.fx, p.x, p.y, 2.2, '#ff9ec0', 0.3, 0.14);
+  }
+
+  /** Something died: Explosive Rounds, Leech, Soul Battery, Plague Fire spread. */
+  private onKillPerks(m: Monster) {
+    const p = this.p;
+    if (p.battery) p.skillCd -= PERKS.battery * p.battery;
+    if (m.def.boss) return;
+    if (p.explosive) {
+      const E = PERKS.explosive;
+      this.booms.push({ x: m.x, y: m.y, r: E.r + E.rPer * (p.explosive - 1), dmg: p.dmg * (E.mult + E.multPer * (p.explosive - 1)), ice: false });
+    }
+    if (p.leech && !this.nightmare && ++p.leechN >= PERKS.leech.kills[p.leech - 1]) {
+      p.leechN = 0;
+      if (p.hp < p.maxHp) { p.hp = Math.min(p.maxHp, p.hp + 1); this.addText(p.x, p.y - 0.8, '+1 HP', '#ff9ec0'); }
+    }
+    if (p.plague && m.poisonT > 0) { // Plague Fire: poison jumps to the ones nearby
+      for (const o of this.monsters) {
+        if (o === m || o.hp <= 0 || o.hidden || o.kind === 'mirth' || Math.hypot(o.x - m.x, o.y - m.y) > PERKS.plague.spread + o.def.radius) continue;
+        if (o.poisonT <= 0) o.poisonCd = STATUS.tick;
+        o.poisonT = STATUS.time; o.poisonStacks = Math.max(o.poisonStacks, Math.min(STATUS.poisonStacks, m.poisonStacks));
+      }
+      for (let i = 0; i < 10; i++) this.particles.push({ x: m.x, y: m.y, vx: rand(-3, 3), vy: rand(-3, 3), life: 0.4, max: 0.4, color: '#7dff4a', size: 0.12 });
+    }
+  }
+
+  /** Per-frame card effects: Barrier, dash tricks, fire, ice, explosions, flares, light, blades, drone, familiar. */
+  private updatePerks(dt: number) {
+    const p = this.p, P = PERKS;
+    // Barrier recharge
+    if (p.barrier) {
+      const max = p.bulwark ? P.bulwark.stock : 1;
+      if (p.barrierStock < max) {
+        p.barrierCd -= dt;
+        if (p.barrierCd <= 0) { p.barrierStock++; p.barrierCd = p.barrierStock < max ? P.barrier.recharge[p.barrier - 1] * (p.bulwark ? P.bulwark.recharge : 1) : 0; }
+      }
+    }
+    // dash tricks
+    const dashing = p.dashT > 0;
+    const dashAt = (x: number, y: number) => {
+      if (p.frostTrail) this.ice.push({ x, y, t: P.frostTrail.life });
+      if (p.phaseDash) for (const m of this.monsters) {
+        if (p.dashHits.has(m.id) || Math.hypot(m.x - x, m.y - y) > m.def.radius + PLAYER_BASE.radius + 0.25) continue;
+        if (this.zap(m, p.dmg * P.phase.mult * p.phaseDash, '#8ff4ff')) { p.dashHits.add(m.id); this.burst(m.x, m.y, '#8ff4ff', 6); }
+      }
+    };
+    if (dashing && !this.wasDashing) {
+      if (p.afterimage) this.decoy = { x: p.dashX0, y: p.dashY0, t: P.afterimage.life };
+      if (p.blink) { // the warp happened in one step: sweep the whole line
+        const len = Math.hypot(p.x - p.dashX0, p.y - p.dashY0), n = Math.max(1, Math.ceil(len / 0.4));
+        for (let i = 0; i <= n; i++) dashAt(p.dashX0 + (p.x - p.dashX0) * i / n, p.dashY0 + (p.y - p.dashY0) * i / n);
+      }
+    }
+    if (dashing && !p.blink) dashAt(p.x, p.y);
+    this.wasDashing = dashing;
+    if (this.decoy && (this.decoy.t -= dt) <= 0) this.decoy = null;
+    // Frost Trail
+    this.ice = this.ice.filter((q) => (q.t -= dt) > 0);
+    if (this.ice.length) for (const m of this.monsters) {
+      if (this.ice.some((q) => Math.hypot(m.x - q.x, m.y - q.y) < P.frostTrail.r + m.def.radius * 0.5)) {
+        const s = P.frostTrail.slow * (m.def.boss ? STATUS.frost.bossMult : 1);
+        m.slow = m.slowT > 0 ? Math.max(m.slow, s) : s; m.slowT = Math.max(m.slowT, 0.3);
+      }
+    }
+    // Scorched Rail fire
+    for (const f of this.fires) {
+      f.t -= dt; f.cd -= dt;
+      if (f.cd <= 0) {
+        f.cd += P.scorch.tick;
+        for (const m of this.monsters) if (Math.hypot(m.x - f.x, m.y - f.y) < P.scorch.r + m.def.radius * 0.6) this.zap(m, p.dmg * P.scorch.mult, '#ff9a3c');
+      }
+      if (Math.random() < 0.3) this.particles.push({ x: f.x + rand(-0.4, 0.4), y: f.y + rand(-0.3, 0.3), vx: rand(-0.3, 0.3), vy: rand(-2, -1), life: 0.4, max: 0.4, color: Math.random() < 0.5 ? '#ff7a2a' : '#ffd23c', size: 0.1 });
+    }
+    this.fires = this.fires.filter((f) => f.t > 0);
+    // explosions (Explosive Rounds, Shatter Storm): chain reactions go off a frame later
+    const booms = this.booms; this.booms = [];
+    for (const e of booms) {
+      fxRing(this.fx, e.x, e.y, e.r * 1.3, e.ice ? '#bfeaff' : '#ffb03a', 0.3, 0.18);
+      for (let i = 0; i < 14; i++) { const a = Math.random() * Math.PI * 2, v = rand(2, 6); this.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.35, max: 0.35, color: e.ice ? (i % 2 ? '#ffffff' : '#9fe0ff') : (i % 2 ? '#ffd23c' : '#ff6a1a'), size: 0.12 }); }
+      audio.sfx(e.ice ? 'block' : 'boom', 0.12);
+      for (const m of this.monsters) if (Math.hypot(m.x - e.x, m.y - e.y) < e.r + m.def.radius) this.zap(m, e.dmg, e.ice ? '#bfeaff' : '#ffb03a');
+    }
+    // Flare: an automatic flare lights up a spot ahead
+    if (p.flare) {
+      p.flareCd -= dt;
+      if (p.flareCd <= 0) {
+        p.flareCd = P.flare.every[p.flare - 1];
+        this.flares.push({ x0: p.x, y0: p.y, x: clamp(p.x + p.aimX * P.flare.dist, 1, MAP_SIZE - 1), y: clamp(p.y + p.aimY * P.flare.dist, 1, MAP_SIZE - 1), t: P.flare.life + P.flare.fly });
+        audio.sfx('dash', 0.2);
+      }
+    }
+    this.flares = this.flares.filter((f) => (f.t -= dt) > 0);
+    for (const f of this.flares) if (f.t < P.flare.life) for (const m of this.monsters) if (Math.hypot(m.x - f.x, m.y - f.y) < P.flare.r) markSeen(m.kind);
+    // light edge: Searing Light + Hunter's Mark
+    const L = this.light;
+    if (p.searing) p.searCd -= dt;
+    const sear = p.searing && p.searCd <= 0;
+    if (sear) p.searCd = P.searing.every;
+    for (const m of this.monsters) {
+      const d = Math.hypot(m.x - p.x, m.y - p.y), lit = d < L;
+      if (p.mark && lit && !m.lit && !m.def.boss) m.markT = P.mark.time;
+      m.lit = lit; m.markT -= dt;
+      if (sear && d > L - P.searing.band && d < L + 0.5) this.zap(m, p.dmg * P.searing.mult * p.searing, '#ffd27a');
+    }
+    // Orbit Blades
+    if (p.orbit) {
+      p.orbitAng += P.orbit.spin * dt;
+      for (const [id, t] of this.bladeCd) if (t - dt <= 0) this.bladeCd.delete(id); else this.bladeCd.set(id, t - dt);
+      const n = p.orbit + 1;
+      for (let i = 0; i < n; i++) {
+        const a = p.orbitAng + (i / n) * Math.PI * 2, bx = p.x + Math.cos(a) * P.orbit.r, by = p.y + Math.sin(a) * P.orbit.r;
+        for (const m of this.monsters) {
+          if (this.bladeCd.has(m.id) || Math.hypot(m.x - bx, m.y - by) > m.def.radius + P.orbit.hitR) continue;
+          if (this.zap(m, p.dmg * P.orbit.mult, '#e8e8f0')) { this.bladeCd.set(m.id, P.orbit.every); this.burst(bx, by, '#ffffff', 3); audio.sfx('slash', 0.08); }
+        }
+      }
+    }
+    // Drone: hovers behind your shoulder and shoots the nearest enemy
+    if (p.drone) {
+      const tx = p.x - p.aimX * 0.9 - p.aimY * 0.7, ty = p.y - p.aimY * 0.9 + p.aimX * 0.7;
+      p.droneX += (tx - p.droneX) * Math.min(1, dt * 6); p.droneY += (ty - p.droneY) * Math.min(1, dt * 6);
+      p.droneCd -= dt;
+      const t = p.droneCd <= 0 ? this.nearest(p.droneX, p.droneY, Math.min(L, p.vision)) : null;
+      if (t) {
+        p.droneCd = P.drone.every[p.drone - 1];
+        this.auxShot(p.droneX, p.droneY, t, p.dmg * P.drone.mult, '#8ff4ff');
+      }
+    }
+    // Wisp Familiar: circles close, lights the dark a bit more, shoots (Reaper's Veil first)
+    if (p.familiar) {
+      p.famAng += dt * 2;
+      p.famCd -= dt;
+      if (p.famCd <= 0) {
+        const fx = p.x + Math.cos(p.famAng) * 0.9, fy = p.y + Math.sin(p.famAng) * 0.9;
+        const veiled = this.monsters.find((m) => m.veiled && m.hp > 0 && Math.hypot(m.x - p.x, m.y - p.y) < L + 2);
+        const t = veiled ?? this.nearest(fx, fy, Math.min(L, p.vision));
+        if (t) { p.famCd = P.familiar.every; this.auxShot(fx, fy, t, p.dmg * P.familiar.mult, '#d8b8ff'); }
+      }
+    }
+    this.monsters = this.monsters.filter((m) => m.hp > 0);
+  }
+
+  /** A shot from a card helper (drone, familiar) at monster `t`. */
+  private auxShot(x: number, y: number, t: Monster, dmg: number, color: string) {
+    const d = Math.hypot(t.x - x, t.y - y) || 1, sp = 16;
+    this.bullets.push({ x, y, vx: (t.x - x) / d * sp, vy: (t.y - y) / d * sp, dist: 0, maxDist: d + 3, dmg: Math.max(0.1, Math.round(dmg * 10) / 10), pierce: 0, hit: new Set(), aux: color });
+    audio.sfx('shoot', 0.12);
   }
 
   // ---------------------------------------------------------------- render
@@ -691,9 +957,12 @@ export class Game implements World {
     drawGroundFx(ctx, this.fx);
     for (const m of this.monsters) if (m.kind === 'pyre') drawPyreGround(ctx, m);
     for (const m of this.monsters) if (m.kind === 'mirth') drawMirthGround(ctx, m);
+    this.drawPerkGround();
 
-    const L = Math.min(p.vision, this.light);
-    const visible = (x: number, y: number) => Math.hypot(x - p.x, y - p.y) < L + 1;
+    const L = this.light;
+    const FL = PERKS.flare;
+    const litFlares = this.flares.filter((f) => f.t < FL.life);
+    const visible = (x: number, y: number, r = 0) => Math.hypot(x - p.x, y - p.y) < L + 1 + r || litFlares.some((f) => Math.hypot(x - f.x, y - f.y) < FL.r + r);
 
     // acid
     ctx.save();
@@ -735,8 +1004,13 @@ export class Game implements World {
     // monsters
     const frozen = this.freeze > 0 && this.state === 'running';
     for (const m of this.monsters) {
-      if (!m.def.boss && m.kind !== 'wisp' && m.kind !== 'soul' && Math.hypot(m.x - p.x, m.y - p.y) >= L + 1 + m.def.radius) continue;
+      if (!m.def.boss && m.kind !== 'wisp' && m.kind !== 'soul' && !visible(m.x, m.y, m.def.radius)) continue;
       if (m.def.boss) drawBoss(ctx, m); else drawMonster(ctx, m);
+      if (m.markT > 0) { // Hunter's Mark reticle
+        const r = m.def.radius + 0.25, a = performance.now() / 300;
+        ctx.strokeStyle = `rgba(255,120,120,${Math.min(1, m.markT * 2) * 0.9})`; ctx.lineWidth = 0.05;
+        for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(m.x, m.y, r, a + i * Math.PI / 2, a + i * Math.PI / 2 + 0.8); ctx.stroke(); }
+      }
       if (frozen) { // icy tint while frozen after level up
         ctx.fillStyle = 'rgba(140,200,255,0.35)';
         ctx.beginPath(); ctx.arc(m.x, m.y, m.def.radius * 1.05, 0, 7); ctx.fill();
@@ -825,12 +1099,22 @@ export class Game implements World {
         }
         continue;
       }
-      ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 0.12;
+      if (b.lance) { // Lancer: a slim rail streak
+        const tail = Math.min(b.dist, 1.8);
+        ctx.save(); ctx.shadowColor = '#7fe8ff'; ctx.shadowBlur = 12;
+        ctx.strokeStyle = '#8ff4ff'; ctx.lineWidth = 0.22;
+        ctx.beginPath(); ctx.moveTo(b.x - (b.vx / l) * tail, b.y - (b.vy / l) * tail); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.08; ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      ctx.strokeStyle = b.aux ?? '#ffe28a'; ctx.lineWidth = b.aux ? 0.1 : 0.12;
       ctx.beginPath(); ctx.moveTo(b.x - (b.vx / l) * 0.35, b.y - (b.vy / l) * 0.35); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
 
     drawAirFx(ctx, this.fx);
     if (this.state !== 'over') drawPlayer(ctx, p);
+    if (this.state !== 'over') this.drawPerkAir();
     for (const m of this.monsters) if (m.kind === 'pyre') drawPyreAir(ctx, m);
     for (const m of this.monsters) if (m.kind === 'mirth') drawMirthAir(ctx, m);
     if (frozen) { // shrinking ring = time left before monsters move again
@@ -849,12 +1133,32 @@ export class Game implements World {
     // fog of war
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const psx = toSX(p.x), psy = toSY(p.y), R = L * S;
-    const fog = ctx.createRadialGradient(psx, psy, R * 0.55, psx, psy, R);
-    fog.addColorStop(0, 'rgba(3,4,7,0)');
-    fog.addColorStop(0.6, 'rgba(3,4,7,0.55)');
-    fog.addColorStop(1, 'rgba(3,4,7,1)');
-    ctx.fillStyle = fog;
-    ctx.fillRect(0, 0, w, h);
+    if (!litFlares.length) {
+      const fog = ctx.createRadialGradient(psx, psy, R * 0.55, psx, psy, R);
+      fog.addColorStop(0, 'rgba(3,4,7,0)');
+      fog.addColorStop(0.6, 'rgba(3,4,7,0.55)');
+      fog.addColorStop(1, 'rgba(3,4,7,1)');
+      ctx.fillStyle = fog;
+      ctx.fillRect(0, 0, w, h);
+    } else { // flares punch extra holes in the fog: draw it on its own layer
+      const fc = this.fogCv ??= document.createElement('canvas');
+      if (fc.width !== this.canvas.width || fc.height !== this.canvas.height) { fc.width = this.canvas.width; fc.height = this.canvas.height; }
+      const f = fc.getContext('2d')!;
+      f.setTransform(dpr, 0, 0, dpr, 0, 0);
+      f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, w, h);
+      f.fillStyle = 'rgb(3,4,7)'; f.fillRect(0, 0, w, h);
+      f.globalCompositeOperation = 'destination-out';
+      const hole = (x: number, y: number, r: number, a: number) => {
+        const g = f.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.55, `rgba(0,0,0,${a})`); g.addColorStop(0.82, `rgba(0,0,0,${0.45 * a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+        f.fillStyle = g; f.beginPath(); f.arc(x, y, r, 0, 7); f.fill();
+      };
+      hole(psx, psy, R, 1);
+      for (const fl of litFlares) hole(toSX(fl.x), toSY(fl.y), FL.r * S, Math.min(1, fl.t / 0.6));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(fc, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
 
     // in the dark (Lantern Wraith), glowing things still show through the fog
     if (L < p.vision - 0.3) {
@@ -918,6 +1222,84 @@ export class Game implements World {
       ctx.moveTo(cx - 13, cy); ctx.lineTo(cx - 4, cy); ctx.moveTo(cx + 4, cy); ctx.lineTo(cx + 13, cy);
       ctx.moveTo(cx, cy - 13); ctx.lineTo(cx, cy - 4); ctx.moveTo(cx, cy + 4); ctx.lineTo(cx, cy + 13);
       ctx.stroke();
+    }
+  }
+
+  /** Card effects on the ground: frost trail, fire patches, flare light, the Afterimage decoy. */
+  private drawPerkGround() {
+    const { ctx } = this, now = performance.now();
+    for (const q of this.ice) {
+      const a = Math.min(1, q.t / 0.6);
+      ctx.fillStyle = `rgba(160,225,255,${0.22 * a})`; ctx.beginPath(); ctx.arc(q.x, q.y, PERKS.frostTrail.r, 0, 7); ctx.fill();
+      ctx.strokeStyle = `rgba(230,250,255,${0.35 * a})`; ctx.lineWidth = 0.03;
+      for (let i = 0; i < 3; i++) { const b = (q.x * 7 + q.y * 3 + i * 2.1) % 6.28; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x + Math.cos(b) * 0.55, q.y + Math.sin(b) * 0.55); ctx.stroke(); }
+    }
+    for (const f of this.fires) {
+      const a = Math.min(1, f.t / 0.6), fl = 0.85 + 0.15 * Math.sin(now / 90 + f.x * 5);
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, PERKS.scorch.r * fl);
+      g.addColorStop(0, `rgba(255,210,90,${0.55 * a})`); g.addColorStop(0.5, `rgba(255,110,30,${0.4 * a})`); g.addColorStop(1, 'rgba(120,20,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, PERKS.scorch.r * fl, 0, 7); ctx.fill();
+    }
+    for (const f of this.flares) {
+      if (f.t >= PERKS.flare.life) continue;
+      const a = Math.min(1, f.t / 0.6);
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, PERKS.flare.r);
+      g.addColorStop(0, `rgba(255,170,120,${0.28 * a})`); g.addColorStop(1, 'rgba(255,120,80,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, PERKS.flare.r, 0, 7); ctx.fill();
+    }
+    if (this.decoy) { // Afterimage: a fading ghost of you
+      const d = this.decoy, a = Math.min(1, d.t / 0.4) * (0.5 + 0.15 * Math.sin(now / 60));
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.shadowColor = '#8fd8ff'; ctx.shadowBlur = 14;
+      ctx.fillStyle = 'rgba(140,215,255,0.55)'; ctx.beginPath(); ctx.ellipse(d.x, d.y, PLAYER_BASE.radius * 0.8, PLAYER_BASE.radius * 1.05, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(220,240,255,0.7)'; ctx.beginPath(); ctx.arc(d.x, d.y, PLAYER_BASE.radius * 0.5, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /** Card helpers in the air: flares in flight and burning, orbit blades, the drone, the familiar. */
+  private drawPerkAir() {
+    const { ctx, p } = this, now = performance.now(), P = PERKS;
+    for (const f of this.flares) {
+      const k = clamp(1 - (f.t - P.flare.life) / P.flare.fly, 0, 1); // 0 → 1 while flying
+      const x = f.x0 + (f.x - f.x0) * k, y = f.y0 + (f.y - f.y0) * k - Math.sin(k * Math.PI) * 1.2;
+      ctx.save(); ctx.shadowColor = '#ff8a5a'; ctx.shadowBlur = 18;
+      ctx.fillStyle = '#fff0d0'; ctx.beginPath(); ctx.arc(x, y, k < 1 ? 0.14 : 0.18 + 0.04 * Math.sin(now / 50), 0, 7); ctx.fill();
+      ctx.restore();
+      if (k >= 1 && Math.random() < 0.5) this.particles.push({ x: f.x + rand(-0.1, 0.1), y: f.y, vx: rand(-0.6, 0.6), vy: rand(-1.5, -0.4), life: 0.5, max: 0.5, color: Math.random() < 0.5 ? '#ffb08a' : '#fff0d0', size: 0.07 });
+    }
+    if (p.orbit) {
+      const n = p.orbit + 1;
+      ctx.save(); ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 8;
+      for (let i = 0; i < n; i++) {
+        const a = p.orbitAng + (i / n) * Math.PI * 2, bx = p.x + Math.cos(a) * P.orbit.r, by = p.y + Math.sin(a) * P.orbit.r;
+        ctx.save(); ctx.translate(bx, by); ctx.rotate(a + now / 80);
+        ctx.fillStyle = '#e8ecf4'; ctx.strokeStyle = '#6b7488'; ctx.lineWidth = 0.03;
+        ctx.beginPath(); ctx.moveTo(0, -0.34); ctx.lineTo(0.1, 0); ctx.lineTo(0, 0.34); ctx.lineTo(-0.1, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    if (p.drone) {
+      const x = p.droneX, y = p.droneY + Math.sin(now / 200) * 0.06;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(p.droneX, p.droneY + 0.45, 0.22, 0.08, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(200,230,255,0.6)'; ctx.lineWidth = 0.03;
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(x + s * 0.24, y - 0.08, 0.16, 0.04, 0, 0, 7); ctx.stroke(); }
+      ctx.fillStyle = '#4a5468'; ctx.beginPath(); ctx.arc(x, y, 0.17, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#8ff4ff'; ctx.lineWidth = 0.035; ctx.stroke();
+      ctx.save(); ctx.shadowColor = '#8ff4ff'; ctx.shadowBlur = 8;
+      ctx.fillStyle = '#8ff4ff'; ctx.beginPath(); ctx.arc(x + p.aimX * 0.07, y + p.aimY * 0.07, 0.06, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+    if (p.familiar) {
+      const x = p.x + Math.cos(p.famAng) * 0.9, y = p.y + Math.sin(p.famAng) * 0.9 - 0.3;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 0.6);
+      g.addColorStop(0, 'rgba(230,210,255,0.9)'); g.addColorStop(0.4, 'rgba(180,140,255,0.4)'); g.addColorStop(1, 'rgba(120,80,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 0.6, 0, 7); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 0.08, 0, 7); ctx.fill();
+      if (Math.random() < 0.3) this.particles.push({ x, y, vx: rand(-0.3, 0.3), vy: rand(-0.8, -0.2), life: 0.4, max: 0.4, color: '#d8b8ff', size: 0.06 });
     }
   }
 

@@ -1,5 +1,7 @@
-// Skill cards offered on level up. The full 50-card set from the requirement will live here.
-import { PLAYER_BASE, STATUS } from './config';
+// Skill cards offered on level up.
+// Rarity: Common cards are the normal step; a Rare copy of a card does two steps at once (e.g. Vitality +5 → +10).
+// Legendary cards are the evolutions (two maxed cards that combine) and Second Wind.
+import { PERKS, PLAYER_BASE, STATUS } from './config';
 
 export interface PlayerStats {
   maxHp: number;
@@ -21,14 +23,31 @@ export interface PlayerStats {
   burn: number;
   frost: number;
   chain: number;
+  // ---- newer cards: their level (0 = not owned)
+  ricochet: number; explosive: number; homing: number; overheat: number;
+  capacitor: number; splitRail: number; scorchRail: number; battery: number;
+  phaseDash: number; frostTrail: number; afterimage: number; doubleDash: number;
+  barrier: number; secondWind: number; thorns: number; leech: number;
+  flare: number; searing: number; mark: number;
+  orbit: number; drone: number; familiar: number;
+  // ---- evolutions (Legendary, 0 / 1)
+  plague: number; shatter: number; lancer: number; storm: number; blink: number; bulwark: number;
 }
+
+/** The newer card levels, all at 0 (spread into a fresh player / dev defaults). */
+export const PERK_ZERO = {
+  ricochet: 0, explosive: 0, homing: 0, overheat: 0, capacitor: 0, splitRail: 0, scorchRail: 0, battery: 0,
+  phaseDash: 0, frostTrail: 0, afterimage: 0, doubleDash: 0, barrier: 0, secondWind: 0, thorns: 0, leech: 0,
+  flare: 0, searing: 0, mark: 0, orbit: 0, drone: 0, familiar: 0,
+  plague: 0, shatter: 0, lancer: 0, storm: 0, blink: 0, bulwark: 0,
+};
 
 /**
  * Hard limits for each upgradable stat. A card stops appearing once its stat reaches the cap,
  * and an upgrade never pushes a stat past it. dashCooldown is a minimum (lower = better).
  * Max HP and ATK have no cap.
  */
-export const STAT_CAPS = {
+export const STAT_CAPS: Record<keyof PlayerStats, number> = {
   maxHp: Infinity,
   speed: PLAYER_BASE.speed * 1.4, // +40%
   dmg: Infinity,
@@ -41,130 +60,234 @@ export const STAT_CAPS = {
   multishot: 4,
   pierce: 3,
   crit: STATUS.crit.max,
-  poison: 3,
-  burn: 3,
-  frost: 3,
-  chain: 3,
+  poison: 3, burn: 3, frost: 3, chain: 3,
+  ricochet: 3, explosive: 3, homing: 2, overheat: 2,
+  capacitor: 3, splitRail: 1, scorchRail: 1, battery: 2,
+  phaseDash: 2, frostTrail: 1, afterimage: 1, doubleDash: 1,
+  barrier: 2, secondWind: 1, thorns: 2, leech: 2,
+  flare: 2, searing: 2, mark: 1,
+  orbit: 3, drone: 2, familiar: 1,
+  plague: 1, shatter: 1, lancer: 1, storm: 1, blink: 1, bulwark: 1,
 };
 
 /** What a card is about; picks its colours and art on the level-up screen. */
-export type CardKind = 'fire' | 'poison' | 'frost' | 'lightning' | 'offense' | 'mobility' | 'survival' | 'vision';
-export const CARD_KIND: Record<string, CardKind> = {
-  burn: 'fire', poison: 'poison', frost: 'frost', chain: 'lightning',
-  dmg: 'offense', firerate: 'offense', bulletspeed: 'offense', multishot: 'offense', pierce: 'offense', crit: 'offense',
-  speed: 'mobility', dashcd: 'mobility', dashdist: 'mobility',
-  maxhp: 'survival', heal: 'survival',
-  vision: 'vision',
-};
+export type CardKind = 'fire' | 'poison' | 'frost' | 'lightning' | 'offense' | 'rail' | 'mobility' | 'survival' | 'vision' | 'summon' | 'legendary';
+export type Rarity = 'common' | 'rare' | 'legendary';
 
+/** A card as offered on screen (a Rare one is a Common card that does two steps). */
 export interface Card {
   id: string;
-  icon: string;
   name: string;
   desc: string;
-  /** Optional: only offer the card when this returns true. */
-  available?(s: PlayerStats & { hp: number }): boolean;
+  kind: CardKind;
+  rarity: Rarity;
   apply(s: PlayerStats, heal: (n: number) => void): void;
-  /** Current → next value shown on the card, e.g. "3.0 → 3.3 (max 4.2)". */
+  /** Current → new value shown on the card, e.g. "3.0 → 3.6 (max 6)". */
   preview?(s: PlayerStats): string;
 }
 
-type UpStat = Exclude<keyof PlayerStats, 'dashCooldown'>;
-type Perk = 'poison' | 'burn' | 'frost' | 'chain';
+type S = PlayerStats & { hp: number };
+interface CardDef {
+  id: string;
+  name: string;
+  kind: CardKind;
+  /** Description for `k` steps (1 = Common, 2 = Rare). */
+  text: (k: number) => string;
+  legendary?: boolean;
+  /** Not offered in Nightmare. */
+  noNightmare?: boolean;
+  available(s: S): boolean;
+  /** One step. */
+  step(s: PlayerStats, heal: (n: number) => void): void;
+  /** The value the preview shows, and the cap note after it. */
+  show?(s: PlayerStats): string;
+  cap?: string;
+}
+
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 /** Per-tick damage of Poison / Burn at a card level, as a fraction of ATK. */
 export const dotFrac = (lvl: number) => STATUS.dotBase + STATUS.dotPer * (lvl - 1);
 
-/** A card that unlocks an on-hit effect and makes it stronger each time it's picked again (max 3). */
-function perk(id: string, icon: string, name: string, desc: string, stat: Perk, value: (lvl: number) => string): Card {
-  const cap = STAT_CAPS[stat];
-  return {
-    id, icon, name, desc,
-    available: (s) => s[stat] < cap,
-    apply: (s) => { s[stat] = Math.min(cap, s[stat] + 1); },
-    preview: (s) => `${s[stat] ? value(s[stat]) : 'ยังไม่มี'} → ${value(s[stat] + 1)} (Lv ${s[stat] + 1}/${cap})`,
-  };
-}
-const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
-
+type Num = keyof PlayerStats;
 /** A card that raises one stat (added or multiplied), clamped to its cap. */
-function up(id: string, icon: string, name: string, desc: string, stat: UpStat, f: (v: number) => number,
-  extra?: (s: PlayerStats, heal: (n: number) => void, gained: number) => void): Card {
+function up(id: string, name: string, kind: CardKind, text: (k: number) => string, stat: Num, f: (v: number) => number,
+  extra?: (s: PlayerStats, heal: (n: number) => void, gained: number) => void): CardDef {
   const cap = STAT_CAPS[stat];
-  const next = (s: PlayerStats) => Math.min(cap, f(s[stat]));
   return {
-    id, icon, name, desc,
+    id, name, kind, text,
     available: (s) => s[stat] < cap - 1e-6,
-    apply: (s, heal) => { const before = s[stat]; s[stat] = Math.max(s[stat], next(s)); extra?.(s, heal, s[stat] - before); },
-    preview: (s) => `${fmt(s[stat])} → ${fmt(next(s))}${Number.isFinite(cap) ? ` (max ${fmt(cap)})` : ''}`,
+    step: (s, heal) => { const before = s[stat]; s[stat] = Math.max(s[stat], Math.min(cap, f(s[stat]))); extra?.(s, heal, s[stat] - before); },
+    show: (s) => fmt(s[stat]),
+    cap: Number.isFinite(cap) ? `max ${fmt(cap)}` : undefined,
   };
 }
+/** A card with levels 1..cap (an effect that gets stronger each pick). `value` describes a level for the preview. */
+function lvl(id: string, name: string, kind: CardKind, text: (k: number) => string, stat: Num, value?: (l: number) => string,
+  more?: Partial<CardDef>): CardDef {
+  const cap = STAT_CAPS[stat];
+  return {
+    id, name, kind, text,
+    available: (s) => s[stat] < cap,
+    step: (s) => { s[stat] = Math.min(cap, s[stat] + 1); },
+    show: (s) => (s[stat] ? (value ? value(s[stat]) : `Lv ${s[stat]}`) : 'ยังไม่มี'),
+    cap: cap > 1 ? `Lv max ${cap}` : undefined,
+    ...more,
+  };
+}
+const x2 = (k: number, a: number) => fmt(Math.round(a * k * 100) / 100);
 
-export const CARDS: Card[] = [
-  up('vision', '👁', 'Night Eyes', 'ระยะมองเห็น +1 ช่อง', 'vision', (v) => v + 1),
-  up('dmg', '💥', 'Heavy Rounds', 'พลังโจมตีกระสุน +1', 'dmg', (v) => v + 1),
-  up('firerate', '🔥', 'Rapid Fire', 'อัตรายิง +20%', 'fireRate', (v) => v * 1.2),
-  up('bulletspeed', '➶', 'Velocity', 'ความเร็วกระสุน +25% และระยะยิง +2', 'bulletSpeed', (v) => v * 1.25,
+const DEFS: CardDef[] = [
+  // ---------------------------------------------------------------- stats
+  up('vision', 'Night Eyes', 'vision', (k) => `ระยะมองเห็น +${k} ช่อง`, 'vision', (v) => v + 1),
+  up('dmg', 'Heavy Rounds', 'offense', (k) => `พลังโจมตีกระสุน +${k}`, 'dmg', (v) => v + 1),
+  up('firerate', 'Rapid Fire', 'offense', (k) => `อัตรายิง +${k === 1 ? 20 : 44}%`, 'fireRate', (v) => v * 1.2),
+  up('bulletspeed', 'Velocity', 'offense', (k) => `ความเร็วกระสุน +${k === 1 ? 25 : 56}% และระยะยิง +${2 * k}`, 'bulletSpeed', (v) => v * 1.25,
     (s) => { s.bulletRange = Math.min(STAT_CAPS.bulletRange, s.bulletRange + 2); }),
   {
-    ...up('multishot', '⋔', 'Split Shot', 'ยิงเพิ่ม +1 นัดต่อครั้ง (กระจาย) แต่ดาเมจทุกนัด −20%', 'multishot', (v) => v + 1),
-    preview: (s) => {
-      const per = (n: number) => fmt(Math.round(s.dmg * PLAYER_BASE.splitFalloff ** (n - 1) * 10) / 10);
-      const n = s.multishot, m = Math.min(STAT_CAPS.multishot, n + 1);
-      return `${n}×${per(n)} → ${m}×${per(m)} (max ${STAT_CAPS.multishot} นัด)`;
-    },
+    ...up('multishot', 'Split Shot', 'offense', (k) => `ยิงเพิ่ม +${k} นัดต่อครั้ง (กระจาย) แต่ดาเมจทุกนัด −20% ต่อนัดที่เพิ่ม`, 'multishot', (v) => v + 1),
+    show: (s) => `${s.multishot}×${fmt(Math.round(s.dmg * PLAYER_BASE.splitFalloff ** (s.multishot - 1) * 10) / 10)}`,
+    cap: `max ${STAT_CAPS.multishot} นัด`,
   },
-  up('pierce', '➹', 'Piercing', 'กระสุนทะลุศัตรูได้ +1 ตัว', 'pierce', (v) => v + 1),
-  up('speed', '👟', 'Swift Feet', 'ความเร็วเคลื่อนที่ +10%', 'speed', (v) => v + PLAYER_BASE.speed * 0.1),
+  up('pierce', 'Piercing', 'offense', (k) => `กระสุนทะลุศัตรูได้ +${k} ตัว`, 'pierce', (v) => v + 1),
+  up('speed', 'Swift Feet', 'mobility', (k) => `ความเร็วเคลื่อนที่ +${10 * k}%`, 'speed', (v) => v + PLAYER_BASE.speed * 0.1),
   // the extra max HP comes filled: current HP rises by the same amount
-  up('maxhp', '❤', 'Vitality', 'HP สูงสุด +5 และ HP ปัจจุบัน +5', 'maxHp', (v) => v + 5, (_s, heal, gained) => heal(gained)),
+  up('maxhp', 'Vitality', 'survival', (k) => `HP สูงสุด +${5 * k} และ HP ปัจจุบัน +${5 * k}`, 'maxHp', (v) => v + 5, (_s, heal, gained) => heal(gained)),
   {
-    id: 'dashcd', icon: '⚡', name: 'Quick Step', desc: 'คูลดาวน์ Dash −20%',
+    id: 'dashcd', name: 'Quick Step', kind: 'mobility', text: (k) => `คูลดาวน์ Dash −${k === 1 ? 20 : 36}%`,
     available: (s) => s.dashCooldown > STAT_CAPS.dashCooldown + 1e-6,
-    apply: (s) => { s.dashCooldown = Math.max(STAT_CAPS.dashCooldown, s.dashCooldown * 0.8); },
-    preview: (s) => `${s.dashCooldown.toFixed(2)}s → ${Math.max(STAT_CAPS.dashCooldown, s.dashCooldown * 0.8).toFixed(2)}s (min ${STAT_CAPS.dashCooldown}s)`,
+    step: (s) => { s.dashCooldown = Math.max(STAT_CAPS.dashCooldown, s.dashCooldown * 0.8); },
+    show: (s) => `${s.dashCooldown.toFixed(2)}s`, cap: `min ${STAT_CAPS.dashCooldown}s`,
   },
   {
-    id: 'crit', icon: '🎯', name: 'Critical Eye', desc: 'โอกาสคริติคอล +5% (คริ = ดาเมจ ×2)',
+    id: 'crit', name: 'Critical Eye', kind: 'offense', text: (k) => `โอกาสคริติคอล +${5 * k}% (คริ = ดาเมจ ×2)`,
     available: (s) => s.crit < STAT_CAPS.crit - 1e-6,
-    apply: (s) => { s.crit = Math.min(STAT_CAPS.crit, Math.round((s.crit + STATUS.crit.per) * 100) / 100); },
-    preview: (s) => `${pct(s.crit)} → ${pct(Math.min(STAT_CAPS.crit, s.crit + STATUS.crit.per))} (max ${pct(STAT_CAPS.crit)})`,
+    step: (s) => { s.crit = Math.min(STAT_CAPS.crit, Math.round((s.crit + STATUS.crit.per) * 100) / 100); },
+    show: (s) => pct(s.crit), cap: `max ${pct(STAT_CAPS.crit)}`,
   },
-  perk('poison', '☠', 'Venom Rounds', 'กระสุนติดพิษ: ดาเมจทุก 2 วิ นาน 10 วิ · ซ้อนได้ 3 ชั้น', 'poison', (l) => `${pct(dotFrac(l))} ATK/2วิ`),
-  perk('burn', '🔥', 'Incendiary Rounds', 'กระสุนติดไฟ: ดาเมจทุก 2 วิ นาน 10 วิ · ตายแล้วไฟลามไปตัวข้างๆ', 'burn', (l) => `${pct(dotFrac(l))} ATK/2วิ`),
-  perk('frost', '❄', 'Frost Rounds', 'ยิงโดนแล้วศัตรูเคลื่อนที่ช้าลง 2 วิ (บอสโดนครึ่งเดียว)', 'frost', (l) => `ช้าลง ${pct(STATUS.frost.base + STATUS.frost.per * (l - 1))}`),
-  perk('chain', '⚡', 'Chain Lightning', 'ยิงโดนมีโอกาสปล่อยสายฟ้าไปศัตรูใกล้ๆ 2 ตัว (ดาเมจ 50%)', 'chain', (l) => `โอกาส ${pct(STATUS.chain.base + STATUS.chain.per * (l - 1))}`),
-  up('dashdist', '💨', 'Long Dash', 'ระยะ Dash +0.1 ช่อง', 'dashDist', (v) => Math.round((v + 0.1) * 10) / 10),
+  up('dashdist', 'Long Dash', 'mobility', (k) => `ระยะ Dash +${x2(k, 0.1)} ช่อง`, 'dashDist', (v) => Math.round((v + 0.1) * 10) / 10),
   // only offered when the player is missing HP
-  { id: 'heal', icon: '✚', name: 'First Aid', desc: 'ฟื้น HP 50% ของสูงสุด', available: (s) => s.hp < s.maxHp, apply: (s, heal) => { heal(Math.ceil(s.maxHp / 2)); } },
+  {
+    id: 'heal', name: 'First Aid', kind: 'survival', text: (k) => (k === 1 ? 'ฟื้น HP 50% ของสูงสุด' : 'ฟื้น HP เต็ม'),
+    available: (s) => s.hp < s.maxHp, step: (s, heal) => heal(Math.ceil(s.maxHp / 2)),
+  },
+  // ---------------------------------------------------------------- elements
+  lvl('poison', 'Venom Rounds', 'poison', (k) => `กระสุนติดพิษ ดาเมจต่อเนื่อง ซ้อนได้ 3 ชั้น${k > 1 ? ' · +2 Lv' : ''}`, 'poison', (l) => `${pct(dotFrac(l))} ATK/2วิ`),
+  lvl('burn', 'Incendiary Rounds', 'fire', (k) => `กระสุนติดไฟ ดาเมจต่อเนื่อง ตายแล้วไฟลามไปตัวข้างๆ${k > 1 ? ' · +2 Lv' : ''}`, 'burn', (l) => `${pct(dotFrac(l))} ATK/2วิ`),
+  lvl('frost', 'Frost Rounds', 'frost', (k) => `ยิงโดนแล้วศัตรูช้าลง (บอสโดนครึ่งเดียว)${k > 1 ? ' · +2 Lv' : ''}`, 'frost', (l) => `ช้าลง ${pct(STATUS.frost.base + STATUS.frost.per * (l - 1))}`),
+  lvl('chain', 'Chain Lightning', 'lightning', (k) => `ยิงโดนมีโอกาสปล่อยสายฟ้าไปศัตรูใกล้ๆ 2 ตัว${k > 1 ? ' · +2 Lv' : ''}`, 'chain', (l) => `โอกาส ${pct(STATUS.chain.base + STATUS.chain.per * (l - 1))}`),
+  // ---------------------------------------------------------------- offense
+  lvl('ricochet', 'Ricochet', 'offense', (k) => `กระสุนเด้งต่อไปโดนศัตรูตัวใกล้ +${k} ครั้ง`, 'ricochet', (l) => `เด้ง ${l} ครั้ง`),
+  lvl('explosive', 'Explosive Rounds', 'offense', (k) => `ศัตรูที่ตายจะระเบิดโดนตัวรอบข้าง${k > 1 ? ' · +2 Lv' : ''}`, 'explosive',
+    (l) => `${pct(PERKS.explosive.mult + PERKS.explosive.multPer * (l - 1))} ATK`),
+  lvl('homing', 'Homing', 'offense', (k) => `กระสุนเลี้ยวเข้าหาศัตรู${k > 1 ? ' แรงขึ้นมาก' : ''}`, 'homing'),
+  lvl('overheat', 'Overheat', 'offense', (k) => `กดยิงค้างนานๆ ยิงเร็วขึ้นเรื่อยๆ${k > 1 ? ' · +2 Lv' : ''}`, 'overheat', (l) => `สูงสุด +${pct(PERKS.overheat.per * l)}`),
+  // ---------------------------------------------------------------- rail cannon
+  lvl('capacitor', 'Capacitor', 'rail', (k) => `คูลดาวน์ Rail Cannon −${k === 1 ? 20 : 36}%`, 'capacitor', (l) => `×${fmt(Math.round(PERKS.capacitor ** l * 100) / 100)}`),
+  lvl('splitrail', 'Split Rail', 'rail', () => 'Rail Cannon ยิงแตกเป็น 3 ลำแบบพัด', 'splitRail'),
+  lvl('scorchrail', 'Scorched Rail', 'rail', () => 'ทางที่ Rail Cannon วิ่งผ่านลุกเป็นไฟ', 'scorchRail'),
+  lvl('battery', 'Soul Battery', 'rail', (k) => `ฆ่าศัตรูแล้วลดคูลดาวน์ Rail Cannon ${x2(k, PERKS.battery)} วิ`, 'battery', (l) => `−${fmt(PERKS.battery * l)} วิ/ตัว`),
+  // ---------------------------------------------------------------- mobility
+  lvl('phasedash', 'Phase Dash', 'mobility', (k) => `Dash ทะลุศัตรูแล้วทำดาเมจ${k > 1 ? ' · +2 Lv' : ''}`, 'phaseDash', (l) => `${PERKS.phase.mult * l}× ATK`),
+  lvl('frosttrail', 'Frost Trail', 'mobility', () => 'Dash ทิ้งทางน้ำแข็งที่ทำให้ศัตรูช้าลง', 'frostTrail'),
+  lvl('afterimage', 'Afterimage', 'mobility', () => 'Dash แล้วทิ้งเงาล่อให้มอนสเตอร์ไล่ตามแทนคุณ', 'afterimage'),
+  lvl('doubledash', 'Double Dash', 'mobility', () => 'Dash ได้ 2 ครั้งติดกัน', 'doubleDash'),
+  // ---------------------------------------------------------------- survival
+  lvl('barrier', 'Barrier', 'survival', (k) => `โล่กันการโดนตี 1 ครั้ง ฟื้นเองเรื่อยๆ${k > 1 ? ' (ฟื้นเร็วขึ้น)' : ''}`, 'barrier', (l) => `ฟื้นทุก ${PERKS.barrier.recharge[l - 1]} วิ`),
+  lvl('thorns', 'Thorns', 'survival', (k) => `โดนตีแล้วยิงหนามออกรอบตัว${k > 1 ? ' · +2 Lv' : ''}`, 'thorns', (l) => `${PERKS.thorns.count + PERKS.thorns.per * (l - 1)} หนาม`),
+  lvl('leech', 'Leech', 'survival', (k) => `ฆ่าศัตรูครบจำนวนแล้วฟื้น HP 1${k > 1 ? ' (ถี่ขึ้น)' : ''}`, 'leech', (l) => `ทุก ${PERKS.leech.kills[l - 1]} ตัว`, { noNightmare: true }),
+  // ---------------------------------------------------------------- vision
+  lvl('flare', 'Flare', 'vision', (k) => `ยิงพลุส่องสว่างไปข้างหน้าอัตโนมัติ${k > 1 ? ' (ถี่ขึ้น)' : ''}`, 'flare', (l) => `ทุก ${PERKS.flare.every[l - 1]} วิ`),
+  lvl('searing', 'Searing Light', 'vision', (k) => `ศัตรูที่ขอบแสงโดนเผาทีละน้อย${k > 1 ? ' · +2 Lv' : ''}`, 'searing', (l) => `${pct(PERKS.searing.mult * l)} ATK/วิ`),
+  lvl('mark', "Hunter's Mark", 'vision', () => `ศัตรูที่เพิ่งเดินเข้าแสงรับดาเมจ +${pct(PERKS.mark.mult - 1)} ชั่วครู่`, 'mark'),
+  // ---------------------------------------------------------------- summons
+  lvl('orbit', 'Orbit Blades', 'summon', (k) => `ใบมีดลอยวนรอบตัว เฉือนศัตรูที่เข้าใกล้ (+${k} ใบ)`, 'orbit', (l) => `${l + 1} ใบ`),
+  lvl('drone', 'Drone', 'summon', (k) => `โดรนยิงศัตรูตัวที่ใกล้ที่สุดให้เอง${k > 1 ? ' · +2 Lv' : ''}`, 'drone', (l) => `ยิงทุก ${PERKS.drone.every[l - 1]} วิ`),
+  lvl('familiar', 'Wisp Familiar', 'summon', () => 'ดวงไฟติดตัว ขยายวงแสงและยิงศัตรูให้', 'familiar'),
+  // ---------------------------------------------------------------- Legendary
+  lvl('secondwind', 'Second Wind', 'legendary', () => `ตายแล้วฟื้นด้วย HP ${pct(PERKS.secondWind)} ได้ 1 ครั้งต่อด่าน`, 'secondWind', undefined, { legendary: true }),
+  evo('plague', 'Plague Fire', 'Venom + Incendiary', 'พิษและไฟทำดาเมจถี่ขึ้นเท่าตัว และพิษลามเมื่อศัตรูตาย',
+    (s) => s.poison >= STAT_CAPS.poison && s.burn >= STAT_CAPS.burn),
+  evo('shatter', 'Shatter Storm', 'Frost + Chain', 'สายฟ้าลามบ่อยขึ้น และศัตรูที่ติดน้ำแข็งโดนสายฟ้าจะแตกระเบิด',
+    (s) => s.frost >= STAT_CAPS.frost && s.chain >= STAT_CAPS.chain),
+  evo('lancer', 'Lancer', 'Piercing + Velocity', `กระสุนทุกนัดที่ ${PERKS.lancer.every} กลายเป็นลำแสง Rail ลำเล็ก`,
+    (s) => s.pierce >= STAT_CAPS.pierce && s.bulletSpeed >= STAT_CAPS.bulletSpeed - 1e-6),
+  evo('storm', 'Storm of Blades', 'Split Shot + Critical', `คริแล้วกระสุนแตกเป็น ${PERKS.storm.shards} เศษพุ่งไปรอบๆ`,
+    (s) => s.multishot >= STAT_CAPS.multishot && s.crit >= STAT_CAPS.crit - 1e-6),
+  evo('blink', 'Blink', 'Quick Step + Long Dash', 'Dash กลายเป็นวาร์ป ไกลขึ้นและอมตะนานขึ้น',
+    (s) => s.dashCooldown <= STAT_CAPS.dashCooldown + 1e-6 && s.dashDist >= STAT_CAPS.dashDist - 1e-6),
+  evo('bulwark', 'Bulwark', 'Vitality ×5 + Barrier', 'โล่ Barrier ฟื้นเร็วขึ้นเท่าตัว และกันได้ 2 ครั้ง',
+    (s) => s.maxHp >= PLAYER_BASE.hp + 25 && s.barrier >= 1),
 ];
+
+/** An evolution: shows up (Legendary) once both cards in `recipe` are maxed. */
+function evo(id: Num & string, name: string, recipe: string, desc: string, ready: (s: S) => boolean): CardDef {
+  return {
+    id, name, kind: 'legendary', legendary: true, text: () => `${recipe} → ${desc}`,
+    available: (s) => !s[id] && ready(s),
+    step: (s) => { s[id] = 1; },
+  };
+}
+
+/** The perk cards' names by stat key (for the dev menu). */
+export const PERK_NAMES = Object.fromEntries(Object.keys(PERK_ZERO).map((k) => [k, DEFS.find((d) => d.id === k.toLowerCase())?.name ?? k])) as Record<keyof typeof PERK_ZERO, string>;
+
+/** Every card id → its kind (for the art). */
+export const CARD_KIND: Record<string, CardKind> = Object.fromEntries(DEFS.map((d) => [d.id, d.kind]));
+const isEvo = (d: CardDef) => d.kind === 'legendary' && d.id !== 'secondwind';
+
+/** Builds what goes on screen: `k` = 1 (Common / Legendary) or 2 (Rare: two steps). */
+function make(d: CardDef, k: number): Card {
+  const rarity: Rarity = d.legendary ? 'legendary' : k > 1 ? 'rare' : 'common';
+  const apply = (s: PlayerStats, heal: (n: number) => void) => { for (let i = 0; i < k; i++) d.step(s, heal); };
+  return {
+    id: d.id, name: d.name, kind: d.kind, rarity, desc: d.text(k), apply,
+    preview: d.show ? (s) => {
+      const after = { ...s };
+      apply(after, () => {});
+      return `${d.show!(s)} → ${d.show!(after)}${d.cap ? ` (${d.cap})` : ''}`;
+    } : undefined,
+  };
+}
 
 /**
  * How strongly a card you've picked less often is favoured: each pick it trails the
  * most-picked upgrade adds this much weight (base weight 1). Never a guarantee.
- * e.g. picks HP 2, ATK 3, Speed 0 → weights HP 1.8, ATK 1, Speed 3.4.
  */
 const CATCH_UP = 0.8;
+/** Chance a card comes as Rare (two steps), growing a little each stage. */
+const rareChance = (stage: number) => Math.min(0.3, 0.12 + 0.02 * (stage - 1));
 
 /**
- * Draws `n` different cards whose stat isn't capped yet and that are currently useful.
- * `taken` = how many times each card was picked this run; stats you've neglected show up more,
- * so a run drifts toward a balanced build instead of one stat over and over.
+ * Draws `n` different cards that are currently useful. Stats you've neglected show up more,
+ * an evolution that's ready usually takes one slot, and some cards come as Rare.
  */
-export function rollCards(player: PlayerStats & { hp: number }, taken: Record<string, number>, n = 3, noHeal = false): Card[] {
-  const pool = CARDS.filter((c) => (!c.available || c.available(player)) && !(noHeal && c.id === 'heal'));
-  const upgrades = pool.filter((c) => c.id !== 'heal');
-  const most = Math.max(0, ...upgrades.map((c) => taken[c.id] ?? 0));
-  const weight = (c: Card) => {
-    if (c.id === 'heal') return 0.5 + 2.5 * (1 - player.hp / player.maxHp); // more likely the more HP you're missing
-    return 1 + CATCH_UP * (most - (taken[c.id] ?? 0));
+export function rollCards(player: S, taken: Record<string, number>, n: number, opt: { nightmare: boolean; stage: number }): Card[] {
+  const ok = (d: CardDef) => d.available(player) && !(opt.nightmare && (d.id === 'heal' || d.noNightmare));
+  const evos = DEFS.filter((d) => isEvo(d) && ok(d));
+  const pool = DEFS.filter((d) => !isEvo(d) && ok(d));
+  const upgrades = pool.filter((d) => d.id !== 'heal');
+  const most = Math.max(0, ...upgrades.map((d) => taken[d.id] ?? 0));
+  const weight = (d: CardDef) => {
+    if (d.id === 'heal') return 0.5 + 2.5 * (1 - player.hp / player.maxHp); // more likely the more HP you're missing
+    if (d.id === 'secondwind') return 0.35;
+    return 1 + CATCH_UP * (most - (taken[d.id] ?? 0));
   };
   const out: Card[] = [];
+  if (evos.length && Math.random() < 0.7) out.push(make(evos[Math.floor(Math.random() * evos.length)], 1));
   while (out.length < n && pool.length) {
-    let r = Math.random() * pool.reduce((s, c) => s + weight(c), 0);
+    let r = Math.random() * pool.reduce((s, d) => s + weight(d), 0);
     let i = 0;
     while (i < pool.length - 1 && (r -= weight(pool[i])) > 0) i++;
-    out.push(pool.splice(i, 1)[0]);
+    const d = pool.splice(i, 1)[0];
+    // Rare = two steps at once; only if a second step is still possible
+    let k = 1;
+    if (!d.legendary && Math.random() < rareChance(opt.stage)) {
+      const after = { ...player } as S;
+      d.step(after, (h) => { after.hp = Math.min(after.maxHp, after.hp + h); });
+      if (d.available(after) || d.id === 'heal') k = 2;
+    }
+    out.push(make(d, k));
   }
   return out;
 }

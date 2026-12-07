@@ -36,6 +36,41 @@ export const STATUS = {
   crit: { per: 0.05, max: 0.3, mult: 2 },
 };
 
+/**
+ * Effects of the newer level-up cards (levels come from PlayerStats; "lvl" = how many times it was picked).
+ * Damage numbers are × the player's ATK.
+ */
+export const PERKS = {
+  ricochet: { range: 6, mult: 0.8 }, // bounces after its last hit to the nearest other enemy, ×mult damage each bounce
+  explosive: { r: 1.5, rPer: 0.3, mult: 0.6, multPer: 0.25 }, // a killed monster blows up
+  homing: { turn: 2.2, range: 5 }, // rad/s per level
+  overheat: { build: 3, per: 0.4 }, // s of holding fire to reach full heat; +fire rate per level at full heat
+  capacitor: 0.8, // Rail cooldown × this per level
+  splitRail: { spread: 0.2, sideMult: 0.6 },
+  scorch: { every: 0.6, life: 3, r: 0.8, tick: 0.5, mult: 0.35 },
+  battery: 0.3, // s off the Rail cooldown per kill per level
+  phase: { mult: 2 }, // × level
+  frostTrail: { life: 2.5, r: 0.75, slow: 0.5 },
+  afterimage: { life: 1.2 },
+  barrier: { recharge: [20, 14] },
+  secondWind: 0.3,
+  thorns: { count: 8, per: 4, mult: 0.8, range: 5 },
+  leech: { kills: [25, 15] },
+  flare: { every: [10, 7], dist: 9, r: 4.5, life: 4.5, fly: 0.35 },
+  searing: { band: 2.5, every: 1, mult: 0.3 },
+  mark: { time: 2, mult: 1.3 },
+  orbit: { r: 1.7, spin: 3.2, hitR: 0.45, every: 0.45, mult: 0.8 },
+  drone: { every: [0.8, 0.55], mult: 0.7 },
+  familiar: { light: 1.5, every: 1.4, mult: 0.9 },
+  // evolutions (Legendary)
+  plague: { tickMult: 0.5, spread: 2.5 },
+  shatter: { chance: 0.15, r: 1.6, mult: 1.5 },
+  lancer: { every: 5, mult: 2, size: 0.35 },
+  storm: { shards: 3, mult: 0.5, range: 4 },
+  blink: { distMult: 1.6, iframes: 0.4 },
+  bulwark: { recharge: 0.5, stock: 2 },
+};
+
 /** Item drops from regular monsters killed by the player (not bosses, not self-destructing Bombers). */
 export type DropKind = 'heal' | 'shield' | 'haste';
 export const DROPS = {
