@@ -96,7 +96,7 @@ export const EVENTS = {
     overcharge: 3, // Rail Cannon recharges this much faster
     sight: 3, // + vision
   },
-  shrine: { dist: 4, radius: 1.5, hold: 0.8, rearm: 2.4 },
+  shrine: { dist: 4, radius: 1.5, hold: 0.4, rearm: 2.4, calm: 3 }, // calm: extra s before monsters spawn again after a boss, to reach the Shrine
   map: {
     first: 100, every: [110, 150] as [number, number],
     blackout: { time: 30, light: 0.55, exp: 2 },

@@ -799,7 +799,7 @@ export class Game implements EventHost {
     if (!this.rush) this.addText(m.x, m.y - 0.3, '+' + xp + ' EXP', '#7dffb0');
     for (let i = 0; i < 14; i++) this.burst(m.x, m.y, m.def.color, 1);
     audio.sfx('kill', 0.05);
-    if (m.def.boss) { onBossKilled(this, m); if (this.rush) this.rushBreak = BOSS_RUSH.break; else if (!this.boss) this.events.spawnShrine(); }
+    if (m.def.boss) { onBossKilled(this, m); if (this.rush) this.rushBreak = BOSS_RUSH.break; else if (!this.boss) { this.events.spawnShrine(); this.spawnTimer = Math.max(0, this.spawnTimer) + EVENTS.shrine.calm; } }
     else if (Math.random() < DROPS.chance * (this.events.bloodMoon() ? EVENTS.map.bloodmoon.drops : 1)) {
       // no healing items in Nightmare
       const kinds: DropKind[] = this.nightmare ? ['shield', 'haste'] : ['heal', 'shield', 'haste'];
