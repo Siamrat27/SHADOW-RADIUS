@@ -10,7 +10,7 @@
 import { audio } from '../audio';
 import { MAP_SIZE, PYRE } from './config';
 import { bossAtk } from './boss';
-import { fxDecal, fxFlash, fxRing, fxSlash } from './bossfx';
+import { PAL, fxColumn, fxDecal, fxExplode, fxFlash, fxGather, fxLight, fxPunch, fxRing, fxSlash, fxV } from './bossfx';
 import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
 
@@ -28,18 +28,33 @@ export interface PyreState {
   jets: { ang: number; t: number }[];
   pillars: { x: number; y: number; r: number; t: number }[];
   sinkX: number; sinkY: number; finalDone: boolean;
+  /** Eruption: angle of the ring of pillars at its feet (picked at wind-up so the fissures show where). */
+  eruptA: number;
   /** Inferno: time until the next meteors fall. */
   infernoCd: number;
   /** Smoothed player velocity, for meteors that land ahead of you. */
   pvx: number; pvy: number; plx: number; ply: number;
 }
 
-const EMBER = ['#ff7a1a', '#ffb02e', '#ff4a10', '#ffd96a'];
+/** Stable pseudo-random in [0,1) from a number (for jagged fissure shapes that don't flicker). */
+const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+/** A jagged glowing fissure in the ground from (x0,y0) to (x1,y1), `k` = how far it has torn open (0..1). */
+function fissure(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, k: number, seed: number, glow: number) {
+  const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(3, Math.round(len / 0.7)), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+  ctx.beginPath(); ctx.moveTo(x0, y0);
+  for (let i = 1; i <= n * k; i++) {
+    const t = i / n, j = i === n ? 0 : (hash(seed + i) - 0.5) * 0.7;
+    ctx.lineTo(x0 + (x1 - x0) * t - uy * j, y0 + (y1 - y0) * t + ux * j);
+  }
+  ctx.strokeStyle = 'rgba(20,4,0,0.85)'; ctx.lineWidth = 0.22; ctx.stroke();
+  ctx.strokeStyle = `rgba(255,${130 + 110 * glow},${40 + 120 * glow},${0.55 + 0.45 * glow})`; ctx.lineWidth = 0.08; ctx.stroke();
+}
 
 export function pyreOpeners(m: Monster) {
   const P = PYRE;
   m.beamCd = P.breath.first; m.novaCd = P.rain.first; m.slamCd = P.eruption.first; m.atkCd = 1;
-  m.pyre = { act: '', t: 0, step: 0, side: 1, orbCd: 1.5, burnT: 0, fires: [], meteors: [], orbs: [], jets: [], pillars: [], sinkX: m.x, sinkY: m.y, finalDone: false, infernoCd: 1, pvx: 0, pvy: 0, plx: NaN, ply: NaN };
+  m.pyre = { act: '', t: 0, step: 0, side: 1, orbCd: 1.5, burnT: 0, fires: [], meteors: [], orbs: [], jets: [], pillars: [], sinkX: m.x, sinkY: m.y, finalDone: false, eruptA: 0, infernoCd: 1, pvx: 0, pvy: 0, plx: NaN, ply: NaN };
 }
 
 function addFire(m: Monster, x: number, y: number, r: number, life: number) {
@@ -72,30 +87,68 @@ export function updatePyre(w: World, m: Monster, dt: number) {
   // ---- burning ground (and the Inferno aura)
   for (const f of st.fires) f.t -= dt;
   st.fires = st.fires.filter((f) => f.t > 0);
-  for (let i = 0; i < 3 && st.fires.length; i++) {
-    const f = st.fires[Math.floor(Math.random() * st.fires.length)];
-    const a = Math.random() * Math.PI * 2, rr = Math.random() * f.r;
-    w.particles.push({ x: f.x + Math.cos(a) * rr, y: f.y + Math.sin(a) * rr, vx: rand(-0.3, 0.3), vy: rand(-2.2, -0.8), life: 0.5, max: 0.5, color: EMBER[i % 4], size: rand(0.06, 0.13) });
+  // rising flames over every burning patch (capped per frame so a field of fire stays cheap)
+  let budget = 14;
+  for (const f of st.fires) {
+    if (budget <= 0) break;
+    if (Math.random() > dt * 5 * f.r) continue;
+    budget--;
+    const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * f.r * 0.8;
+    const fade = Math.min(1, f.t / 1.2);
+    fxV(w.fx, 'glow', f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr * 0.7, { vx: rand(-0.3, 0.3), vy: -rand(1.4, 2.6), life: rand(0.4, 0.7), size: rand(0.35, 0.6) * f.r * (0.5 + 0.5 * fade), grow: -0.5, drag: 1, pal: PAL.fire });
+    if (Math.random() < 0.3) fxV(w.fx, 'ember', f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr, { vx: rand(-0.6, 0.6), vy: -rand(1.5, 3), life: rand(0.6, 1.1), size: rand(0.03, 0.06), drag: 0.5, pal: PAL.fire });
+    if (Math.random() < 0.12) fxV(w.fx, 'smoke', f.x + rand(-0.3, 0.3), f.y - 0.4, { vx: rand(-0.2, 0.2), vy: -rand(0.8, 1.4), life: rand(1, 1.5), size: 0.35 * f.r, grow: 0.5, drag: 0.6, pal: PAL.fire });
   }
+  // the Tyrant smoulders: embers off its body, smoke from its horns; in Inferno it is wreathed in fire
+  if (!m.hidden) {
+    const r0 = def.radius;
+    if (Math.random() < dt * 14) fxV(w.fx, 'ember', m.x + rand(-r0, r0), m.y + rand(-r0, r0 * 0.4), { vx: rand(-0.5, 0.5), vy: -rand(1.5, 3.2), life: rand(0.7, 1.3), size: rand(0.03, 0.07), drag: 0.4, pal: PAL.fire });
+    if (Math.random() < dt * 5) for (const sd of [-1, 1]) fxV(w.fx, 'smoke', m.x + sd * r0 * 0.75, m.y - r0 * 1.6, { vx: sd * rand(0, 0.4), vy: -rand(0.6, 1.2), life: rand(1, 1.6), size: 0.3, grow: 0.55, drag: 0.5, pal: PAL.fire });
+    if (m.enraged) {
+      const A = r0 + P.bloodlust.aura;
+      for (let i = 0; i < 3; i++) if (Math.random() < dt * 30) {
+        const a = Math.random() * Math.PI * 2, d = rand(0.6, 1) * (Math.random() < 0.5 ? r0 : A);
+        fxV(w.fx, 'glow', m.x + Math.cos(a) * d, m.y + Math.sin(a) * d * 0.8, { vx: rand(-0.3, 0.3), vy: -rand(1.8, 3.2), life: rand(0.35, 0.6), size: rand(0.3, 0.6), grow: -0.5, drag: 1, pal: PAL.hell });
+      }
+    }
+  }
+  // Inferno: ash and embers drift through the whole fight
+  if (m.enraged && Math.random() < dt * 25) fxV(w.fx, 'ember', p.x + rand(-12, 12), p.y + rand(-8, 9), { vx: rand(0.5, 1.5), vy: -rand(0.5, 1.5), life: rand(1.2, 2.2), size: rand(0.03, 0.06), drag: 0.2, pal: PAL.hell });
   const inFire = st.fires.some((f) => Math.hypot(p.x - f.x, p.y - f.y) <= f.r + PR * 0.3)
     || (m.enraged && !m.hidden && dist <= def.radius + P.bloodlust.aura);
   if (inFire && st.burnT <= 0) { st.burnT = P.fire.tick; w.burnPlayer(dmgOf(atk, P.fire.mult)); }
 
-  for (const j of st.jets) j.t -= dt;
+  for (const j of st.jets) {
+    j.t -= dt;
+    const B = P.breath, r0 = def.radius, cx = Math.cos(j.ang), cy = Math.sin(j.ang);
+    for (let i = 0; i < 160 * dt; i++) {
+      const d = r0 * 0.7 + Math.random() * 1.5, s = rand(-0.3, 0.3), v = rand(16, 26);
+      const spread = rand(-0.11, 0.11);
+      fxV(w.fx, 'glow', m.x + cx * d - cy * s, m.y + cy * d + cx * s, { vx: (cx - cy * spread) * v, vy: (cy + cx * spread) * v - 0.5, life: rand(0.38, 0.55), size: rand(0.35, 0.6), grow: B.width * 1.6, drag: 2.6, pal: PAL.fire });
+    }
+    if (Math.random() < dt * 30) { const d = r0 + Math.random() * B.length; fxV(w.fx, 'smoke', m.x + cx * d, m.y + cy * d, { vx: cx * 2, vy: cy * 2 - 1, life: 1.3, size: 0.6, grow: 1, drag: 1, pal: PAL.fire }); }
+  }
   st.jets = st.jets.filter((j) => j.t > 0);
-  for (const q of st.pillars) q.t -= dt;
+  for (const q of st.pillars) {
+    q.t -= dt;
+    if (Math.random() < dt * 40) fxColumn(w.fx, q.x, q.y, q.r, q.r * 2.2, 'fire', 2);
+  }
   st.pillars = st.pillars.filter((q) => q.t > 0);
 
   // ---- Brimstone Orbs in flight
   st.orbs = st.orbs.filter((o) => {
     o.t += dt;
-    if (o.t < o.T) return true;
+    if (o.t < o.T) {
+      const k = o.t / o.T, ox = o.x0 + (o.x1 - o.x0) * k, oy = o.y0 + (o.y1 - o.y0) * k - Math.sin(k * Math.PI) * 3;
+      fxV(w.fx, 'glow', ox + rand(-0.1, 0.1), oy + rand(-0.1, 0.1), { vx: rand(-0.5, 0.5), vy: -rand(0.3, 1), life: rand(0.25, 0.4), size: rand(0.25, 0.4), grow: -0.4, drag: 2, pal: PAL.fire });
+      if (Math.random() < 0.3) fxV(w.fx, 'smoke', ox, oy, { vy: -0.5, life: 0.8, size: 0.2, grow: 0.5, pal: PAL.fire });
+      return true;
+    }
     const O = P.orb;
     if (Math.hypot(p.x - o.x1, p.y - o.y1) <= O.radius + PR) w.hurtPlayer(dmgOf(atk, O.mult), o.x1, o.y1, false);
     addFire(m, o.x1, o.y1, O.fireR, O.fireLife);
-    fxRing(w.fx, o.x1, o.y1, O.radius * 1.6, '#ff8a2a', 0.35, 0.15);
+    fxExplode(w.fx, o.x1, o.y1, O.radius * 0.8, 'fire', { debris: 3, smoke: 3 });
     fxDecal(w.fx, o.x1, o.y1, O.radius * 0.8, 'scorch', 'rgba(30,8,2,0.7)', 6);
-    for (let i = 0; i < 14; i++) w.particles.push({ x: o.x1, y: o.y1, vx: rand(-4, 4), vy: rand(-4, 2), life: 0.45, max: 0.45, color: EMBER[i % 4], size: 0.14 });
     audio.sfx('boom', 0.1);
     return false;
   });
@@ -125,7 +178,7 @@ export function updatePyre(w: World, m: Monster, dt: number) {
         m.lockX = nx; m.lockY = ny;
         audio.sfx('warning', 0.3);
       } else if (m.slamCd <= 0 && (st.fires.length >= P.eruption.minFires || dist < P.eruption.ring + 2)) {
-        st.act = 'erupt'; st.t = P.eruption.windup;
+        st.act = 'erupt'; st.t = P.eruption.windup; st.eruptA = Math.random() * Math.PI;
         audio.sfx('roar', 0.5);
       } else if (gap <= P.claw.triggerGap && m.atkCd <= 0) {
         st.act = 'claw'; st.t = P.claw.windup; st.step = 0; st.side = Math.random() < 0.5 ? 1 : -1;
@@ -153,10 +206,12 @@ export function updatePyre(w: World, m: Monster, dt: number) {
         w.hurtPlayer(dmgOf(atk, C.mult), m.x, m.y, true);
       }
       fxSlash(w.fx, m.x, m.y, ang + st.side * 0.15, def.radius + C.reach, C.halfAngle * 2, st.step ? '#ffd96a' : '#ff6a1a', 0.3, 0.7);
-      for (let i = 0; i < 10; i++) {
-        const a = ang + rand(-C.halfAngle, C.halfAngle), rr = def.radius + rand(0.4, C.reach);
-        w.particles.push({ x: m.x + Math.cos(a) * rr, y: m.y + Math.sin(a) * rr, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3 - 1, life: 0.35, max: 0.35, color: EMBER[i % 4], size: 0.13 });
+      for (let i = 0; i < 26; i++) {
+        const a = ang + rand(-C.halfAngle, C.halfAngle), rr = def.radius + rand(0.4, C.reach), t = a + st.side * Math.PI / 2;
+        if (i % 2) fxV(w.fx, 'glow', m.x + Math.cos(a) * rr, m.y + Math.sin(a) * rr, { vx: Math.cos(t) * 4, vy: Math.sin(t) * 4 - 1, life: rand(0.25, 0.4), size: rand(0.25, 0.45), grow: -0.6, drag: 4, pal: PAL.fire });
+        else fxV(w.fx, 'streak', m.x + Math.cos(a) * rr, m.y + Math.sin(a) * rr, { vx: Math.cos(a) * rand(5, 10), vy: Math.sin(a) * rand(5, 10), life: rand(0.2, 0.35), size: 0.06, drag: 3, pal: PAL.fire });
       }
+      fxLight(w.fx, m.x + Math.cos(ang) * (def.radius + 1.2), m.y + Math.sin(ang) * (def.radius + 1.2), 3.5, '#ff8a2a', 0.3, 0.5);
       audio.sfx('slash', 0.1);
       if (st.step === 0) { st.step = 1; st.t = C.second; st.side = -st.side; m.lockX = nx; m.lockY = ny; }
       else { st.act = 'recover'; st.t = C.recover; m.atkCd = C.cooldown; }
@@ -167,6 +222,7 @@ export function updatePyre(w: World, m: Monster, dt: number) {
       const B = P.breath;
       st.t -= dt;
       if (st.t > B.lock) { m.lockX = nx; m.lockY = ny; m.faceX = nx; m.faceY = ny; }
+      { const mx = m.x + m.faceX * def.radius * 0.12, my = m.y - def.radius * 0.58; fxGather(w.fx, mx, my, 2.2, 'fire', 3); if (Math.random() < 0.3) fxLight(w.fx, mx, my, 2.5, '#ff8a2a', 0.2, 0.4); }
       if (st.t > 0) break;
       const ang = Math.atan2(m.lockY, m.lockX);
       breathe(w, m, m.enraged && st.step === 2 ? ang - st.side * P.bloodlust.breathSpread * 0.5 : ang, atk);
@@ -176,6 +232,7 @@ export function updatePyre(w: World, m: Monster, dt: number) {
     }
     case 'breath2': {
       st.t -= dt;
+      { const mx = m.x + m.faceX * def.radius * 0.12, my = m.y - def.radius * 0.58; fxGather(w.fx, mx, my, 1.6, 'hell', 3); }
       if (st.t > 0) break;
       breathe(w, m, Math.atan2(m.lockY, m.lockX) + st.side * P.bloodlust.breathSpread, atk);
       st.act = 'recover'; st.t = 0.6; m.beamCd = P.breath.cooldown;
@@ -186,14 +243,24 @@ export function updatePyre(w: World, m: Monster, dt: number) {
       const E = P.eruption;
       st.t -= dt;
       if (Math.random() < 0.5) w.shake = Math.max(w.shake, 0.12);
+      // the ground under every patch boils before it bursts
+      for (const f of st.fires) if (Math.random() < dt * 8) fxV(w.fx, 'ember', f.x + rand(-f.r, f.r) * 0.6, f.y + rand(-f.r, f.r) * 0.4, { vy: -rand(2, 4), life: 0.5, size: 0.06, drag: 0.5, pal: PAL.fire });
+      fxGather(w.fx, m.x, m.y, E.ring, 'fire', 2);
       if (st.t > 0) break;
       const spots = st.fires.map((f) => ({ x: f.x, y: f.y, r: f.r }));
-      const base = Math.random() * Math.PI;
+      const base = st.eruptA;
       for (let i = 0; i < E.ringCount; i++) {
         const a = base + (i / E.ringCount) * Math.PI * 2;
         spots.push({ x: m.x + Math.cos(a) * E.ring, y: m.y + Math.sin(a) * E.ring, r: E.ringR });
       }
-      for (const s of spots) st.pillars.push({ x: s.x, y: s.y, r: s.r, t: E.pillar });
+      for (const s of spots) {
+        st.pillars.push({ x: s.x, y: s.y, r: s.r, t: E.pillar });
+        fxColumn(w.fx, s.x, s.y, s.r, s.r * 2.6, 'fire', 6);
+        fxLight(w.fx, s.x, s.y, s.r * 3, '#ff6a1a', 0.7, 0.5);
+        for (let i = 0; i < 2; i++) fxV(w.fx, 'debris', s.x, s.y, { vx: rand(-2, 2), vy: rand(-2, 2), vz: rand(5, 9), life: 1.4, size: rand(0.1, 0.18), drag: 0.6, pal: PAL.fire });
+      }
+      fxExplode(w.fx, m.x, m.y, 1.6, 'fire', { debris: 8, smoke: 6, up: 0.2 });
+      fxPunch(w.fx, 0.5);
       if (spots.some((s) => Math.hypot(p.x - s.x, p.y - s.y) <= s.r + PR)) w.hurtPlayer(dmgOf(atk, E.mult), m.x, m.y, false);
       fxRing(w.fx, m.x, m.y, E.ring + 2, '#ff6a1a', 0.5, 0.3);
       fxDecal(w.fx, m.x, m.y, 2.4, 'crack', '#ff5a1a', 8);
@@ -207,7 +274,9 @@ export function updatePyre(w: World, m: Monster, dt: number) {
     case 'sink': {
       st.t -= dt;
       w.shake = Math.max(w.shake, 0.35);
-      if (Math.random() < 0.7) w.particles.push({ x: m.x + rand(-1.2, 1.2), y: m.y + rand(-0.6, 0.8), vx: rand(-0.5, 0.5), vy: rand(-3, -1), life: 0.6, max: 0.6, color: EMBER[Math.floor(Math.random() * 4)], size: 0.15 });
+      for (let i = 0; i < 2; i++) fxV(w.fx, 'glow', m.x + rand(-1.4, 1.4), m.y + rand(-0.3, 0.9), { vx: rand(-1, 1), vy: -rand(2, 4.5), life: rand(0.35, 0.6), size: rand(0.3, 0.6), grow: -0.5, drag: 1.5, pal: PAL.hell });
+      if (Math.random() < 0.4) fxV(w.fx, 'smoke', m.x + rand(-1.5, 1.5), m.y, { vx: rand(-0.6, 0.6), vy: -rand(0.8, 1.6), life: 1.6, size: 0.6, grow: 0.9, drag: 0.6, pal: PAL.fire });
+      if (Math.random() < 0.25) fxV(w.fx, 'debris', m.x + rand(-1.2, 1.2), m.y + rand(-0.4, 0.6), { vx: rand(-2, 2), vy: rand(-1, 1), vz: rand(4, 7), life: 1.2, size: rand(0.08, 0.16), pal: PAL.fire });
       if (st.t > 0) break;
       // gone: meteors rain down around you
       m.hidden = true; m.state = 'fade';
@@ -220,6 +289,8 @@ export function updatePyre(w: World, m: Monster, dt: number) {
         st.meteors.push({ x: 0, y: 0, r: z.r, mult: z.mult, warn: z.warn, t: z.warn, delay: (i / n) * R.span + rand(0, (R.span / n) * 0.8), aimed: aimed.has(i), final: false, active: false, lead: Math.random() < R.leadChance });
       }
       fxRing(w.fx, m.x, m.y, 5, '#ff4a10', 0.6, 0.35);
+      fxExplode(w.fx, m.x, m.y, 2, 'hell', { debris: 10, smoke: 10, up: 1.2 });
+      fxFlash(w.fx, '#ff4a10', 0.2);
       audio.sfx('vanish');
       break;
     }
@@ -260,10 +331,13 @@ function breathe(w: World, m: Monster, ang: number, atk: number) {
   st.jets.push({ ang, t: B.jet });
   for (let d = r * 0.7; d <= r + B.length; d += B.fireR * 0.8 + B.gap * 0.2) addFire(m, m.x + cx * d, m.y + cy * d, B.fireR, fireLife(m));
   fxDecal(w.fx, m.x + cx * (r + B.length / 2), m.y + cy * (r + B.length / 2), B.length / 2, 'scorch', 'rgba(30,8,2,0.45)', 6);
-  for (let i = 0; i < 30; i++) {
+  for (let d = r; d <= r + B.length; d += 2.5) fxLight(w.fx, m.x + cx * d, m.y + cy * d, 3.4, '#ff7a1a', 0.7, 0.45);
+  for (let i = 0; i < 24; i++) {
     const d = r + Math.random() * B.length, s = rand(-B.width / 2, B.width / 2);
-    w.particles.push({ x: m.x + cx * d - cy * s, y: m.y + cy * d + cx * s, vx: cx * rand(2, 6), vy: cy * rand(2, 6) - 1, life: 0.5, max: 0.5, color: EMBER[i % 4], size: rand(0.1, 0.2) });
+    fxV(w.fx, 'streak', m.x + cx * d - cy * s, m.y + cy * d + cx * s, { vx: cx * rand(6, 12) + rand(-2, 2), vy: cy * rand(6, 12) + rand(-2, 2), life: rand(0.25, 0.45), size: 0.07, drag: 2.5, pal: PAL.fire });
   }
+  fxFlash(w.fx, '#ff8a2a', 0.12);
+  fxPunch(w.fx, 0.3);
   w.shake = Math.max(w.shake, 0.45);
   audio.sfx('rail', 0.1);
 }
@@ -287,18 +361,21 @@ function updateMeteors(w: World, m: Monster, dt: number, atk: number) {
       return true;
     }
     q.t -= dt;
-    if (q.t > 0) return true;
+    if (q.t > 0) {
+      if (q.t <= 0.7) { // falling: a burning trail and smoke behind it
+        const k = q.t / 0.7, ox = q.x + 6 * k, oy = q.y - 11 * k, size = q.final ? 1.1 : 0.25 + q.r * 0.22;
+        for (let i = 0; i < (q.final ? 4 : 2); i++) fxV(w.fx, 'glow', ox + rand(-size, size) * 0.4, oy + rand(-size, size) * 0.4, { vx: rand(1, 3), vy: -rand(2, 5), life: rand(0.25, 0.45), size: size * rand(0.8, 1.3), grow: -size, drag: 3, pal: q.final ? PAL.hell : PAL.fire });
+        if (Math.random() < 0.5) fxV(w.fx, 'smoke', ox + 1.5 * size, oy - 2.5 * size, { vx: rand(-0.3, 0.3), vy: -0.4, life: 1.1, size: size * 0.9, grow: size, drag: 1, pal: PAL.fire });
+      }
+      return true;
+    }
     // impact
     const big = q.r >= 2;
     if (Math.hypot(p.x - q.x, p.y - q.y) <= q.r + PR) w.hurtPlayer(dmgOf(atk, q.mult), q.x, q.y, big);
     addFire(m, q.x, q.y, q.r * 0.85, fireLife(m));
-    fxRing(w.fx, q.x, q.y, q.r * 1.8, '#ffb02e', 0.45, 0.25);
-    fxRing(w.fx, q.x, q.y, q.r * 1.2, '#ff4a10', 0.35, 0.2);
+    fxExplode(w.fx, q.x, q.y, q.r * 0.75, 'fire', { debris: Math.round(2 + q.r * 2.5), up: 0.9 });
     fxDecal(w.fx, q.x, q.y, q.r, 'crack', '#ff5a1a', 7);
-    for (let i = 0; i < 10 + q.r * 10; i++) {
-      const a = Math.random() * Math.PI * 2, v = rand(2, 5 + q.r * 2);
-      w.particles.push({ x: q.x, y: q.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1.5, life: 0.55, max: 0.55, color: i % 5 === 0 ? '#3a1a10' : EMBER[i % 4], size: rand(0.1, 0.22) });
-    }
+    if (big) fxPunch(w.fx, 0.25 + q.r * 0.08);
     w.shake = Math.max(w.shake, 0.25 + q.r * 0.15);
     audio.sfx('boom', 0.06);
     if (q.final) {
@@ -308,6 +385,15 @@ function updateMeteors(w: World, m: Monster, dt: number, atk: number) {
       m.novaCd = m.enraged ? R.cooldownBloodlust : R.cooldown;
       fxFlash(w.fx, '#ffb02e', 0.55);
       fxRing(w.fx, q.x, q.y, 9, '#ff6a1a', 0.8, 0.4);
+      fxRing(w.fx, q.x, q.y, 6, '#fff0c0', 0.5, 0.25);
+      fxExplode(w.fx, q.x, q.y, 3, 'hell', { debris: 22, smoke: 16, sparks: 40, up: 1.4 });
+      fxColumn(w.fx, q.x, q.y, 1.6, 4, 'fire', 18);
+      for (let i = 0; i < 28; i++) { // a wall of fire rolling outward
+        const a = (i / 28) * Math.PI * 2;
+        fxV(w.fx, 'glow', q.x + Math.cos(a) * 1.2, q.y + Math.sin(a) * 1.0, { vx: Math.cos(a) * 13, vy: Math.sin(a) * 11, life: 0.55, size: 0.9, grow: 1.2, drag: 3.2, pal: PAL.fire });
+      }
+      fxLight(w.fx, q.x, q.y, 13, '#ff7a1a', 1.2, 0.75);
+      fxPunch(w.fx, 1);
       fxDecal(w.fx, q.x, q.y, 3.4, 'scorch', 'rgba(20,6,2,0.85)', 10);
       w.shake = 1.1;
       audio.sfx('roar');
@@ -333,6 +419,11 @@ export function drawPyreGround(ctx: CanvasRenderingContext2D, m: Monster) {
   const now = performance.now() / 1000, P = PYRE, r = m.def.radius;
   // fires
   const flare = st.act === 'erupt' ? 1 - st.t / P.eruption.windup : 0;
+  for (const f of st.fires) { // charred, glowing embers in the ground under each fire
+    const a = Math.min(1, (f.life - f.t) / 0.25) * Math.min(1, f.t / 0.6);
+    ctx.fillStyle = `rgba(14,4,1,${0.55 * a})`;
+    ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * 1.05, f.r * 0.85, 0, 0, 7); ctx.fill();
+  }
   for (const f of st.fires) {
     const blink = f.t < 1 ? 0.5 + 0.5 * Math.sin(now * 25) : 1;
     const a = Math.min(1, (f.life - f.t) / 0.25) * blink;
@@ -368,6 +459,16 @@ export function drawPyreGround(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.strokeStyle = q.final ? `rgba(255,${60 + 160 * Math.abs(Math.sin(now * 12))},40,0.95)` : `rgba(255,150,60,${0.5 + 0.5 * k})`;
     ctx.lineWidth = q.final ? 0.12 : 0.06;
     ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.stroke();
+    // a burning rune ring that spins faster as it comes down
+    ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(now * (1 + 4 * k) * (q.x > q.y ? 1 : -1));
+    ctx.strokeStyle = `rgba(255,${110 + 120 * k},50,${0.35 + 0.5 * k})`; ctx.lineWidth = 0.05;
+    ctx.beginPath(); ctx.arc(0, 0, q.r * 0.82, 0, 7); ctx.stroke();
+    const ticks = Math.round(6 + q.r * 3);
+    for (let i = 0; i < ticks; i++) {
+      const a = (i / ticks) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * q.r * 0.82, Math.sin(a) * q.r * 0.82); ctx.lineTo(Math.cos(a + 0.12) * q.r * 0.96, Math.sin(a + 0.12) * q.r * 0.96); ctx.stroke();
+    }
+    ctx.restore();
     if (q.final) { // the Tyrant's sigil on the landing spot
       ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(now * 1.5);
       ctx.strokeStyle = `rgba(255,120,40,${0.4 + 0.5 * k})`; ctx.lineWidth = 0.07;
@@ -396,21 +497,35 @@ export function drawPyreGround(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.fillRect(r * 0.7, -B.width / 2, B.length + r * 0.3, B.width);
     ctx.fillStyle = `rgba(255,200,90,${0.15 + 0.2 * k})`;
     ctx.fillRect(r * 0.7, -B.width / 2, (B.length + r * 0.3) * k, B.width);
-    ctx.strokeStyle = locked ? `rgba(255,255,255,${0.6 + 0.4 * Math.sin(now * 40)})` : 'rgba(255,150,60,0.7)';
-    ctx.lineWidth = 0.07; ctx.setLineDash([0.35, 0.22]);
-    ctx.strokeRect(r * 0.7, -B.width / 2, B.length + r * 0.3, B.width);
-    ctx.setLineDash([]); ctx.restore();
+    // heat chevrons racing down the lane
+    const L0 = r * 0.7, L = B.length + r * 0.3;
+    ctx.strokeStyle = `rgba(255,${170 + 80 * k},90,${0.25 + 0.5 * k})`; ctx.lineWidth = 0.09; ctx.lineJoin = 'round';
+    for (let c = (now * (6 + 10 * k)) % 1.6; c < L; c += 1.6) {
+      ctx.beginPath(); ctx.moveTo(L0 + c - 0.5, -B.width * 0.32); ctx.lineTo(L0 + c, 0); ctx.lineTo(L0 + c - 0.5, B.width * 0.32); ctx.stroke();
+    }
+    // burning edges; they flicker white once the aim is locked
+    ctx.strokeStyle = locked ? `rgba(255,${200 + 55 * Math.sin(now * 40)},${160 + 90 * Math.sin(now * 40)},0.95)` : `rgba(255,120,40,${0.5 + 0.3 * k})`;
+    ctx.lineWidth = locked ? 0.12 : 0.08;
+    ctx.beginPath(); ctx.moveTo(L0, -B.width / 2); ctx.lineTo(L0 + L, -B.width / 2); ctx.moveTo(L0, B.width / 2); ctx.lineTo(L0 + L, B.width / 2); ctx.stroke();
+    ctx.restore();
   }
   // Infernal Claw wind-up
   if (st.act === 'claw') {
     const C = P.claw, ang = Math.atan2(m.lockY, m.lockX);
     const k = 1 - st.t / (st.step ? C.second : C.windup);
-    ctx.fillStyle = `rgba(255,90,20,${0.12 + 0.28 * k})`;
+    const cg = ctx.createRadialGradient(m.x, m.y, r * 0.6, m.x, m.y, r + C.reach);
+    cg.addColorStop(0, 'rgba(255,90,20,0)'); cg.addColorStop(0.7, `rgba(255,90,20,${0.15 + 0.3 * k})`); cg.addColorStop(1, `rgba(255,200,90,${0.25 + 0.45 * k})`);
+    ctx.fillStyle = cg;
     ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.arc(m.x, m.y, r + C.reach, ang - C.halfAngle, ang + C.halfAngle); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = `rgba(255,220,150,${0.3 + 0.6 * k})`; ctx.lineWidth = 0.07;
+    for (const o of [-0.25, 0, 0.25]) { ctx.beginPath(); ctx.arc(m.x, m.y, r + C.reach * (0.55 + o * 0.6), ang - C.halfAngle * k, ang + C.halfAngle * k); ctx.stroke(); }
   }
   // Eruption: marks where the pillars will rise
   if (st.act === 'erupt') {
-    const E = P.eruption, k = 1 - st.t / E.windup;
+    const E = P.eruption, k = 1 - st.t / E.windup, glow = Math.abs(Math.sin(now * 14));
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    st.fires.forEach((f, i) => { if (Math.hypot(f.x - m.x, f.y - m.y) < 16) fissure(ctx, m.x, m.y, f.x, f.y, Math.min(1, k * 1.6), i * 7.3 + f.x, glow); });
+    for (let i = 0; i < E.ringCount; i++) { const a = st.eruptA + (i / E.ringCount) * Math.PI * 2; fissure(ctx, m.x, m.y, m.x + Math.cos(a) * E.ring, m.y + Math.sin(a) * E.ring, Math.min(1, k * 2), i * 3.1, glow); }
     ctx.strokeStyle = `rgba(255,${120 + 120 * k},60,${0.4 + 0.5 * Math.abs(Math.sin(now * 18))})`; ctx.lineWidth = 0.06;
     ctx.setLineDash([0.25, 0.2]);
     ctx.beginPath(); ctx.arc(m.x, m.y, E.ring, 0, 7); ctx.stroke();
@@ -449,6 +564,19 @@ export function drawPyre(ctx: CanvasRenderingContext2D, m: Monster) {
   hg.addColorStop(0, `rgba(255,${hot ? 90 : 120},20,${hot ? 0.5 : 0.32})`); hg.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = hg; ctx.beginPath(); ctx.ellipse(x, y + r * 0.5, r * 2.6, r * 1.6, 0, 0, 7); ctx.fill();
 
+  // hellfire mantle: a flickering corona of flame behind the silhouette
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 9; i++) {
+    const a = -Math.PI / 2 + (i - 4) * 0.36, fl = 0.75 + 0.25 * Math.sin(now * 11 + i * 2.3);
+    const fx0 = x + Math.cos(a) * r * 0.75, fy0 = y + Math.sin(a) * r * 0.55 - r * 0.2, hgt = r * (0.8 + 0.5 * fl) * (hot ? 1.5 : 1);
+    const g = ctx.createLinearGradient(fx0, fy0, fx0, fy0 - hgt);
+    g.addColorStop(0, `rgba(255,${hot ? 170 : 120},40,${0.5 * fl})`); g.addColorStop(1, 'rgba(255,30,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(fx0 - r * 0.22, fy0 + r * 0.1);
+    ctx.quadraticCurveTo(fx0 + Math.sin(now * 7 + i) * r * 0.2, fy0 - hgt * 1.2, fx0 + r * 0.22, fy0 + r * 0.1); ctx.fill();
+  }
+  ctx.restore();
+
   // wings: torn membranes with glowing veins
   const flap = Math.sin(now * 2.6) * 0.18 + raise * 0.25;
   for (const s of [-1, 1]) {
@@ -484,10 +612,19 @@ export function drawPyre(ctx: CanvasRenderingContext2D, m: Monster) {
     c.forEach(([cx, cy], i) => { const px = x + cx * r, py = y + cy * r; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
     ctx.stroke();
   }
+  // magma pulses running along the cracks toward the heart
+  ctx.strokeStyle = '#fff4c0'; ctx.lineWidth = 0.05; ctx.setLineDash([0.18, 0.5]); ctx.lineDashOffset = now * (hot ? 2.4 : 1.2);
+  for (const c of CRACKS) {
+    ctx.beginPath();
+    c.forEach(([cx, cy], i) => { const px = x + cx * r, py = y + cy * r; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
   // molten core in the chest
-  const cg = ctx.createRadialGradient(x, y + r * 0.05, 0.02, x, y + r * 0.05, r * 0.34);
+  const beat = Math.max(0, Math.sin(now * (hot ? 9 : 5.5))) ** 6 + 0.6 * Math.max(0, Math.sin(now * (hot ? 9 : 5.5) - 0.9)) ** 6; // lub-dub
+  const cg = ctx.createRadialGradient(x, y + r * 0.05, 0.02, x, y + r * 0.05, r * (0.34 + 0.12 * beat));
   cg.addColorStop(0, '#fffbe0'); cg.addColorStop(0.35, hot ? '#ffd23c' : '#ffb02e'); cg.addColorStop(1, 'rgba(255,60,0,0)');
-  ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(x, y + r * 0.05, r * (0.3 + 0.05 * pulse), 0, 7); ctx.fill();
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(x, y + r * 0.05, r * (0.3 + 0.05 * pulse + 0.12 * beat), 0, 7); ctx.fill();
   ctx.restore();
 
   // spiked rock pauldrons
@@ -557,6 +694,15 @@ export function drawPyre(ctx: CanvasRenderingContext2D, m: Monster) {
   // eyes: slanted burning slits
   ctx.save();
   ctx.shadowColor = hot ? '#ffef9a' : '#ff8a2a'; ctx.shadowBlur = 16;
+  ctx.globalCompositeOperation = 'lighter';
+  for (const s of [-1, 1]) { // glare streaks off the eyes
+    const ex = hx + s * r * 0.17 + fx * r * 0.08, ey = hy - r * 0.02 + fy * r * 0.05;
+    const gl = ctx.createLinearGradient(ex, ey, ex + s * r * 0.75, ey - r * 0.2);
+    gl.addColorStop(0, hot ? 'rgba(255,250,210,0.9)' : 'rgba(255,190,60,0.8)'); gl.addColorStop(1, 'rgba(255,60,0,0)');
+    ctx.strokeStyle = gl; ctx.lineWidth = r * 0.06;
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + s * r * 0.75, ey - r * 0.2); ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = hot ? '#fffbe0' : '#ffd23c';
   for (const s of [-1, 1]) {
     const ex = hx + s * r * 0.17 + fx * r * 0.08, ey = hy - r * 0.02 + fy * r * 0.05;

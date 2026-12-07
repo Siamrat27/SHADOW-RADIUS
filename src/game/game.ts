@@ -5,7 +5,7 @@ import { drawPyreAir, drawPyreGround } from './pyre';
 import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
 import { audio } from '../audio';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
-import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, fxFlash, fxRing, updateFx } from './bossfx';
+import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawLightFx, drawScreenFx, fxFlash, fxRing, updateFx } from './bossfx';
 import { markCardPicked, markEventSeen, markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, dotFrac, rollCards } from './card';
@@ -602,7 +602,7 @@ export class Game implements EventHost, SkillHost {
         if (m.kind !== 'brute' && !m.def.boss && m.state !== 'dash') { m.x += b.vx * 0.006; m.y += b.vy * 0.006; }
         audio.sfx('hit', 0.04);
         this.addText(m.x, m.y - m.def.radius, crit ? `${dmg}!` : String(dmg), crit ? '#ffe14a' : shielded ? '#6ff0e0' : owner.vuln > 0 ? '#ffd27a' : '#fff');
-        this.burst(b.x, b.y, m.def.color, 3);
+        this.burst(b.x, b.y, m.def.boss ? '#ffe6b0' : m.def.color, 3); // bosses spark (their dark body colours read as glitches)
         if (crit) for (let i = 0; i < 6; i++) this.burst(b.x, b.y, '#ffe14a', 1);
         if (b.rail) { // Rail Cannon punching through: a shock ring and sparks flung along the shot
           fxRing(this.fx, m.x, m.y, m.def.radius + 1.4, '#8ff4ff', 0.3, 0.16);
@@ -1040,7 +1040,7 @@ export class Game implements EventHost, SkillHost {
   // ---------------------------------------------------------------- render
   private render() {
     const { ctx, p, dpr, w, h } = this;
-    const S = TILE * this.zoom;
+    const S = TILE * this.zoom * (1 + 0.035 * this.fx.punch);
     const sh = this.shake > 0 ? this.shake * 0.25 : 0;
     const camX = p.x + rand(-sh, sh), camY = p.y + rand(-sh, sh);
     const toSX = (x: number) => (x - camX) * S + w / 2;
@@ -1282,6 +1282,7 @@ export class Game implements EventHost, SkillHost {
     // map events: beams and glows show through the fog
     ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (w / 2 - camX * S), dpr * (h / 2 - camY * S));
     this.events.drawGlow(ctx);
+    drawLightFx(ctx, this.fx);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.events.drawScreen(ctx, w, h, toSX, toSY);
     drawScreenFx(ctx, this.fx, w, h, this.boss, !!this.boss && (this.boss.state === 'gather' || this.boss.state === 'core'));

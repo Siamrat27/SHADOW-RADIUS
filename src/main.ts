@@ -718,6 +718,7 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
       setTimeout(() => { if (lastStats === stats) gameOverScreen(stats); }, 900);
     },
   }, mode, dev, cls);
+  if (dev && import.meta.env.DEV) (window as unknown as { __sr: Game }).__sr = game; // local dev server only: lets test scripts drive boss skills
 }
 
 async function submit(stats: GameStats) {

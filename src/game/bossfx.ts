@@ -9,18 +9,50 @@ interface Decal { x: number; y: number; r: number; life: number; total: number; 
 interface Slash { x: number; y: number; ang: number; r: number; span: number; life: number; total: number; color: string; width: number; }
 interface Ghost { x: number; y: number; r: number; life: number; total: number; color: string; }
 
+/**
+ * Rich particles: `glow` (additive soft light that cools through a palette), `smoke` (dark, grows, drifts up),
+ * `ember` (tiny flickering spark that rises), `streak` (a spark line along its velocity),
+ * `debris` (a chunk thrown up with gravity that lands and fades), `shard` (a spinning sliver of light).
+ */
+export type VKind = 'glow' | 'smoke' | 'ember' | 'streak' | 'debris' | 'shard';
+export interface Vfx {
+  k: VKind; x: number; y: number; z: number; vx: number; vy: number; vz: number;
+  life: number; total: number; size: number; grow: number; drag: number; pal: string[]; rot: number; vr: number;
+}
+/** A brief pool of light on the ground, drawn over the fog (explosions light up the dark). */
+interface Light { x: number; y: number; r: number; life: number; total: number; color: string; a: number }
+
+/** Palettes go hot → cold (index 0 at birth, last at death). */
+export const PAL = {
+  fire: ['#ffe9a0', '#ffc24a', '#ff8a1a', '#f05010', '#c0280a', '#5a1004'],
+  hell: ['#ffd27a', '#ff8a1a', '#ff4a10', '#b0180a', '#4a0804'],
+  ice: ['#ffffff', '#d8f4ff', '#8fd8ff', '#3a8ee0', '#1a3a80'],
+  holy: ['#ffffff', '#fff6c8', '#ffd96a', '#ffb02e', '#a05a10'],
+  void: ['#ffffff', '#e0b8ff', '#a060ff', '#5a20c0', '#1a0640'],
+  soul: ['#ffffff', '#c8fff0', '#5affc8', '#20a080', '#0a3028'],
+  blood: ['#fff0f0', '#ff8a8a', '#ff2a3a', '#a00818', '#3a0006'],
+  toxic: ['#f8ffe0', '#d8ff7a', '#7dff4a', '#2aa020', '#0a3a08'],
+  steel: ['#ffffff', '#fff0c0', '#ffc070', '#c07030', '#402010'],
+  candy: ['#ffffff', '#ffd0f0', '#ff6ad0', '#c020a0', '#400a3a'],
+};
+export type PalName = keyof typeof PAL;
+
 export interface FxState {
   rings: Ring[];
   decals: Decal[];
   slashes: Slash[];
   ghosts: Ghost[];
+  vfx: Vfx[];
+  lights: Light[];
+  /** Camera punch (zoom kick on heavy hits), decays fast. */
+  punch: number;
   flash: number; flashColor: string;
   /** Boss intro title card. */
   intro: number; introName: string; introSub: string; introColor: string;
 }
 
 export function createFx(): FxState {
-  return { rings: [], decals: [], slashes: [], ghosts: [], flash: 0, flashColor: '#fff', intro: 0, introName: '', introSub: '', introColor: '#ff4d5e' };
+  return { rings: [], decals: [], slashes: [], ghosts: [], vfx: [], lights: [], punch: 0, flash: 0, flashColor: '#fff', intro: 0, introName: '', introSub: '', introColor: '#ff4d5e' };
 }
 
 export const INTRO_TIME = 2.6;
@@ -58,6 +90,71 @@ export function fxFlash(fx: FxState, color: string, amount: number) {
   if (amount >= fx.flash) { fx.flash = amount; fx.flashColor = color; }
 }
 
+// ------------------------------------------------------------------ rich particles
+const VFX_MAX = 900;
+/** Adds one rich particle. */
+export function fxV(fx: FxState, k: VKind, x: number, y: number, o: Partial<Vfx> & { pal?: string[] } = {}) {
+  if (fx.vfx.length >= VFX_MAX) fx.vfx.splice(0, fx.vfx.length - VFX_MAX + 1);
+  const life = o.life ?? 0.6;
+  fx.vfx.push({ k, x, y, z: o.z ?? 0, vx: o.vx ?? 0, vy: o.vy ?? 0, vz: o.vz ?? 0, life, total: life, size: o.size ?? 0.4, grow: o.grow ?? 0,
+    drag: o.drag ?? 2, pal: o.pal ?? PAL.fire, rot: o.rot ?? Math.random() * 7, vr: o.vr ?? rand(-6, 6) });
+}
+
+export function fxLight(fx: FxState, x: number, y: number, r: number, color: string, life = 0.5, a = 0.55) {
+  if (fx.lights.length > 40) fx.lights.shift();
+  fx.lights.push({ x, y, r, life, total: life, color, a });
+}
+
+/** Zoom kick for heavy impacts (0..1). */
+export function fxPunch(fx: FxState, amount: number) { fx.punch = Math.max(fx.punch, Math.min(1, amount)); }
+
+/**
+ * A full explosion: a fireball of glows, spark streaks, smoke that lingers, flung debris, a light pool
+ * and a shockwave ring. `r` is the blast radius in tiles.
+ */
+export function fxExplode(fx: FxState, x: number, y: number, r: number, pal: PalName = 'fire', o: { debris?: number; smoke?: number; sparks?: number; ring?: boolean; light?: boolean; up?: number } = {}) {
+  const P = PAL[pal];
+  const n = Math.round(8 + r * 7);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = rand(0.5, 2.6) * r;
+    fxV(fx, 'glow', x + Math.cos(a) * r * 0.2, y + Math.sin(a) * r * 0.2, { vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8 - (o.up ?? 0.6) * r, life: rand(0.35, 0.75), size: rand(0.45, 0.9) * (0.6 + r * 0.35), grow: -0.3, drag: 4, pal: P });
+  }
+  const sp = o.sparks ?? Math.round(6 + r * 5);
+  for (let i = 0; i < sp; i++) {
+    const a = Math.random() * Math.PI * 2, v = rand(5, 11) * (0.6 + r * 0.25);
+    fxV(fx, 'streak', x, y, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.25, 0.5), size: rand(0.05, 0.09), drag: 3.5, pal: P });
+  }
+  const sm = o.smoke ?? Math.round(3 + r * 2);
+  for (let i = 0; i < sm; i++) {
+    const a = Math.random() * Math.PI * 2, d = Math.random() * r * 0.7;
+    fxV(fx, 'smoke', x + Math.cos(a) * d, y + Math.sin(a) * d, { vx: Math.cos(a) * rand(0.3, 1.2), vy: Math.sin(a) * 0.6 - rand(0.4, 1.2), life: rand(0.9, 1.6), size: rand(0.5, 0.9) * (0.6 + r * 0.3), grow: 0.9, drag: 1.2, pal: P });
+  }
+  const db = o.debris ?? 0;
+  for (let i = 0; i < db; i++) {
+    const a = Math.random() * Math.PI * 2, v = rand(1.5, 5) * (0.6 + r * 0.2);
+    fxV(fx, 'debris', x + Math.cos(a) * r * 0.3, y + Math.sin(a) * r * 0.3, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: rand(4, 9), life: rand(1.2, 2), size: rand(0.1, 0.24), drag: 0.6, pal: P });
+  }
+  if (o.light !== false) fxLight(fx, x, y, r * 2.6 + 1, P[2], 0.55, 0.6);
+  if (o.ring !== false) { fxRing(fx, x, y, r * 1.7, P[1], 0.4, 0.22); fxRing(fx, x, y, r * 1.15, P[3], 0.3, 0.14); }
+}
+
+/** A column of rising flame (pillars, eruptions). */
+export function fxColumn(fx: FxState, x: number, y: number, r: number, h: number, pal: PalName = 'fire', n = 10) {
+  const P = PAL[pal];
+  for (let i = 0; i < n; i++) {
+    fxV(fx, 'glow', x + rand(-r, r) * 0.6, y + rand(-r, r) * 0.25, { vx: rand(-0.4, 0.4), vy: -rand(0.6, 1.2) * h * 2, life: rand(0.35, 0.6), size: rand(0.5, 0.9) * r, grow: -0.6, drag: 1.5, pal: P });
+  }
+}
+
+/** Particles sucked in toward a point (charge-up tells). */
+export function fxGather(fx: FxState, x: number, y: number, r: number, pal: PalName = 'fire', n = 2) {
+  const P = PAL[pal];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, d = r * rand(0.7, 1.1), t = rand(0.3, 0.45);
+    fxV(fx, Math.random() < 0.5 ? 'streak' : 'ember', x + Math.cos(a) * d, y + Math.sin(a) * d, { vx: -Math.cos(a) * d / t, vy: -Math.sin(a) * d / t, life: t, size: rand(0.05, 0.1), drag: 0, pal: P });
+  }
+}
+
 export function fxIntro(fx: FxState, name: string, sub: string, color: string) {
   fx.intro = INTRO_TIME; fx.introName = name; fx.introSub = sub; fx.introColor = color;
 }
@@ -71,6 +168,21 @@ export function updateFx(fx: FxState, dt: number) {
   fx.slashes = fx.slashes.filter((s) => s.life > 0);
   for (const g of fx.ghosts) g.life -= dt;
   fx.ghosts = fx.ghosts.filter((g) => g.life > 0);
+  for (const v of fx.vfx) {
+    v.life -= dt;
+    const d = Math.exp(-v.drag * dt);
+    v.vx *= d; v.vy *= d;
+    v.x += v.vx * dt; v.y += v.vy * dt;
+    v.size = Math.max(0.01, v.size + v.grow * dt);
+    v.rot += v.vr * dt;
+    if (v.k === 'debris') {
+      if (v.z > 0 || v.vz > 0) { v.vz -= 22 * dt; v.z += v.vz * dt; if (v.z <= 0) { v.z = 0; v.vz = v.vz < -4 ? -v.vz * 0.3 : 0; v.vx *= 0.4; v.vy *= 0.4; v.vr *= 0.3; } }
+    } else if (v.k === 'ember') v.vx += Math.sin(v.life * 13 + v.y) * dt * 2;
+  }
+  fx.vfx = fx.vfx.filter((v) => v.life > 0);
+  for (const l of fx.lights) l.life -= dt;
+  fx.lights = fx.lights.filter((l) => l.life > 0);
+  fx.punch = Math.max(0, fx.punch - dt * 4);
   fx.flash = Math.max(0, fx.flash - dt * 2.5);
   fx.intro = Math.max(0, fx.intro - dt);
 }
@@ -108,8 +220,93 @@ export function drawGroundFx(ctx: CanvasRenderingContext2D, fx: FxState) {
   ctx.globalAlpha = 1;
 }
 
-/** Rings, slashes and afterimages, drawn over the monsters. */
+// Soft round sprites, one per colour, drawn with drawImage (far cheaper than a gradient per particle).
+const sprites = new Map<string, CanvasImageSource>();
+function sprite(color: string, soft = true): CanvasImageSource {
+  const key = color + (soft ? 's' : 'h');
+  let c = sprites.get(key);
+  if (!c) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d')!;
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    if (soft) { gr.addColorStop(0, color); gr.addColorStop(0.2, color); gr.addColorStop(0.55, color + '66'); gr.addColorStop(1, color + '00'); }
+    else { gr.addColorStop(0, color); gr.addColorStop(0.7, color); gr.addColorStop(1, color + '00'); }
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    sprites.set(key, cv); c = cv;
+  }
+  return c;
+}
+const palAt = (p: string[], k: number) => p[Math.min(p.length - 1, Math.floor((1 - k) * p.length))];
+
+/** Rich particles: smoke and debris with normal blending, the rest additive. */
+function drawVfx(ctx: CanvasRenderingContext2D, fx: FxState) {
+  if (!fx.vfx.length) return;
+  // smoke (under the light)
+  for (const v of fx.vfx) {
+    if (v.k !== 'smoke') continue;
+    const k = v.life / v.total, a = Math.min(1, (1 - k) * 5) * k * 0.55;
+    ctx.globalAlpha = a;
+    const s = v.size;
+    ctx.drawImage(sprite(v.pal === PAL.ice ? '#3a4a5a' : v.pal === PAL.holy ? '#6a5a40' : v.pal === PAL.void ? '#1a0a2a' : '#1a1210'), v.x - s, v.y - s, s * 2, s * 2);
+  }
+  // debris: shadow + chunk
+  for (const v of fx.vfx) {
+    if (v.k !== 'debris') continue;
+    const k = Math.min(1, v.life / 0.5);
+    ctx.globalAlpha = 0.35 * k; ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.ellipse(v.x, v.y, v.size, v.size * 0.5, 0, 0, 7); ctx.fill();
+    ctx.globalAlpha = k;
+    ctx.save(); ctx.translate(v.x, v.y - v.z); ctx.rotate(v.rot);
+    ctx.fillStyle = '#2a1a14';
+    ctx.beginPath(); ctx.moveTo(-v.size, -v.size * 0.4); ctx.lineTo(-v.size * 0.2, -v.size); ctx.lineTo(v.size, -v.size * 0.3); ctx.lineTo(v.size * 0.5, v.size * 0.8); ctx.lineTo(-v.size * 0.6, v.size * 0.6); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = v.pal[3]; ctx.lineWidth = 0.03; ctx.globalAlpha = k * Math.min(1, v.life / v.total * 1.5); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const v of fx.vfx) {
+    const k = v.life / v.total;
+    if (v.k === 'glow') {
+      ctx.globalAlpha = Math.min(1, k * 1.6) * 0.62;
+      const s = v.size;
+      ctx.drawImage(sprite(palAt(v.pal, k)), v.x - s, v.y - s, s * 2, s * 2);
+    } else if (v.k === 'ember') {
+      ctx.globalAlpha = k * (0.6 + 0.4 * Math.sin(v.life * 40 + v.x * 9));
+      const s = v.size * 2.2;
+      ctx.drawImage(sprite(palAt(v.pal, k * 0.6), false), v.x - s, v.y - s, s * 2, s * 2);
+    } else if (v.k === 'streak') {
+      ctx.globalAlpha = Math.min(1, k * 1.5);
+      ctx.strokeStyle = palAt(v.pal, k * 0.7); ctx.lineWidth = v.size; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(v.x - v.vx * 0.05, v.y - v.vy * 0.05); ctx.lineTo(v.x, v.y); ctx.stroke();
+    } else if (v.k === 'shard') {
+      ctx.globalAlpha = k;
+      ctx.save(); ctx.translate(v.x, v.y - v.z); ctx.rotate(v.rot);
+      ctx.fillStyle = palAt(v.pal, k * 0.5);
+      ctx.beginPath(); ctx.moveTo(0, -v.size * 1.6); ctx.lineTo(v.size * 0.4, 0); ctx.lineTo(0, v.size * 1.6); ctx.lineTo(-v.size * 0.4, 0); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+/** Light pools: call in world space after the fog, so blasts light up the dark around them. */
+export function drawLightFx(ctx: CanvasRenderingContext2D, fx: FxState) {
+  if (!fx.lights.length) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const l of fx.lights) {
+    const k = l.life / l.total;
+    ctx.globalAlpha = l.a * k * k;
+    const r = l.r * (0.85 + 0.15 * (1 - k));
+    ctx.drawImage(sprite(l.color), l.x - r, l.y - r, r * 2, r * 2);
+  }
+  ctx.restore();
+}
+
+/** Rings, slashes, afterimages and rich particles, drawn over the monsters. */
 export function drawAirFx(ctx: CanvasRenderingContext2D, fx: FxState) {
+  drawVfx(ctx, fx);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const g of fx.ghosts) {
