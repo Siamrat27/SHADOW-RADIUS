@@ -208,7 +208,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   thornback: { name: 'Thornback', speed: 0.35, dmg: 2, hp: 30, exp: 6, gauge: 5, skill: 'Thorn Burst', radius: 0.62, color: '#5a6b3a', attackRange: 10, windup: 0.4, cooldown: 1.1 },
   // Carries a stone shield that blocks bullets from the front (see AEGIS); slams the ground around itself. From stage 7.
   aegis: { name: 'Aegis Husk', speed: 0.8, dmg: 3, hp: 26, exp: 8, gauge: 5, skill: 'Shield Wall / Shield Slam', radius: 0.58, color: '#5d6b78', attackRange: 2.2, windup: 0.8, cooldown: 5 },
-  // Fast and tough; breathes a 7-tile jet of fire that leaves the ground burning (see DRAKE). From stage 5.
+  // Fast and tough; breathes a 7-tile jet of fire that leaves the ground burning (see DRAKE). From stage 8 (after the Mirthmaker).
   drake: { name: 'Ember Drake', speed: 3, dmg: 6, hp: 70, exp: 12, gauge: 6, skill: 'Flame Breath', radius: 0.7, color: '#a8402a', attackRange: 7, windup: 0.9, cooldown: 4.5 },
   // Rushes next to you, then explodes after a 2 s fuse (2-tile radius). Self-destruct gives no EXP.
   bomber: { name: 'Bomber', speed: 10, dmg: 10, hp: 1, exp: 4, gauge: 3, skill: 'Self-Destruct', radius: 0.34, color: '#e0632a', attackRange: 2, windup: 2, cooldown: 0 },
@@ -506,7 +506,7 @@ export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; minSta
   { kind: 'brute', minTime: 110, minD: 2.0, base: 0.4, grow: 0.6, max: 2.2 },
   { kind: 'bomber', minTime: 0, minD: 0, minStage: 3, base: 0.8, grow: 0.3, max: 1.8 },
   { kind: 'thornback', minTime: 0, minD: 0, minStage: 4, base: 0.5, grow: 0.15, max: 1 },
-  { kind: 'drake', minTime: 0, minD: 0, minStage: 5, base: 0.4, grow: 0.1, max: 0.8 },
+  { kind: 'drake', minTime: 0, minD: 0, minStage: 8, base: 0.4, grow: 0.1, max: 0.8 },
   { kind: 'aegis', minTime: 0, minD: 0, minStage: 7, base: 0.6, grow: 0.2, max: 1.4 },
 ];
 
