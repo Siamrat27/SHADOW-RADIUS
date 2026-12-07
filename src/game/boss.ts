@@ -5,19 +5,21 @@
 //   Stage 4 — Eclipse Twins:    see twins.ts (two bodies, one HP pool on Sol)
 //   Stage 5 — Lantern Wraith:   see wraith.ts
 //   Stage 6 — Pyre Tyrant:      see pyre.ts
+//   Stage 7 — Mirthmaker:       see mirth.ts (can't be hurt: win its games)
 // After the roster ends it loops with stronger stats.
 import { type TrackName, audio } from '../audio';
-import { BOSS, BOSS_ROSTER, BossKind, MAP_SIZE, MONSTERS, NIGHTMARE, PYRE, REAPER, TWINS, WARDEN, WRAITH } from './config';
+import { BOSS, BossKind, MAP_SIZE, MONSTERS, NIGHTMARE, PYRE, REAPER, RUSH_ROSTER, BOSS_ROSTER, TWINS, WARDEN, WRAITH } from './config';
 import { drawLuna, drawSol, spawnLuna, updateLuna, updateSol } from './twins';
 import { fxDecal, fxFlash, fxGhost, fxIntro, fxRing, fxSlash } from './bossfx';
 import { drawReaper, updateReaper } from './reaper';
 import { drawWraith, updateWraith, wraithOpeners } from './wraith';
 import { drawPyre, pyreOpeners, updatePyre } from './pyre';
+import { drawMirth, mirthOpeners, updateMirth } from './mirth';
 import { type Monster, silence } from './monster';
 import { PR, Summon, World, clamp, rand } from './world';
 
 /** Accent colour per boss for the intro card. */
-const BOSS_COLOR: Partial<Record<string, string>> = { juggernaut: '#ff6a3a', warden: '#b26bff', reaper: '#6ff0e0', sol: '#ffc24a', wraith: '#8fd8ff', pyre: '#ff6a1a' };
+const BOSS_COLOR: Partial<Record<string, string>> = { juggernaut: '#ff6a3a', warden: '#b26bff', reaper: '#6ff0e0', sol: '#ffc24a', wraith: '#8fd8ff', pyre: '#ff6a1a', mirth: '#ff5ad8' };
 
 export function gaugeNeed(stage: number) {
   const n = stage - 1;
@@ -61,7 +63,7 @@ export function startBossSummon(w: World) {
 }
 
 /** Each boss has its own theme song. */
-const BOSS_THEME: Record<BossKind, TrackName> = { juggernaut: 'juggernaut', warden: 'warden', reaper: 'reaper', sol: 'twins', wraith: 'wraith', pyre: 'pyre' };
+const BOSS_THEME: Record<BossKind, TrackName> = { juggernaut: 'juggernaut', warden: 'warden', reaper: 'reaper', sol: 'twins', wraith: 'wraith', pyre: 'pyre', mirth: 'mirth' };
 
 /** Counts the summoning circle down and brings the boss in when it finishes. */
 export function updateSummon(w: World, dt: number) {
@@ -84,6 +86,7 @@ export function updateSummon(w: World, dt: number) {
   m.stepCd = REAPER.step.first; m.veilCd = REAPER.veil.first; // Reaper openers
   if (m.kind === 'wraith') wraithOpeners(m);
   if (m.kind === 'pyre') pyreOpeners(m);
+  if (m.kind === 'mirth') { m.maxHp = m.hp = m.def.hp; mirthOpeners(m); } // always 4 games
   m.faceX = Math.sign(w.p.x - s.x) || 1; m.faceY = 0;
   w.boss = m;
   if (m.kind === 'sol') spawnLuna(w, m);
@@ -123,9 +126,9 @@ export function onBossKilled(w: World, m: Monster) {
   w.gauge = 0;
   for (let i = 0; i < 80; i++) w.burst(m.x, m.y, i % 2 ? m.def.color : '#ffd27a', 1);
   w.banner = w.rush
-    ? (w.stage > BOSS_ROSTER.length
+    ? (w.stage > RUSH_ROSTER.length
       ? { text: 'BOSS RUSH CLEARED', sub: 'ล้มบอสครบทุกตัวแล้ว!', color: '#ffd27a', life: 4 }
-      : { text: `BOSS ${w.stage - 1} / ${BOSS_ROSTER.length}`, sub: 'BOSS DEFEATED · บอสตัวต่อไปกำลังมา…', color: '#ffd27a', life: 3 })
+      : { text: `BOSS ${w.stage - 1} / ${RUSH_ROSTER.length}`, sub: 'BOSS DEFEATED · บอสตัวต่อไปกำลังมา…', color: '#ffd27a', life: 3 })
     : { text: `STAGE ${w.stage}`, sub: `BOSS DEFEATED · +${m.expValue} EXP${w.nightmare ? '' : ' · HP FULL'}`, color: '#ffd27a', life: 3 };
   w.shake = 0.5;
   audio.sfx('bossdown');
@@ -134,14 +137,14 @@ export function onBossKilled(w: World, m: Monster) {
 
 export function updateBoss(w: World, m: Monster, dt: number) {
   // left far behind: burrow and resurface near the player
-  if (Math.hypot(w.p.x - m.x, w.p.y - m.y) > BOSS.leashDist && m.state === 'chase' && m.beamT <= 0 && m.beamWarn <= 0) {
+  if (m.kind !== 'mirth' && Math.hypot(w.p.x - m.x, w.p.y - m.y) > BOSS.leashDist && m.state === 'chase' && m.beamT <= 0 && m.beamWarn <= 0) {
     const pt = w.ringPoint(m.def.radius);
     if (pt) { w.burst(m.x, m.y, m.def.color, 20); m.x = pt.x; m.y = pt.y; audio.sfx('roar', 3); }
   }
   m.flash -= dt;
   // Passive — Bloodlust (each boss reacts differently below). Luna follows Sol's shared HP.
   const enrageAt = m.kind === 'warden' ? WARDEN.bloodlust.hpFrac : m.kind === 'reaper' ? REAPER.bloodlust.hpFrac : m.kind === 'sol' ? TWINS.bloodlust.hpFrac : m.kind === 'wraith' ? WRAITH.bloodlust.hpFrac : m.kind === 'pyre' ? PYRE.bloodlust.hpFrac : BOSS.bloodlust.hpFrac;
-  if (!m.link && !m.enraged && m.hp < m.maxHp * (w.nightmare ? NIGHTMARE.bloodlustHp : enrageAt)) {
+  if (m.kind !== 'mirth' && !m.link && !m.enraged && m.hp < m.maxHp * (w.nightmare ? NIGHTMARE.bloodlustHp : enrageAt)) {
     m.enraged = true;
     w.banner = m.kind === 'wraith'
       ? { text: 'LAST LIGHT', sub: 'แสงดับลง… ยิงมันให้หนักเพื่อจุดตะเกียงชั่วคราว', color: '#8fd8ff', life: 3 }
@@ -159,6 +162,7 @@ export function updateBoss(w: World, m: Monster, dt: number) {
   else if (m.kind === 'luna') updateLuna(w, m, dt);
   else if (m.kind === 'wraith') updateWraith(w, m, dt);
   else if (m.kind === 'pyre') updatePyre(w, m, dt);
+  else if (m.kind === 'mirth') updateMirth(w, m, dt);
   else updateJuggernaut(w, m, dt);
   m.x = clamp(m.x, m.def.radius, MAP_SIZE - m.def.radius);
   m.y = clamp(m.y, m.def.radius, MAP_SIZE - m.def.radius);
@@ -166,7 +170,7 @@ export function updateBoss(w: World, m: Monster, dt: number) {
 
 /** Ambient smoke / embers rising off each boss (visual only). */
 const AURA: Record<string, [string, string]> = {
-  juggernaut: ['#2a1a12', '#ff6a2a'], warden: ['#2a1f55', '#d08bff'], reaper: ['#0a1214', '#6ff0e0'], sol: ['#6a3a08', '#ffd27a'], luna: ['#2a2450', '#e6e0ff'], wraith: ['#1a2a33', '#bfe8ff'], pyre: ['#2a0e06', '#ff7a1a'],
+  juggernaut: ['#2a1a12', '#ff6a2a'], warden: ['#2a1f55', '#d08bff'], reaper: ['#0a1214', '#6ff0e0'], sol: ['#6a3a08', '#ffd27a'], luna: ['#2a2450', '#e6e0ff'], wraith: ['#1a2a33', '#bfe8ff'], pyre: ['#2a0e06', '#ff7a1a'], mirth: ['#2a1035', '#ff7ad9'],
 };
 function bossAura(w: World, m: Monster) {
   if (m.hidden || m.veiled) return;
@@ -189,6 +193,7 @@ export function drawBoss(ctx: CanvasRenderingContext2D, m: Monster) {
   else if (m.kind === 'luna') drawLuna(ctx, m);
   else if (m.kind === 'wraith') drawWraith(ctx, m);
   else if (m.kind === 'pyre') drawPyre(ctx, m);
+  else if (m.kind === 'mirth') drawMirth(ctx, m);
   else drawJuggernaut(ctx, m);
 }
 

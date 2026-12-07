@@ -4,7 +4,7 @@
 /** Boss themes are dense; play them a touch quieter than the rest. */
 const BOSS_VOL = 0.85;
 
-export type TrackName = 'menu' | 'battle' | 'juggernaut' | 'warden' | 'reaper' | 'twins' | 'wraith' | 'pyre';
+export type TrackName = 'menu' | 'battle' | 'juggernaut' | 'warden' | 'reaper' | 'twins' | 'wraith' | 'pyre' | 'mirth';
 type Step = (this: AudioEngine, ctx: AudioContext, out: AudioNode, step: number, t: number, sd: number) => void;
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
@@ -619,6 +619,41 @@ const TRACKS: Record<TrackName, { bpm: number; step: Step; vol?: number }> = {
         if (s === 8) this.crash(t, out, 0.5);
         if (s % 2 === 0) this.lead(t, [76, 77, 79, 77, 76, 74, 76, 79][s / 2] + (bar % 2 ? 1 : 0), sd * 1.8, out, 0.32, 'sawtooth');
         if (s % 4 === 0) this.hat(t, out, 1.2, true);
+      }
+    },
+  },
+
+  // Mirthmaker — "Masquerade Waltz": a carnival waltz in D major (bars of 12 = 3/4). Oom-pah-pah bass and
+  // plucked chords, a music-box melody and a wheezing accordion answer. All In turns it to D minor with a
+  // pounding kick on every beat, brass stabs and a frantic arpeggio.
+  mirth: {
+    bpm: 150, vol: BOSS_VOL,
+    step(_ctx, out, n, t, sd) {
+      const bar = Math.floor(n / 12) % 8, s = n % 12, hot = this.intense;
+      const major = [[50, 54, 57], [47, 50, 54], [43, 47, 50], [45, 49, 52], [50, 54, 57], [47, 50, 54], [52, 55, 59], [45, 49, 52]];
+      const minor = [[50, 53, 57], [46, 50, 53], [43, 46, 50], [45, 49, 52], [50, 53, 57], [48, 52, 55], [46, 50, 53], [45, 49, 52]];
+      const ch = (hot ? minor : major)[bar];
+      // oom-pah-pah
+      if (s === 0) { this.bass(t, ch[0] - 12, sd * 4, out, 0.9); this.kick(t, out, hot ? 1.1 : 0.7); }
+      if (s === 4 || s === 8) { for (const nt of ch) this.pluck(t, nt + 12, out, 0.45, 'triangle'); this.hat(t, out, 0.6); }
+      if (s % 2 === 0) this.tick(t, out, s === 0, 0.35);
+      // music-box melody (in thirds on the downbeats)
+      const mel = [74, 73, 71, 69, 74, 76, 78, 76];
+      const run = [[0, mel[bar]], [4, mel[bar] - 2], [8, mel[bar] - 3]];
+      for (const [at, nt] of run) if (s === at) this.bell(t, nt + (hot ? (nt % 12 === 6 ? -1 : 0) : 0) + 12, out, 0.55);
+      if (s === 10 && bar % 2 === 1) this.bell(t, mel[bar] + 14, out, 0.35);
+      // accordion answer every other bar
+      if (bar % 2 === 1 && s === 0) this.lead(t, ch[2] + 12, sd * 5, out, 0.28, 'square');
+      if (bar % 2 === 1 && s === 6) this.lead(t, ch[1] + 12, sd * 5, out, 0.25, 'square');
+      if (s === 0 && bar % 4 === 0) this.pad(t, ch.map((x) => x + 12), sd * 24, out, 0.6);
+      if (bar === 7 && s === 0) this.riser(t, sd * 12, out, 0.7);
+      if (hot) {
+        if (s === 4 || s === 8) this.kick(t, out, 0.8);
+        if (s === 0) this.brass(t, [ch[0] + 12, ch[2] + 12], sd * 3, out, 0.8);
+        if (s === 0 && bar % 4 === 0) this.crash(t, out, 0.6);
+        const arp = [ch[0] + 24, ch[1] + 24, ch[2] + 24, ch[1] + 24, ch[2] + 24, ch[0] + 36];
+        if (s % 2 === 1) this.pluck(t, arp[(s - 1) / 2], out, 0.3, 'sawtooth');
+        if (s === 6) this.snare(t, out, 0.6);
       }
     },
   },

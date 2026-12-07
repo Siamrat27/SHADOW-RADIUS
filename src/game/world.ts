@@ -42,6 +42,10 @@ export interface World {
   /** Unavoidable hit (ignores dash / i-frames) that can't take the player below 1 HP. */
   crushPlayer(dmg: number): void;
   spawn(kind: MonsterKind, at?: Point): Monster | null;
+  /** Kills `m` the normal way (EXP, boss defeated …). */
+  slay(m: Monster): void;
+  /** Bonus EXP (counts toward level-ups, not in Boss Rush). */
+  gainExp(n: number, x: number, y: number): void;
   ringPoint(radius: number): Point | null;
   burst(x: number, y: number, color: string, n?: number): void;
   addText(x: number, y: number, text: string, color: string): void;

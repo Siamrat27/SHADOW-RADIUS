@@ -2,6 +2,7 @@
 // Player / monster / boss / card logic lives in their own modules.
 import { drawSoul, drawWisp, drawWraithGlow } from './wraith';
 import { drawPyreAir, drawPyreGround } from './pyre';
+import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
 import { audio } from '../audio';
 import { forceEclipse } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, updateFx } from './bossfx';
@@ -10,7 +11,7 @@ import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateB
 import { Card, dotFrac, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  BOSS, BOSS_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
+  BOSS, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, shieldBlocks, silence, updateMonster } from './monster';
@@ -123,7 +124,7 @@ export class Game implements World {
   }
 
   get stats(): GameStats {
-    const cleared = this.rush && this.stage > BOSS_ROSTER.length;
+    const cleared = this.rush && this.stage > RUSH_ROSTER.length;
     const score = this.rush ? rushScore(this.stage - 1, this.elapsed, cleared) : computeScore(this.exp, this.elapsed);
     return { exp: this.exp, kills: this.kills, level: this.level, seconds: Math.floor(this.elapsed), score, stage: this.stage, mode: this.mode, ...(cleared ? { cleared } : {}) };
   }
@@ -342,7 +343,7 @@ export class Game implements World {
       }
       if (!bossPhase && !this.rush && this.gauge >= gaugeNeed(this.stage)) startBossSummon(this);
       if (this.rush && this.rushBreak > 0 && (this.rushBreak -= dt) <= 0) {
-        if (this.stage > BOSS_ROSTER.length) { this.state = 'over'; this.monsters.forEach(silence); this.cb.onGameOver(this.stats); return; }
+        if (this.stage > RUSH_ROSTER.length) { this.state = 'over'; this.monsters.forEach(silence); this.cb.onGameOver(this.stats); return; }
         this.rushBuild();
         startBossSummon(this);
       }
@@ -378,7 +379,7 @@ export class Game implements World {
       if (this.boss && this.boss !== this.seenBoss) {
         // a new boss just arrived: apply the HP multiplier and restart the fight timer
         this.seenBoss = this.boss;
-        this.boss.maxHp = this.boss.hp = Math.max(1, Math.round(this.boss.maxHp * this.dev.bossHpMult));
+        if (this.boss.kind !== 'mirth') this.boss.maxHp = this.boss.hp = Math.max(1, Math.round(this.boss.maxHp * this.dev.bossHpMult)); // its HP is its 4 games
         this.bossFightT = 0; this.devDmgTaken = 0;
       }
       if (this.boss) this.bossFightT += dt;
@@ -409,6 +410,8 @@ export class Game implements World {
       b.x += sx; b.y += sy; b.dist += Math.hypot(sx, sy);
       let alive = b.dist < b.maxDist && b.x > 0 && b.y > 0 && b.x < MAP_SIZE && b.y < MAP_SIZE;
       if (!alive) { this.burst(b.x, b.y, '#ffd27a', 3); continue; }
+      // Mirthmaker: nothing hurts it, but its games use your shots (hats, passing the bomb, paper clowns)
+      if (this.boss?.kind === 'mirth' && mirthBullet(this, this.boss, b.x - sx, b.y - sy, b.x, b.y)) continue;
       // Aegis Husk shields break ordinary bullets (Rail Cannon shots punch through)
       if (!b.rail) {
         const wall = this.monsters.find((m) => m.kind === 'aegis' && m.hp > 0 && shieldBlocks(m, b.x - sx, b.y - sy, b.x, b.y));
@@ -419,7 +422,7 @@ export class Game implements World {
         }
       }
       for (const m of this.monsters) {
-        if (m.hp <= 0 || m.hidden || b.hit.has(m.id)) continue;
+        if (m.hp <= 0 || m.hidden || m.kind === 'mirth' || b.hit.has(m.id)) continue;
         const r = m.def.radius + (b.rail ? PLAYER_SKILL.size : 0.12);
         if (Math.abs(m.x - b.x) > r || Math.abs(m.y - b.y) > r) continue;
         if (Math.hypot(m.x - b.x, m.y - b.y) > r) continue;
@@ -513,7 +516,7 @@ export class Game implements World {
   private chainLightning(from: Monster, dmg: number) {
     const C = STATUS.chain, src = from.link ?? from;
     const near = this.monsters
-      .filter((o) => o.hp > 0 && !o.hidden && (o.link ?? o) !== src && Math.hypot(o.x - from.x, o.y - from.y) <= C.range + o.def.radius)
+      .filter((o) => o.hp > 0 && !o.hidden && o.kind !== 'mirth' && (o.link ?? o) !== src && Math.hypot(o.x - from.x, o.y - from.y) <= C.range + o.def.radius)
       .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))
       .slice(0, C.targets);
     if (!near.length) return;
@@ -575,12 +578,30 @@ export class Game implements World {
     this.texts = this.texts.filter((t) => { t.life -= dt; t.y -= dt * 0.8; return t.life > 0; });
   }
 
+  slay(m: Monster) {
+    if (m.hp > 0) m.hp = 0;
+    this.kill(m);
+    this.monsters = this.monsters.filter((o) => o.hp > 0);
+  }
+
+  gainExp(n: number, x: number, y: number) {
+    this.exp += n;
+    if (this.rush) return;
+    this.levelExp += n;
+    this.addText(x, y, `+${n} EXP`, '#7dffb0');
+    while (this.levelExp >= expToNext(this.level)) {
+      this.levelExp -= expToNext(this.level);
+      this.level++;
+      this.pendingLevels++;
+    }
+  }
+
   private kill(m: Monster) {
     silence(m);
     // a burning monster sets the ones next to it alight
     if (m.burnT > 0 && this.p.burn > 0) {
       for (const o of this.monsters) {
-        if (o === m || o.hp <= 0 || o.hidden || o.kind === 'pyre' || Math.hypot(o.x - m.x, o.y - m.y) > STATUS.burnSpread + o.def.radius) continue;
+        if (o === m || o.hp <= 0 || o.hidden || o.kind === 'pyre' || o.kind === 'mirth' || Math.hypot(o.x - m.x, o.y - m.y) > STATUS.burnSpread + o.def.radius) continue;
         if (o.burnT <= 0) o.burnCd = STATUS.tick;
         o.burnT = STATUS.time;
       }
@@ -635,6 +656,7 @@ export class Game implements World {
     this.drawGround();
     drawGroundFx(ctx, this.fx);
     for (const m of this.monsters) if (m.kind === 'pyre') drawPyreGround(ctx, m);
+    for (const m of this.monsters) if (m.kind === 'mirth') drawMirthGround(ctx, m);
 
     const L = Math.min(p.vision, this.light);
     const visible = (x: number, y: number) => Math.hypot(x - p.x, y - p.y) < L + 1;
@@ -729,6 +751,7 @@ export class Game implements World {
     drawAirFx(ctx, this.fx);
     if (this.state !== 'over') drawPlayer(ctx, p);
     for (const m of this.monsters) if (m.kind === 'pyre') drawPyreAir(ctx, m);
+    for (const m of this.monsters) if (m.kind === 'mirth') drawMirthAir(ctx, m);
     if (frozen) { // shrinking ring = time left before monsters move again
       ctx.strokeStyle = 'rgba(140,200,255,0.8)'; ctx.lineWidth = 0.07;
       ctx.beginPath(); ctx.arc(p.x, p.y, 0.6 + 1.4 * (this.freeze / LEVELUP_GRACE), 0, 7); ctx.stroke();
@@ -882,8 +905,8 @@ export class Game implements World {
     ctx.fillText(`HP ${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`, pad + 6, pad + 9);
     const need = expToNext(this.level);
     if (this.rush) { // no levels in Boss Rush: show how far through the roster you are
-      bar(ctx, pad, pad + 26, bw, 14, (this.stage - 1) / BOSS_ROSTER.length, '#8a5cff', '#1a1030');
-      ctx.fillText(`⚔ BOSS RUSH  ·  ${Math.min(this.stage - 1, BOSS_ROSTER.length)} / ${BOSS_ROSTER.length}`, pad + 6, pad + 33);
+      bar(ctx, pad, pad + 26, bw, 14, (this.stage - 1) / RUSH_ROSTER.length, '#8a5cff', '#1a1030');
+      ctx.fillText(`⚔ BOSS RUSH  ·  ${Math.min(this.stage - 1, RUSH_ROSTER.length)} / ${RUSH_ROSTER.length}`, pad + 6, pad + 33);
     } else {
       bar(ctx, pad, pad + 26, bw, 14, this.levelExp / need, '#3fd17a', '#0f2a1a');
       ctx.fillText(`Lv ${this.level}  ·  ${this.levelExp} / ${need} EXP`, pad + 6, pad + 33);
@@ -899,12 +922,14 @@ export class Game implements World {
       // phase marks on the bar: Bloodlust threshold (+ Eclipse thresholds for the twins)
       const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : b.kind === 'wraith' ? WRAITH.bloodlust.hpFrac : b.kind === 'pyre' ? PYRE.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
       if (b.kind === 'sol') marks.push(...TWINS.eclipse.at);
+      if (b.kind === 'mirth') marks.splice(0, 1, 0.25, 0.5, 0.75); // one notch per card
       drawBossBar(ctx, b, this.stage, this.bossTrail, w / 2, gy, gw, marks);
       ctx.font = 'bold 12px system-ui, sans-serif';
       // shield panel under the bar: Reaper's Veil / Eclipse core
       const shield = b.veiled ? { text: 'VEILED · ยิงโดนเพื่อเปิดเผยตัว', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
         : b.state === 'core' ? { text: `ECLIPSE · ยิงโดนแกนอีก ${Math.max(0, b.coreLeft)} ครั้ง · ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / b.coreMax, color: '#7dffb0' }
         : b.kind === 'pyre' && b.hidden ? { text: 'RAIN OF RUIN', f: 1, color: '#ff7a2a' }
+        : b.kind === 'mirth' ? mirthStatus(b)
         : b.vuln > 0 ? { text: `BROKEN · รับดาเมจ +${Math.round((TWINS.eclipse.vulnMult - 1) * 100)}%`, f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
         : null;
       if (shield) {
@@ -920,10 +945,10 @@ export class Game implements World {
       ctx.fillText('⚠ BOSS SUMMONING ⚠', w / 2, gy + 4);
       bar(ctx, gx, gy + 13, gw, 16, 1, '#ff4d5e', '#2a0a10');
     } else if (this.rush) {
-      const done = this.stage > BOSS_ROSTER.length;
+      const done = this.stage > RUSH_ROSTER.length;
       ctx.fillStyle = '#ffd27a';
-      ctx.fillText(done ? '⚔ BOSS RUSH CLEARED ⚔' : `⚔ BOSS RUSH · ${this.stage - 1} / ${BOSS_ROSTER.length}`, w / 2, gy + 4);
-      bar(ctx, gx, gy + 13, gw, 16, (this.stage - 1) / BOSS_ROSTER.length, '#e0a020', '#2a1e08');
+      ctx.fillText(done ? '⚔ BOSS RUSH CLEARED ⚔' : `⚔ BOSS RUSH · ${this.stage - 1} / ${RUSH_ROSTER.length}`, w / 2, gy + 4);
+      bar(ctx, gx, gy + 13, gw, 16, (this.stage - 1) / RUSH_ROSTER.length, '#e0a020', '#2a1e08');
       ctx.fillStyle = '#fff';
       ctx.fillText(done ? 'ชนะแล้ว!' : `บอสตัวต่อไปใน ${Math.max(0, this.rushBreak).toFixed(1)}s`, w / 2, gy + 21);
     } else {

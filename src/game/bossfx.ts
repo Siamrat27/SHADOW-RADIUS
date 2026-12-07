@@ -228,7 +228,7 @@ export function drawBossBar(ctx: CanvasRenderingContext2D, b: Monster, stage: nu
   }
   ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, width - 1, bh - 1);
   ctx.font = 'bold 12px system-ui, sans-serif'; ctx.fillStyle = '#fff';
-  ctx.fillText(`${Math.max(0, Math.ceil(b.hp)).toLocaleString()} / ${b.maxHp.toLocaleString()}`, cx + shake, y + bh / 2 + 1);
+  ctx.fillText(`${Math.max(0, Math.ceil(b.hp - 0.01)).toLocaleString()} / ${b.maxHp.toLocaleString()}`, cx + shake, y + bh / 2 + 1);
   ctx.font = '600 10px system-ui, sans-serif'; ctx.fillStyle = hot ? '#ff6b6b' : '#a99';
-  ctx.fillText(hot ? `STAGE ${stage} · BLOODLUST` : `STAGE ${stage}`, cx + shake, y + bh + 6);
+  ctx.fillText(hot ? `STAGE ${stage} · ${b.kind === 'mirth' ? 'ALL IN' : 'BLOODLUST'}` : `STAGE ${stage}`, cx + shake, y + bh + 6);
 }

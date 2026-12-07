@@ -50,9 +50,9 @@ export const DROPS = {
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
 export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 5, speed: 22, range: 22, size: 0.4 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'aegis' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'aegis' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre' | 'mirth';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
-export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith' | 'pyre';
+export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith' | 'pyre' | 'mirth';
 
 export interface MonsterDef {
   name: string;
@@ -98,6 +98,8 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Stage 5 boss — floats at range, steals your light, its wisps curse you
   pyre: { name: 'Pyre Tyrant', speed: 2.4, dmg: 10, hp: 2000, exp: 300, gauge: 0, skill: 'Infernal Claw / Brimstone Orb / Hellfire Breath / Rain of Ruin / Eruption / Inferno', radius: 1.5, color: '#3a1a10', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'เจ้าแห่งเพลิงนรก ผู้แผดเผาทุกสิ่งให้เหลือเพียงเถ้า' },
   wraith: { name: 'Lantern Wraith', speed: 2.2, dmg: 8, hp: 1800, exp: 250, gauge: 0, skill: 'Snuff the Light / Wisp Swarm / Grasping Dead / Soul Chain / Last Light', radius: 1.2, color: '#9fc4d8', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้ถือตะเกียงดวงสุดท้าย ที่ดับแสงของทุกชีวิต' },
+  // Stage 7 boss — can't be hurt at all: its 4 HP are 4 games, and you win a game to break one (see MIRTH, mirth.ts)
+  mirth: { name: 'Mirthmaker', speed: 0, dmg: 10, hp: 4, exp: 350, gauge: 0, skill: 'House Rules / Floor Dance / Shell Game / Hot Potato / All In', radius: 1.1, color: '#5a2a6e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ราชาแห่งเกม ผู้ไม่เคยแพ้ใครสักเกม' },
   // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
   soul: { name: 'Lost Soul', speed: 0, dmg: 0, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.4, color: '#d0b8ff', attackRange: 0, windup: 0, cooldown: 0 },
   wisp: { name: 'Wisp', speed: 2.4, dmg: 4, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.3, color: '#bfe8ff', attackRange: 0, windup: 0, cooldown: 0 },
@@ -105,7 +107,9 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
 };
 
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */
-export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre'];
+export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre', 'mirth'];
+/** Boss Rush fights these (a fixed list, so adding a boss to the roster doesn't change Rush scores until it's added here). */
+export const RUSH_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre'];
 
 /** Stage Phase Gauge, boss scaling and Dread Juggernaut skills. DMG = ATK × multiplier. */
 export const BOSS = {
@@ -280,6 +284,37 @@ export const PYRE = {
   // usual Rain of Ruin it stays on the field while meteors keep falling: `count` every `every` s, `aimed` of them on you
   inferno: { every: 1.6, count: 2, aimed: 1 },
   bloodlust: { hpFrac: 0.3, aura: 2.2, speedMult: 1.25, breathSpread: 0.52, breathDelay: 0.45 },
+};
+
+/**
+ * Mirthmaker (stage 7): takes no damage. Its HP is 4 cards; each won game breaks one. Games 1–3 come in a random
+ * order (Floor Dance, Shell Game, Hot Potato), the last card is "All In": two games at once, then a final dance,
+ * with a cheat every so often. The fight happens inside an `arena`×`arena` board around the middle of the map.
+ * Nightmare: everything `nightmareSpeed`× faster, one more hat, more passes.
+ */
+export const MIRTH = {
+  arena: 18, intro: 2.6, roulette: 2.8, won: 2.2, nightmareSpeed: 1.25,
+  /** Winning a game without getting hit gives this much EXP. */
+  perfectExp: 60,
+  // thrown cards (Shell Game / Hot Potato): a fan of `count` aimed at you
+  card: { speed: 7, mult: 0.5, count: 3, spread: 0.32, radius: 0.22 },
+  // Game 1: tiles light up, then blow `warn` s later. Survive `time` s; a hit costs `penalty` s of progress.
+  // Moves come every `every` s; both shrink from [start, end] over the game. Combined games (All In) use `light`× gaps.
+  dance: { time: 30, penalty: 3, finalPenalty: 2, mult: 0.8, every: [1.6, 0.95], warn: [1.1, 0.75], boom: 0.3, light: 1.7, final: 15 },
+  // Game 2: shuffle hats, shoot the one hiding the card. One entry per round.
+  shell: {
+    rounds: [{ hats: 3, swaps: 6, time: 0.55 }, { hats: 4, swaps: 8, time: 0.45 }, { hats: 5, swaps: 10, time: 0.36, fake: true }],
+    show: 1.5, pick: 7, reveal: 1.2, gap: 2.4, burst: 12, burstSpeed: 6, burstMult: 0.6, hatR: 0.8, cardEvery: 2.6,
+  },
+  // Game 3: shoot the boss to pass the bomb back before its fuse runs out. Fuse per pass (s), last value repeats.
+  potato: {
+    passes: 6, fuse: [6, 5, 4.5, 4, 3.5, 3], setback: 2, blastFrac: 0.25, fly: 0.45, hold: [1.1, 0.5],
+    hop: [1.4, 0.85], hopDist: [5, 8], speed: 10, decoysAt: [2, 4], decoyR: 0.45, decoyRespawn: 3,
+    // from `fanAt` passes a fan of cards (`fanArc` rad either side) spins around it at `fanSpin` rad/s: time your shots
+    fanAt: 4, fanArc: 0.8, fanR: 1.7, fanSpin: 2.2, cardEvery: 2.2,
+  },
+  // Last card: dance + potato (`passes`), dance + shell (`hats` × `rounds`), then the final dance. Cheats every `cheat` s.
+  allin: { passes: 4, hats: 4, rounds: 2, swaps: 7, swapTime: 0.42, gap: 2, cheat: 12, flip: 3, dark: 2.2, darkR: 2.6, rush: 3, rushMult: 1.6 },
 };
 
 export const SPRINTER_DASH = { triggerRange: 3, telegraph: 0.6, speed: 11, duration: 0.3, recover: 0.5, cooldown: 3 };

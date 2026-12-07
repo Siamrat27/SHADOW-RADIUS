@@ -15,6 +15,8 @@ export interface Player extends PlayerStats {
   shieldT: number; hasteT: number;
   /** Lantern Wraith: Curse (mirrored movement, no Dash / Rail) and Grasping Dead root, seconds left. */
   curseT: number; rootT: number;
+  /** Mirthmaker's cheat: left and right swapped, seconds left. */
+  flipT: number;
   kbT: number; kbVx: number; kbVy: number;
   aimX: number; aimY: number;
 }
@@ -30,7 +32,7 @@ export function createPlayer(): Player {
     bulletSpeed: PLAYER_BASE.bulletSpeed, bulletRange: PLAYER_BASE.bulletRange, vision: PLAYER_BASE.vision,
     dashCooldown: PLAYER_BASE.dashCooldown, dashDist: PLAYER_BASE.dashDist, multishot: PLAYER_BASE.multishot, pierce: PLAYER_BASE.pierce,
     crit: 0, poison: 0, burn: 0, frost: 0, chain: 0,
-    iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, curseT: 0, rootT: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
+    iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, curseT: 0, rootT: 0, flipT: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
     aimX: 1, aimY: 0,
   };
 }
@@ -47,11 +49,11 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   // movement (8 directions, diagonals normalized)
   const axis = input.axis();
   const ml = Math.hypot(axis.x, axis.y);
-  p.dashCd -= dt; p.iframes -= dt; p.fireCd -= dt; p.skillCd -= dt; p.shieldT -= dt; p.hasteT -= dt; p.curseT -= dt; p.rootT -= dt;
+  p.dashCd -= dt; p.iframes -= dt; p.fireCd -= dt; p.skillCd -= dt; p.shieldT -= dt; p.hasteT -= dt; p.curseT -= dt; p.rootT -= dt; p.flipT -= dt;
   const cursed = p.curseT > 0, rooted = p.rootT > 0;
   // Curse mirrors movement; a root stops it
   const inv = cursed ? -1 : 1;
-  const mx = rooted || !ml ? 0 : (axis.x / ml) * inv, my = rooted || !ml ? 0 : (axis.y / ml) * inv;
+  const mx = rooted || !ml ? 0 : (axis.x / ml) * inv * (p.flipT > 0 ? -1 : 1), my = rooted || !ml ? 0 : (axis.y / ml) * inv;
   const blocked = (code: string) => { w.addText(p.x, p.y - 0.7, code, '#c58bff'); audio.sfx('click', 0.3); };
 
   // Shift or right click: dash toward the movement direction (or the cursor when standing still)

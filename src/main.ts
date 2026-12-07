@@ -3,7 +3,7 @@ import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
 import { Game, GameStats } from './game/game';
-import { BOSS, BOSS_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
+import { BOSS, BOSS_ROSTER, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 
@@ -213,12 +213,12 @@ function modeSelect() {
         <div class="mode-art"><span class="mode-icon">⚔</span></div>
         <div class="mode-body">
           <span class="mode-name">BOSS RUSH</span>
-          <span class="mode-sub">สู้บอสทั้ง ${BOSS_ROSTER.length} ตัวติดกัน ไม่มีพัก</span>
+          <span class="mode-sub">สู้บอสทั้ง ${RUSH_ROSTER.length} ตัวติดกัน ไม่มีพัก</span>
           <ul>
             <li><b>ไม่มีมอนสเตอร์ทั่วไป</b> · ไม่ต้องเก็บเลเวล</li>
             <li>ค่าพลังปรับให้อัตโนมัติก่อนบอสแต่ละตัว</li>
             <li>HP ต่อเนื่อง · ฟื้น <b>${BOSS_RUSH.heal * 100}%</b> หลังล้มบอสแต่ละตัว</li>
-            <li>ล้มครบ ${BOSS_ROSTER.length} ตัว = จบ · ยิ่งเร็วยิ่งได้คะแนน</li>
+            <li>ล้มครบ ${RUSH_ROSTER.length} ตัว = จบ · ยิ่งเร็วยิ่งได้คะแนน</li>
           </ul>
           <span class="mode-cta">ท้าบอส ▶</span>
         </div>
@@ -416,7 +416,7 @@ async function leaderboard(mode: GameMode = 'normal') {
         ${rows.length ? `<table>
           ${rush ? '<tr><th>#</th><th>ผู้เล่น</th><th>คะแนน</th><th>บอสที่ล้ม</th><th>เวลา</th></tr>' : '<tr><th>#</th><th>ผู้เล่น</th><th>คะแนน</th><th>Stage</th><th>เวลา</th><th>Kills</th><th>Lv</th></tr>'}
           ${rows.map((r) => `<tr class="${r.username === me ? 'me' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td>${esc(r.username)}</td><td><b>${r.score.toLocaleString()}</b></td>${rush
-            ? `<td>${r.kills >= BOSS_ROSTER.length ? '✔ ' : ''}${r.kills} / ${BOSS_ROSTER.length}</td><td>${fmtTime(r.duration_s)}</td>`
+            ? `<td>${r.kills >= RUSH_ROSTER.length ? '✔ ' : ''}${r.kills} / ${RUSH_ROSTER.length}</td><td>${fmtTime(r.duration_s)}</td>`
             : `<td>${r.stage ?? '-'}</td><td>${fmtTime(r.duration_s)}</td><td>${r.kills}</td><td>${r.level}</td>`}</tr>`).join('')}
         </table>` : '<p class="muted">ยังไม่มีใครทำคะแนน เป็นคนแรกเลย!</p>'}
         <p class="muted small">${rush ? `คะแนน = บอสที่ล้ม × 1,000 + (ถ้าล้มครบ) โบนัสความเร็ว 1,200 − วินาที` : 'คะแนน = EXP × 10 + วินาทีที่รอด'} · แสดงคะแนนดีที่สุดของแต่ละคน</p>
@@ -576,7 +576,7 @@ function gameOverScreen(s: GameStats) {
       ${s.mode === 'nightmare' ? '<p class="nm-tag">☠ NIGHTMARE</p>' : s.mode === 'bossrush' ? '<p class="nm-tag rush">⚔ BOSS RUSH</p>' : ''}
       <div class="score">${s.score.toLocaleString()}</div>
       ${s.mode === 'bossrush' ? `<div class="stats">
-        <div><b>${s.stage - 1} / ${BOSS_ROSTER.length}</b><small>บอสที่ล้ม</small></div>
+        <div><b>${s.stage - 1} / ${RUSH_ROSTER.length}</b><small>บอสที่ล้ม</small></div>
         <div><b>${fmtTime(s.seconds)}</b><small>เวลา</small></div>
       </div>` : `<div class="stats">
         <div><b>${fmtTime(s.seconds)}</b><small>เวลารอด</small></div>
