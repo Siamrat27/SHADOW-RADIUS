@@ -29,6 +29,8 @@ interface Shell {
   phase: 'show' | 'shuffle' | 'pick' | 'reveal'; t: number;
   swapsLeft: number; swapT: number; swapDur: number; fakeDone: boolean;
   won: boolean; cardT: number;
+  /** Misses in a row on this round, and the round as it's played after easing for them. */
+  fails: number; cur: Round;
 }
 interface Bomb { holder: 'player' | 'boss' | 'fly'; to: 'player' | 'boss'; t: number; max: number; x: number; y: number; fx: number; fy: number }
 interface Decoy { x: number; y: number; alive: boolean; t: number }
@@ -385,13 +387,20 @@ function patternTiles(pick: string, grid: (fn: (i: number, j: number, u: number,
 
 // ------------------------------------------------------------------ Shell Game
 function newShell(rounds: Round[]): Shell {
-  const sh: Shell = { rounds, round: 0, slots: 0, hats: [], phase: 'show', t: 0, swapsLeft: 0, swapT: 0, swapDur: 0, fakeDone: false, won: false, cardT: 1 };
+  const sh: Shell = { rounds, round: 0, slots: 0, hats: [], phase: 'show', t: 0, swapsLeft: 0, swapT: 0, swapDur: 0, fakeDone: false, won: false, cardT: 1, fails: 0, cur: rounds[0] };
   setupRound(sh);
   return sh;
 }
 
 function setupRound(sh: Shell) {
-  const R = sh.rounds[sh.round];
+  const B = sh.rounds[sh.round], E = MIRTH.shell.ease, f = sh.fails;
+  const R: Round = {
+    hats: B.hats,
+    swaps: f ? Math.max(Math.min(E.minSwaps, B.swaps), B.swaps - E.swaps * f) : B.swaps,
+    time: B.time * Math.min(E.maxSlow, 1 + E.slow * f),
+    fake: B.fake && f < E.noFakeAt,
+  };
+  sh.cur = R;
   sh.slots = R.hats + (R.fake ? 1 : 0);
   const real = Math.floor(Math.random() * R.hats);
   sh.hats = Array.from({ length: R.hats }, (_, i) => ({ slot: i, from: i, to: i, arc: 0, real: i === real, fake: false, alive: true, lift: 1 }));
@@ -409,7 +418,7 @@ export function hatPos(st: MirthState, sh: Shell, h: Hat): [number, number] {
 }
 
 function updateShell(w: World, m: Monster, st: MirthState, dt: number, sp: number): boolean {
-  const sh = st.shell!, C = MIRTH.shell, R = sh.rounds[sh.round];
+  const sh = st.shell!, C = MIRTH.shell, R = sh.cur;
   if (sh.phase === 'show' || sh.phase === 'shuffle') {
     if ((sh.cardT -= dt * sp) <= 0) { sh.cardT = C.cardEvery; throwCards(w, m, st); }
   }
@@ -448,7 +457,7 @@ function updateShell(w: World, m: Monster, st: MirthState, dt: number, sp: numbe
       const pairs: [Hat, Hat][] = [];
       const pool = [...alive].sort(() => Math.random() - 0.5);
       pairs.push([pool[0], pool[1]]);
-      if (sh.round > 0 && pool.length >= 4 && Math.random() < 0.5) pairs.push([pool[2], pool[3]]);
+      if (sh.round > 0 && !sh.fails && pool.length >= 4 && Math.random() < 0.5) pairs.push([pool[2], pool[3]]);
       // with an empty slot about, sometimes a hat just slides into it
       for (const [a, b] of pairs) {
         a.to = b.slot; b.to = a.slot;
@@ -467,8 +476,9 @@ function updateShell(w: World, m: Monster, st: MirthState, dt: number, sp: numbe
       sh.t -= dt;
       if (sh.t > 0) break;
       if (sh.won) {
+        sh.fails = 0;
         if (++sh.round >= sh.rounds.length) return true;
-      }
+      } else sh.fails++;
       setupRound(sh);
       break;
   }

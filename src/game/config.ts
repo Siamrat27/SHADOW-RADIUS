@@ -304,6 +304,9 @@ export const MIRTH = {
   // Game 2: shuffle hats, shoot the one hiding the card. One entry per round.
   shell: {
     rounds: [{ hats: 3, swaps: 6, time: 0.55 }, { hats: 4, swaps: 8, time: 0.45 }, { hats: 5, swaps: 10, time: 0.46, fake: true }],
+    // each miss in a row makes the retry easier: `swaps` fewer swaps (not below `minSwaps`), `slow` slower per swap
+    // (up to `maxSlow`×), no double swaps, and no shadow hat from `noFakeAt` misses. A won round resets it.
+    ease: { swaps: 2, minSwaps: 3, slow: 0.15, maxSlow: 1.6, noFakeAt: 2 },
     show: 1.5, pick: 7, reveal: 1.2, gap: 2.4, burst: 12, burstSpeed: 6, burstMult: 0.6, hatR: 0.8, cardEvery: 3.6,
   },
   // Game 3: shoot the boss to pass the bomb back before its fuse runs out. Fuse per pass (s), last value repeats.
