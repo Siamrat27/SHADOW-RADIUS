@@ -10,7 +10,7 @@
 import { audio } from '../audio';
 import { MAP_SIZE, MIRTH } from './config';
 import { bossAtk } from './boss';
-import { fxFlash, fxGhost, fxRing } from './bossfx';
+import { PAL, fxExplode, fxFlash, fxGhost, fxLight, fxPunch, fxRing, fxV, tint } from './bossfx';
 import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
 
@@ -19,6 +19,14 @@ const NAMES: Record<GameId, string> = { dance: 'FLOOR DANCE', shell: 'SHELL GAME
 const GAME_COLOR: Record<GameId | 'allin', string> = { dance: '#ff5ad8', shell: '#ffd23c', potato: '#ff8a3a', allin: '#ff2a4a' };
 const WHEEL: (GameId | 'allin')[] = ['dance', 'shell', 'potato', 'allin'];
 const TILE_COLORS = ['#ff4fd8', '#b06bff', '#ffd23c', '#4fe0ff'];
+
+/** A shower of spinning confetti (visual only). */
+function confetti(w: World, x: number, y: number, n: number, speed = 7, colors = TILE_COLORS) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = rand(speed * 0.3, speed);
+    fxV(w.fx, 'shard', x, y, { vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.4, life: rand(0.7, 1.3), size: rand(0.08, 0.15), drag: 2.2, vr: rand(-16, 16), pal: tint(colors[i % colors.length]) });
+  }
+}
 
 interface Move { name: string; tiles: Uint8Array; delay: number; t: number; warn: number; boom: number; fired: boolean; color: string }
 interface Dance { t: number; el: number; goal: number; next: number; moves: Move[]; light: boolean; final: boolean; finale: number }
@@ -149,6 +157,9 @@ function beginGame(w: World, m: Monster, st: MirthState) {
     w.banner = { text: 'ALL IN', sub: '', color: GAME_COLOR.allin, life: 2.4 };
     w.shake = 0.8;
     fxFlash(w.fx, '#ff2a4a', 0.5);
+    fxExplode(w.fx, m.x, m.y, 2, 'blood', { smoke: 8, sparks: 30, up: 0.4 });
+    confetti(w, m.x, m.y - 0.5, 50, 10, ['#ff2a4a', '#ffd23c', '#1a1a1a', '#ffffff']);
+    fxPunch(w.fx, 0.8);
     audio.sfx('roar');
     beginAllInStep(w, m, st);
     return;
@@ -156,6 +167,8 @@ function beginGame(w: World, m: Monster, st: MirthState) {
   st.played++;
   const n = m.maxHp - m.hp + 1;
   w.banner = { text: `GAME ${n} · ${NAMES[g]}`, sub: '', color: GAME_COLOR[g], life: 2.2 };
+  confetti(w, m.x, m.y - 0.5, 30, 8, [GAME_COLOR[g], '#ffffff', '#ffd23c']);
+  fxLight(w.fx, m.x, m.y, 8, GAME_COLOR[g], 0.6, 0.5);
   audio.sfx('levelup');
   if (g === 'dance') st.dance = newDance(MIRTH.dance.time, false, false);
   else if (g === 'shell') st.shell = newShell(MIRTH.shell.rounds.map((r) => ({ ...r, hats: r.hats + (w.nightmare ? 1 : 0) })));
@@ -225,10 +238,13 @@ function winGame(w: World, m: Monster, st: MirthState) {
   }
   if (perfect) w.gainExp(MIRTH.perfectExp * (w.nightmare ? 2 : 1), p.x, p.y - 1.2);
   // a card shatters off its chest
-  for (let i = 0; i < 40; i++) {
-    const a = Math.random() * Math.PI * 2, v = rand(2, 7);
-    w.particles.push({ x: m.x, y: m.y - 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, life: 0.7, max: 0.7, color: i % 3 ? '#fff4fb' : '#ff5ad8', size: rand(0.1, 0.22) });
+  confetti(w, m.x, m.y - 0.5, 70, 11);
+  for (let i = 0; i < 16; i++) { // the card itself: white-and-pink shards
+    const a = Math.random() * Math.PI * 2, v = rand(3, 8);
+    fxV(w.fx, 'shard', m.x, m.y - 0.5, { vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, life: rand(0.6, 1), size: rand(0.18, 0.3), drag: 2.5, vr: rand(-12, 12), pal: PAL.candy });
   }
+  fxLight(w.fx, m.x, m.y, 12, '#ffd27a', 1, 0.7);
+  fxPunch(w.fx, 0.7);
   fxFlash(w.fx, '#fff', 0.5);
   fxRing(w.fx, m.x, m.y, 6, '#ffd27a', 0.7, 0.3);
   w.shake = 0.6;
@@ -244,6 +260,10 @@ function cheat(w: World, st: MirthState) {
   w.banner = { text: 'CHEAT!', sub: dark ? 'LIGHTS OUT' : 'FAST FORWARD', color: '#ff5ad8', life: 1.4 };
   setMood(st, 'smirk', 1.5);
   w.addText(w.p.x, w.p.y - 1, dark ? '●' : '»', '#ff5ad8');
+  const p = w.p;
+  if (dark) for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, d = rand(2, 5); fxV(w.fx, 'smoke', p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, { vx: -Math.cos(a) * d, vy: -Math.sin(a) * d, life: 1.2, size: 0.9, grow: 0.6, drag: 1.8, pal: PAL.void }); }
+  else for (let i = 0; i < 24; i++) { const y = p.y + rand(-6, 6); fxV(w.fx, 'streak', p.x - 9, y, { vx: rand(28, 40), vy: 0, life: 0.45, size: 0.05, drag: 0, pal: PAL.candy }); } // fast-forward lines
+  fxPunch(w.fx, 0.35);
   audio.sfx('vanish');
 }
 
@@ -257,6 +277,7 @@ function throwCards(w: World, m: Monster, st: MirthState) {
     w.acids.push({ x: m.x + Math.cos(a) * 1.1, y: m.y + Math.sin(a) * 1.1 - 0.4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, dist: 0, maxDist: 16, dmg, radius: C.radius, color: '#ffe6f4' });
   }
   setMood(st, 'smirk', 0.6);
+  confetti(w, m.x + Math.cos(base) * 1.1, m.y + Math.sin(base) * 1.1 - 0.4, 6, 4);
   audio.sfx('slash', 0.1);
 }
 
@@ -300,7 +321,10 @@ function updateDance(w: World, m: Monster, st: MirthState, dt: number, sp: numbe
       for (let k = 0; k < N * N && n < 26; k += 7) {
         if (!mv.tiles[k]) continue;
         n++;
-        w.particles.push({ x: st.ox + (k % N) + 0.5, y: st.oy + Math.floor(k / N) + 0.5, vx: rand(-1, 1), vy: rand(-3, -1), life: 0.4, max: 0.4, color: mv.color, size: 0.14 });
+        const tx = st.ox + (k % N) + 0.5, ty = st.oy + Math.floor(k / N) + 0.5;
+        fxV(w.fx, 'glow', tx, ty, { vx: rand(-0.5, 0.5), vy: -rand(2.5, 4.5), life: rand(0.3, 0.45), size: rand(0.35, 0.55), grow: -0.7, drag: 1.5, pal: tint(mv.color) });
+        fxV(w.fx, 'streak', tx, ty, { vx: rand(-3, 3), vy: -rand(5, 9), life: 0.3, size: 0.05, drag: 2, pal: tint(mv.color) });
+        if (n % 6 === 1) fxLight(w.fx, tx, ty, 3, mv.color, 0.3, 0.35);
       }
       w.shake = Math.max(w.shake, 0.15);
       audio.sfx('slam', 0.12);
@@ -501,7 +525,8 @@ function revealShell(w: World, m: Monster, st: MirthState, picked: Hat | null) {
   real.lift = 1;
   const [rx, ry] = hatPos(st, sh, real);
   if (sh.won) {
-    for (let i = 0; i < 24; i++) { const a = Math.random() * Math.PI * 2, v = rand(2, 6); w.particles.push({ x: rx, y: ry - 0.6, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, life: 0.6, max: 0.6, color: i % 2 ? '#ffd23c' : '#fff', size: 0.15 }); }
+    confetti(w, rx, ry - 0.6, 36, 8, ['#ffd23c', '#ffffff', '#ffb02e']);
+    fxLight(w.fx, rx, ry, 5, '#ffd23c', 0.6, 0.6);
     w.addText(rx, ry - 1.4, sh.round + 1 >= sh.rounds.length ? 'WIN' : `${sh.round + 1} / ${sh.rounds.length}`, '#ffd23c');
     setMood(st, 'annoyed', 1.4);
     audio.sfx('pickup');
@@ -516,6 +541,8 @@ function revealShell(w: World, m: Monster, st: MirthState, picked: Hat | null) {
       w.acids.push({ x, y, vx: Math.cos(a) * C.burstSpeed, vy: Math.sin(a) * C.burstSpeed, dist: 0, maxDist: 12, dmg, radius: MIRTH.card.radius, color: '#ffe6f4' });
     }
     fxRing(w.fx, x, y, 2.5, '#ff5ad8', 0.4, 0.2);
+    fxExplode(w.fx, x, y - 0.4, 0.9, 'candy', { smoke: 4, up: 0.4 });
+    fxPunch(w.fx, 0.35);
     w.addText(x, y - 1.2, picked ? 'WRONG' : 'TIME', '#ff5ad8');
     setMood(st, 'smirk', 1.4);
     audio.sfx('boom', 0.1);
@@ -586,6 +613,11 @@ function updatePotato(w: World, m: Monster, st: MirthState, dt: number, sp: numb
     }
     case 'player':
       b.x = p.x + Math.cos(m.wobble * 3) * 0.25; b.y = p.y - 0.85;
+      { // the fuse spits sparks, faster as it burns down
+        const left = Math.max(0, b.t) / b.max;
+        if (Math.random() < 0.5 + 0.5 * (1 - left)) fxV(w.fx, 'streak', b.x + 0.15, b.y - 0.35, { vx: rand(-3, 3), vy: -rand(2, 5), life: 0.25, size: 0.05, drag: 2, pal: PAL.fire });
+        if (left < 0.35 && Math.random() < 0.3) fxLight(w.fx, b.x, b.y, 2.5, '#ff5a2a', 0.15, 0.5);
+      }
       if ((pt.cardT -= dt * sp) <= 0) { pt.cardT = P.cardEvery; throwCards(w, m, st); }
       if ((b.t -= dt * sp) <= 0) {
         // boom — it's on you
@@ -604,11 +636,10 @@ function updatePotato(w: World, m: Monster, st: MirthState, dt: number, sp: numb
 }
 
 function blowUp(w: World, x: number, y: number) {
-  for (let i = 0; i < 40; i++) {
-    const a = Math.random() * Math.PI * 2, v = rand(1, 8);
-    w.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.5, max: 0.5, color: i % 3 ? '#ff7a2a' : '#ffe27a', size: 0.2 });
-  }
+  fxExplode(w.fx, x, y, 2, 'fire', { debris: 10, smoke: 10, sparks: 30, up: 1 });
+  confetti(w, x, y, 24, 9);
   fxRing(w.fx, x, y, 3.5, '#ff8a3a', 0.45, 0.25);
+  fxPunch(w.fx, 0.8);
   w.shake = Math.max(w.shake, 0.7);
   audio.sfx('boom');
 }

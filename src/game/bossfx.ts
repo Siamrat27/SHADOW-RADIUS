@@ -26,14 +26,14 @@ interface Light { x: number; y: number; r: number; life: number; total: number; 
 export const PAL = {
   fire: ['#ffe9a0', '#ffc24a', '#ff8a1a', '#f05010', '#c0280a', '#5a1004'],
   hell: ['#ffd27a', '#ff8a1a', '#ff4a10', '#b0180a', '#4a0804'],
-  ice: ['#ffffff', '#d8f4ff', '#8fd8ff', '#3a8ee0', '#1a3a80'],
-  holy: ['#ffffff', '#fff6c8', '#ffd96a', '#ffb02e', '#a05a10'],
-  void: ['#ffffff', '#e0b8ff', '#a060ff', '#5a20c0', '#1a0640'],
-  soul: ['#ffffff', '#c8fff0', '#5affc8', '#20a080', '#0a3028'],
-  blood: ['#fff0f0', '#ff8a8a', '#ff2a3a', '#a00818', '#3a0006'],
-  toxic: ['#f8ffe0', '#d8ff7a', '#7dff4a', '#2aa020', '#0a3a08'],
-  steel: ['#ffffff', '#fff0c0', '#ffc070', '#c07030', '#402010'],
-  candy: ['#ffffff', '#ffd0f0', '#ff6ad0', '#c020a0', '#400a3a'],
+  ice: ['#c8ecff', '#8fd8ff', '#5ab0f0', '#3a7ee0', '#1a3a80'],
+  holy: ['#fff0b0', '#ffd96a', '#ffbc3a', '#f08a20', '#a05a10'],
+  void: ['#d8b0ff', '#a868ff', '#7a3ae0', '#5a20c0', '#1a0640'],
+  soul: ['#b0fff0', '#6af8d8', '#38d0b0', '#20a080', '#0a3028'],
+  blood: ['#ffa0a0', '#ff5a5a', '#ff2a3a', '#a00818', '#3a0006'],
+  toxic: ['#e0ff9a', '#b0ff6a', '#7dff4a', '#2aa020', '#0a3a08'],
+  steel: ['#ffe0a0', '#ffc070', '#f09040', '#c07030', '#402010'],
+  candy: ['#ffb0e8', '#ff80d8', '#ff4ac0', '#c020a0', '#400a3a'],
 };
 export type PalName = keyof typeof PAL;
 /** Each boss's palette, for shared effects (aura, death). */

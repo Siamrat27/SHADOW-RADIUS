@@ -134,7 +134,7 @@ export function updateWraith(w: World, m: Monster, dt: number) {
   m.glideCd -= dt; m.sweepCd -= dt; m.soulCd -= dt;
   { // soul-fire licking up out of the lantern; ectoplasm dripping off the shroud
     const l = lantern(m), pal = m.enraged ? PAL.void : PAL.ice;
-    if (Math.random() < 0.6) fxV(w.fx, 'glow', l.x + rand(-0.12, 0.12), l.y - 0.1, { vx: rand(-0.3, 0.3), vy: -rand(1, 2), life: rand(0.3, 0.5), size: rand(0.15, 0.28), grow: -0.3, drag: 1, pal });
+    if (Math.random() < 0.35) fxV(w.fx, 'glow', l.x + rand(-0.12, 0.12), l.y - 0.1, { vx: rand(-0.3, 0.3), vy: -rand(1, 2), life: rand(0.3, 0.45), size: rand(0.1, 0.2), grow: -0.2, drag: 1, pal });
     if (Math.random() < 0.25) fxV(w.fx, 'ember', m.x + rand(-def.radius, def.radius) * 0.8, m.y + def.radius * 0.6, { vx: rand(-0.2, 0.2), vy: rand(0.4, 1), life: rand(0.6, 1), size: 0.05, drag: 0.5, pal });
   }
 
@@ -241,7 +241,7 @@ export function updateWraith(w: World, m: Monster, dt: number) {
     m.x += (vx / vl) * speed * dt; m.y += (vy / vl) * speed * dt;
   }
   m.x = clamp(m.x, def.radius, MAP_SIZE - def.radius); m.y = clamp(m.y, def.radius, MAP_SIZE - def.radius);
-  if (Math.random() < 0.3) fxGhost(w.fx, m.x - nx * 0.6, m.y - ny * 0.6 + 0.3, def.radius * 0.7, m.enraged ? VOID : SOUL, 0.35);
+  if (Math.random() < 0.08) fxGhost(w.fx, m.x - nx * 0.6, m.y - ny * 0.6 + 0.3, def.radius * 0.7, m.enraged ? VOID : SOUL, 0.35);
 
   // ---- Soul Flame: one at you, two where you're heading
   if (m.atkCd <= 0 && dist < W.bolt.range && !sweeping) {

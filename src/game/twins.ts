@@ -144,11 +144,11 @@ function updateNova(w: World, sol: Monster, dt: number) {
     }
   }
   nv.rays = nv.rays.filter((r) => r.t > 0);
-  for (let i = 0; i < 2; i++) { // a corona of solar flares lashing off the merged star
+  for (let i = 0; i < 1; i++) { // a corona of solar flares lashing off the merged star
     const a = Math.random() * Math.PI * 2, v = rand(2, 6);
-    fxV(w.fx, 'glow', sol.x + Math.cos(a) * 1.2, sol.y + Math.sin(a) * 1.2, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.3, 0.55), size: rand(0.35, 0.6), grow: -0.6, drag: 3, pal: Math.random() < 0.7 ? PAL.holy : PAL.ice });
+    fxV(w.fx, 'glow', sol.x + Math.cos(a) * 1.2, sol.y + Math.sin(a) * 1.2, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.25, 0.4), size: rand(0.25, 0.4), grow: -0.6, drag: 3, pal: Math.random() < 0.7 ? PAL.holy : PAL.ice });
   }
-  if (Math.random() < 0.15) fxLight(w.fx, sol.x, sol.y, 7, '#ffd96a', 0.35, 0.45);
+  if (Math.random() < 0.1) fxLight(w.fx, sol.x, sol.y, 6, '#ffd96a', 0.35, 0.3);
   if (nv.t <= 0) {
     // self-destruct: all show, no damage
     fxExplode(w.fx, sol.x, sol.y, 5, 'holy', { debris: 20, smoke: 24, sparks: 80, up: 0.4 });
