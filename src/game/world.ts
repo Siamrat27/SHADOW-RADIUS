@@ -37,6 +37,8 @@ export interface World {
   /** Curse: mirrored movement, no Dash / Rail Cannon for `t` s. */
   cursePlayer(t: number): void;
   hurtPlayer(dmg: number, fromX: number, fromY: number, knockback: boolean): boolean;
+  /** Pyre Tyrant ground fire: small damage that ignores (and doesn't give) invulnerability frames. Dash and the item shield avoid it. */
+  burnPlayer(dmg: number): void;
   /** Unavoidable hit (ignores dash / i-frames) that can't take the player below 1 HP. */
   crushPlayer(dmg: number): void;
   spawn(kind: MonsterKind, at?: Point): Monster | null;

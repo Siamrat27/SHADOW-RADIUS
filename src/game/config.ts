@@ -50,9 +50,9 @@ export const DROPS = {
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
 export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 5, speed: 22, range: 22, size: 0.4 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
-export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith';
+export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith' | 'pyre';
 
 export interface MonsterDef {
   name: string;
@@ -94,6 +94,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   sol: { name: 'Sol', title: 'Eclipse Twins', epithet: 'สุริยะและจันทรา ผู้กลืนกินแสงสุดท้าย', speed: 3, dmg: 9, hp: 1600, exp: 200, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Twin Fang / Solar Lunge / Total Eclipse', radius: 1.2, color: '#c98a1e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
   luna: { name: 'Luna', title: 'Eclipse Twins', speed: 1.8, dmg: 6, hp: 1600, exp: 0, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Moon Bolt / Crescent Rain / Total Eclipse', radius: 1.0, color: '#8f86c9', attackRange: 0, windup: 0, cooldown: 0, boss: true },
   // Stage 5 boss — floats at range, steals your light, its wisps curse you
+  pyre: { name: 'Pyre Tyrant', speed: 2.4, dmg: 10, hp: 2000, exp: 300, gauge: 0, skill: 'Infernal Claw / Brimstone Orb / Hellfire Breath / Rain of Ruin / Eruption / Inferno', radius: 1.5, color: '#3a1a10', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'เจ้าแห่งเพลิงนรก ผู้แผดเผาทุกสิ่งให้เหลือเพียงเถ้า' },
   wraith: { name: 'Lantern Wraith', speed: 2.2, dmg: 8, hp: 1800, exp: 250, gauge: 0, skill: 'Snuff the Light / Wisp Swarm / Grasping Dead / Soul Chain / Last Light', radius: 1.2, color: '#9fc4d8', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้ถือตะเกียงดวงสุดท้าย ที่ดับแสงของทุกชีวิต' },
   // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
   soul: { name: 'Lost Soul', speed: 0, dmg: 0, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.4, color: '#d0b8ff', attackRange: 0, windup: 0, cooldown: 0 },
@@ -102,7 +103,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
 };
 
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */
-export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith'];
+export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre'];
 
 /** Stage Phase Gauge, boss scaling and Dread Juggernaut skills. DMG = ATK × multiplier. */
 export const BOSS = {
@@ -192,6 +193,7 @@ export const BOSS_RUSH = {
     { maxHp: 28, dmg: 5, fireRate: 4.0, speed: 3.6, multishot: 2, pierce: 1, vision: 12, dashCooldown: 1.2, bulletSpeed: 15, bulletRange: 15 }, // Reaper
     { maxHp: 31, dmg: 5, fireRate: 4.8, speed: 3.9, multishot: 2, pierce: 1, vision: 14, dashCooldown: 1.0, bulletSpeed: 15, bulletRange: 15 }, // Eclipse Twins
     { maxHp: 34, dmg: 6, fireRate: 5.2, speed: 4.2, multishot: 3, pierce: 2, vision: 16, dashCooldown: 1.0, bulletSpeed: 18.8, bulletRange: 17 }, // Lantern Wraith
+    { maxHp: 37, dmg: 7, fireRate: 5.6, speed: 4.4, multishot: 3, pierce: 2, vision: 16, dashCooldown: 0.9, bulletSpeed: 18.8, bulletRange: 17 }, // Pyre Tyrant
   ],
 };
 
@@ -243,6 +245,35 @@ export const WRAITH = {
   souls: { first: 15, cooldown: 16, count: 4, countBloodlust: 6, orbit: 2.6, turn: 1.2, time: 7.8, hits: 2, heal: 0.02, returnSpeed: 9 },
   // Bloodlust "Last Light": permanent darkness; hurting it enough relights the lantern for a while
   bloodlust: { hpFrac: 0.3, light: 3.5, speedMult: 1.3, wispEvery: 3.2, wispCount: 2, flareFrac: 0.04, flareTime: 4 },
+};
+
+/**
+ * Pyre Tyrant (stage 6). Every attack leaves burning ground: standing in it burns you a little every
+ * `fire.tick` s (no invulnerability frames either way; Dash passes through). It is immune to Burn.
+ */
+export const PYRE = {
+  fire: { tick: 0.5, mult: 0.15, life: 5, lifeBloodlust: 8, max: 80 },
+  // basic, close: two fiery claw swipes (fan in front)
+  claw: { reach: 2.4, halfAngle: 1.05, mult: 1.0, windup: 0.55, second: 0.35, recover: 0.45, cooldown: 1.6, triggerGap: 1.4 },
+  // basic, at range: a lobbed fireball that bursts where it lands (marked) into a small fire
+  orb: { every: 2.4, minDist: 4.5, range: 13, flight: 1.0, radius: 1.2, mult: 0.8, fireR: 1.1, fireLife: 3 },
+  // Skill 1: a 3-wide, `length`-long jet of flame in front; the line burns for fire.life s
+  breath: { first: 5, cooldown: 9, windup: 0.8, lock: 0.3, length: 9, width: 3, mult: 1.2, jet: 0.4, fireR: 1.5, gap: 0.6 },
+  // Skill 2: sinks into the ground (shaking the screen), meteors of random size rain down for `span` s
+  // (`aimedFrac` of them land on you), then it crashes down on you as the last, biggest meteor
+  rain: {
+    first: 12, cooldown: 24, cooldownBloodlust: 16, sink: 0.9, count: 11, countBloodlust: 15, span: 4.2, aimedFrac: 0.35, area: 8,
+    sizes: [
+      { r: 1.0, mult: 0.8, warn: 0.9, weight: 0.5 },
+      { r: 1.8, mult: 1.2, warn: 1.2, weight: 0.35 },
+      { r: 2.8, mult: 1.8, warn: 1.6, weight: 0.15 },
+    ],
+    final: { r: 3.2, mult: 2.0, warn: 1.8, delay: 0.6 },
+  },
+  // Eruption: stomps; every burning patch (and a ring at its feet) bursts into a pillar of fire
+  eruption: { first: 9, cooldown: 11, windup: 0.9, pillar: 0.7, mult: 0.9, minFires: 3, ring: 3.5, ringCount: 8, ringR: 1.1 },
+  // Bloodlust "Inferno": body ablaze (standing next to it burns), double breath, faster rain, longer fires
+  bloodlust: { hpFrac: 0.3, aura: 2.2, speedMult: 1.25, breathSpread: 0.52, breathDelay: 0.45 },
 };
 
 export const SPRINTER_DASH = { triggerRange: 3, telegraph: 0.6, speed: 11, duration: 0.3, recover: 0.5, cooldown: 3 };

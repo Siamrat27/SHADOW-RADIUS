@@ -33,6 +33,8 @@ export interface Monster {
   chainT: number; flareT: number; flareDmg: number; lastHp: number; snuffT: number;
   // Lantern Wraith: Phantom Glide, Lantern Sweep, Soul Harvest timers
   glideCd: number; glideWarn: number; glideT: number; glideX: number; glideY: number;
+  /** Pyre Tyrant: its fires, meteors, orbs and current action (null for everything else). */
+  pyre: import('./pyre').PyreState | null;
   sweepCd: number; sweepWarn: number; sweepT: number; sweepAng: number; sweepDir: number; soulCd: number;
   /** Silences this Bomber's fuse sound. */
   stopSound: (() => void) | null;
@@ -51,6 +53,7 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
     link: null, partner: null, hidden: false, eclipseIdx: 0, coreLeft: 0, coreMax: 1, vuln: 0, marks: [],
     chainT: 0, flareT: 0, flareDmg: 0, lastHp: def.hp, snuffT: 0,
     glideCd: 0, glideWarn: 0, glideT: 0, glideX: 0, glideY: 0,
+    pyre: null,
     sweepCd: 0, sweepWarn: 0, sweepT: 0, sweepAng: 0, sweepDir: 1, soulCd: 0,
     stopSound: null,
   };

@@ -4,7 +4,7 @@
 /** Boss themes are dense; play them a touch quieter than the rest. */
 const BOSS_VOL = 0.85;
 
-export type TrackName = 'menu' | 'battle' | 'juggernaut' | 'warden' | 'reaper' | 'twins' | 'wraith';
+export type TrackName = 'menu' | 'battle' | 'juggernaut' | 'warden' | 'reaper' | 'twins' | 'wraith' | 'pyre';
 type Step = (this: AudioEngine, ctx: AudioContext, out: AudioNode, step: number, t: number, sd: number) => void;
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
@@ -578,6 +578,43 @@ const TRACKS: Record<TrackName, { bpm: number; step: Step; vol?: number }> = {
         if (s === 2 || s === 14) this.kick(t, out, 0.7);
         if (s % 4 === 2) this.tick(t, out, false, 0.7);
         if (s === 12) this.whoosh(t, sd * 4, out, 0.4);
+      }
+    },
+  },
+
+  // Pyre Tyrant — "Hellfire March": a war march in E Phrygian (the flat second gives it its hellish bite).
+  // War drums and tom rolls, gritty bass, brass stabs on the E–F clash and a doom choir. In Inferno:
+  // double-time kicks, crashes and a screaming saw lead on top.
+  pyre: {
+    bpm: 144, vol: BOSS_VOL,
+    step(_ctx, out, n, t, sd) {
+      const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
+      const roots = [40, 41, 40, 43, 40, 41, 38, 39];
+      const root = roots[bar];
+      const ch = [root + 12, root + 15, root + 19];
+      if (s === 0 && bar % 4 === 0) { this.impact(t, out, 1.2); this.crash(t, out, 0.8); }
+      // war drums
+      if (s === 0 || s === 6 || s === 10) { this.kick(t, out, 1.2); this.tom(t, root, out, 0.9); }
+      if (s === 4 || s === 12) { this.snare(t, out, 1); this.clang(t, out, 0.25); }
+      if (bar % 2 === 1 && s >= 12) this.tom(t, root + 12 - (s - 12) * 2, out, 0.7);
+      // grinding bass ostinato
+      if (s % 2 === 0) this.bass(t, root - 12 + (s % 8 === 6 ? 1 : 0), sd * 2, out, 0.9, true);
+      // brass stabs on the E–F clash
+      if (s === 0) this.brass(t, [root + 12, root + 19, root + 24], sd * 6, out, 1);
+      if (s === 8 && bar % 2 === 0) this.brass(t, [root + 13, root + 20], sd * 3, out, 0.8);
+      if (s === 14) this.brass(t, [root + 13, root + 25], sd * 2, out, 0.6);
+      // doom choir
+      if (s === 0 && bar % 2 === 0) this.choir(t, ch, sd * 32, out, 1.2);
+      // a menacing melody
+      const mel = [64, 65, 67, 65, 64, 62, 64, 65];
+      if (s === 2 || s === 10) this.lead(t, mel[(bar + (s === 10 ? 4 : 0)) % 8] + 12, sd * 3, out, 0.4, 'sawtooth');
+      if (s % 4 === 2) this.tick(t, out, false, 0.6);
+      if (bar === 7 && s === 0) this.riser(t, sd * 16, out, 1);
+      if (hot) {
+        if (s % 2 === 1) this.kick(t, out, 0.7);
+        if (s === 8) this.crash(t, out, 0.5);
+        if (s % 2 === 0) this.lead(t, [76, 77, 79, 77, 76, 74, 76, 79][s / 2] + (bar % 2 ? 1 : 0), sd * 1.8, out, 0.32, 'sawtooth');
+        if (s % 4 === 0) this.hat(t, out, 1.2, true);
       }
     },
   },

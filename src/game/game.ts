@@ -1,6 +1,7 @@
 // Game orchestration: main loop, spawning, bullets, level-ups, camera, fog and HUD.
 // Player / monster / boss / card logic lives in their own modules.
 import { drawSoul, drawWisp, drawWraithGlow } from './wraith';
+import { drawPyreAir, drawPyreGround } from './pyre';
 import { audio } from '../audio';
 import { forceEclipse } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, updateFx } from './bossfx';
@@ -9,7 +10,7 @@ import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateB
 import { Card, dotFrac, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  BOSS, BOSS_ROSTER, BOSS_RUSH, DIFFICULTY, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
+  BOSS, BOSS_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
@@ -204,6 +205,18 @@ export class Game implements World {
     const p = this.p;
     if (p.curseT <= 0) { this.addText(p.x, p.y - 1, 'CURSED', '#c58bff'); for (let i = 0; i < 10; i++) this.burst(p.x, p.y, '#9a6bff', 1); }
     p.curseT = Math.max(p.curseT, t);
+  }
+
+  burnPlayer(dmg: number) {
+    if (this.state !== 'running') return;
+    const p = this.p;
+    if (p.dashT > 0 || p.shieldT > 0) return;
+    const before = p.hp;
+    p.hp -= dmg;
+    if (this.dev) this.devDmgTaken += before - p.hp;
+    if (this.god) p.hp = p.maxHp;
+    this.addText(p.x + rand(-0.3, 0.3), p.y - 0.6, '-' + dmg, '#ff9a3c');
+    for (let i = 0; i < 4; i++) this.particles.push({ x: p.x + rand(-0.25, 0.25), y: p.y + rand(-0.2, 0.2), vx: rand(-0.4, 0.4), vy: rand(-2.2, -1), life: 0.4, max: 0.4, color: i % 2 ? '#ff7a2a' : '#ffd23c', size: 0.1 });
   }
 
   crushPlayer(dmg: number) {
@@ -477,7 +490,7 @@ export class Game implements World {
       if (m.poisonT <= 0) m.poisonCd = S.tick;
       m.poisonT = S.time; m.poisonStacks = Math.min(S.poisonStacks, m.poisonStacks + 1);
     }
-    if (p.burn > 0) {
+    if (p.burn > 0 && m.kind !== 'pyre') { // the Pyre Tyrant is immune to Burn
       if (m.burnT <= 0) m.burnCd = S.tick;
       m.burnT = S.time;
     }
@@ -558,7 +571,7 @@ export class Game implements World {
     // a burning monster sets the ones next to it alight
     if (m.burnT > 0 && this.p.burn > 0) {
       for (const o of this.monsters) {
-        if (o === m || o.hp <= 0 || o.hidden || Math.hypot(o.x - m.x, o.y - m.y) > STATUS.burnSpread + o.def.radius) continue;
+        if (o === m || o.hp <= 0 || o.hidden || o.kind === 'pyre' || Math.hypot(o.x - m.x, o.y - m.y) > STATUS.burnSpread + o.def.radius) continue;
         if (o.burnT <= 0) o.burnCd = STATUS.tick;
         o.burnT = STATUS.time;
       }
@@ -612,6 +625,7 @@ export class Game implements World {
     ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (w / 2 - camX * S), dpr * (h / 2 - camY * S));
     this.drawGround();
     drawGroundFx(ctx, this.fx);
+    for (const m of this.monsters) if (m.kind === 'pyre') drawPyreGround(ctx, m);
 
     const L = Math.min(p.vision, this.light);
     const visible = (x: number, y: number) => Math.hypot(x - p.x, y - p.y) < L + 1;
@@ -705,6 +719,7 @@ export class Game implements World {
 
     drawAirFx(ctx, this.fx);
     if (this.state !== 'over') drawPlayer(ctx, p);
+    for (const m of this.monsters) if (m.kind === 'pyre') drawPyreAir(ctx, m);
     if (frozen) { // shrinking ring = time left before monsters move again
       ctx.strokeStyle = 'rgba(140,200,255,0.8)'; ctx.lineWidth = 0.07;
       ctx.beginPath(); ctx.arc(p.x, p.y, 0.6 + 1.4 * (this.freeze / LEVELUP_GRACE), 0, 7); ctx.stroke();
@@ -746,6 +761,9 @@ export class Game implements World {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     drawScreenFx(ctx, this.fx, w, h, this.boss, !!this.boss && (this.boss.state === 'gather' || this.boss.state === 'core'));
+    if (this.boss?.kind === 'pyre' && this.boss.pyre && (this.boss.pyre.act === 'rain' || this.boss.pyre.act === 'sink')) { // the sky burns during Rain of Ruin
+      ctx.fillStyle = `rgba(150,30,0,${0.16 + 0.06 * Math.sin(performance.now() / 160)})`; ctx.fillRect(0, 0, w, h);
+    }
 
     // low hp vignette
     if (p.hp / p.maxHp <= 0.3 && this.state !== 'over') {
@@ -870,13 +888,14 @@ export class Game implements World {
     if (this.boss) {
       const b = this.boss;
       // phase marks on the bar: Bloodlust threshold (+ Eclipse thresholds for the twins)
-      const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : b.kind === 'wraith' ? WRAITH.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
+      const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : b.kind === 'wraith' ? WRAITH.bloodlust.hpFrac : b.kind === 'pyre' ? PYRE.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
       if (b.kind === 'sol') marks.push(...TWINS.eclipse.at);
       drawBossBar(ctx, b, this.stage, this.bossTrail, w / 2, gy, gw, marks);
       ctx.font = 'bold 12px system-ui, sans-serif';
       // shield panel under the bar: Reaper's Veil / Eclipse core
       const shield = b.veiled ? { text: 'VEILED · ยิงโดนเพื่อเปิดเผยตัว', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
         : b.state === 'core' ? { text: `ECLIPSE · ยิงโดนแกนอีก ${Math.max(0, b.coreLeft)} ครั้ง · ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / b.coreMax, color: '#7dffb0' }
+        : b.kind === 'pyre' && b.hidden ? { text: 'RAIN OF RUIN · มันหายไปใต้พื้น… ระวังลูกสุดท้าย!', f: 1, color: '#ff7a2a' }
         : b.vuln > 0 ? { text: `BROKEN · รับดาเมจ +${Math.round((TWINS.eclipse.vulnMult - 1) * 100)}%`, f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
         : null;
       if (shield) {
