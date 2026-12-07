@@ -107,7 +107,7 @@ export const CARDS: Card[] = [
   up('pierce', '➹', 'Piercing', 'กระสุนทะลุศัตรูได้ +1 ตัว', 'pierce', (v) => v + 1),
   up('speed', '👟', 'Swift Feet', 'ความเร็วเคลื่อนที่ +10%', 'speed', (v) => v + PLAYER_BASE.speed * 0.1),
   // the extra max HP comes filled: current HP rises by the same amount
-  up('maxhp', '❤', 'Vitality', 'HP สูงสุด +3 และ HP ปัจจุบัน +3', 'maxHp', (v) => v + 3, (_s, heal, gained) => heal(gained)),
+  up('maxhp', '❤', 'Vitality', 'HP สูงสุด +5 และ HP ปัจจุบัน +5', 'maxHp', (v) => v + 5, (_s, heal, gained) => heal(gained)),
   {
     id: 'dashcd', icon: '⚡', name: 'Quick Step', desc: 'คูลดาวน์ Dash −20%',
     available: (s) => s.dashCooldown > STAT_CAPS.dashCooldown + 1e-6,
