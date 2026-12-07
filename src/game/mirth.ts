@@ -217,6 +217,12 @@ function winGame(w: World, m: Monster, st: MirthState) {
   const last = m.hp < 0.5;
   setMood(st, last ? 'smile' : 'annoyed', MIRTH.won + 0.5);
   w.banner = { text: last ? 'CHECKMATE' : 'YOU WIN', sub: perfect ? 'PERFECT' : '', color: '#ffd27a', life: 2 };
+  if (!last && !w.nightmare && p.hp < p.maxHp) {
+    const before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + p.maxHp * MIRTH.heal);
+    w.addText(p.x, p.y - 0.8, `+${Math.ceil(p.hp - before)} HP`, '#7dffb0');
+    for (let i = 0; i < 12; i++) w.burst(p.x, p.y, '#7dffb0', 1);
+  }
   if (perfect) w.gainExp(MIRTH.perfectExp * (w.nightmare ? 2 : 1), p.x, p.y - 1.2);
   // a card shatters off its chest
   for (let i = 0; i < 40; i++) {

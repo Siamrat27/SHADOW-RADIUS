@@ -296,6 +296,8 @@ export const MIRTH = {
   arena: 18, intro: 2.6, roulette: 2.8, won: 2.2, nightmareSpeed: 1.25,
   /** Winning a game without getting hit gives this much EXP. */
   perfectExp: 60,
+  /** Each won game (but the last) heals this share of max HP. Not in Nightmare (no healing there). */
+  heal: 0.2,
   // thrown cards (Shell Game / Hot Potato): a fan of `count` aimed at you
   card: { speed: 7, mult: 0.5, count: 3, spread: 0.32, radius: 0.22 },
   // Game 1: tiles light up, then blow `warn` s later. Survive `time` s (a hit only hurts; the clock keeps going).
