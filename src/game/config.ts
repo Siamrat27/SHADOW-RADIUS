@@ -510,6 +510,11 @@ export const LEVELUP_GRACE = 1;
  * monsters and bosses give more EXP.
  */
 export const EXP_DISCOUNT = 0.81;
+/**
+ * Regular monsters give more level-up EXP the later the stage: × (1 + perStage × (stage − 1)), so stage 7 is × 1.9.
+ * Only for levelling: the score still counts each monster's base EXP, so old and new runs compare fairly.
+ */
+export const MONSTER_EXP = { perStage: 0.15 };
 export function expToNext(level: number): number {
   return Math.round(5 * Math.pow(level, 1.4) * EXP_DISCOUNT);
 }
