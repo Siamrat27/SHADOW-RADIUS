@@ -1,7 +1,7 @@
 // The player: stats, movement, dash, shooting, taking damage and drawing.
 import { audio } from '../audio';
 import { PERK_ZERO, type PlayerStats } from './card';
-import { BRUTE_KNOCKBACK, DROPS, MAP_SIZE, PERKS, PLAYER_BASE, PLAYER_SKILL, START } from './config';
+import { BRUTE_KNOCKBACK, DROPS, EVENTS, MAP_SIZE, PERKS, PLAYER_BASE, PLAYER_SKILL, START } from './config';
 import type { Input } from './input';
 import { PR, World, clamp, rand } from './world';
 import { fxFlash, fxRing } from './bossfx';
@@ -27,6 +27,9 @@ export interface Player extends PlayerStats {
   /** Second Wind: the stage it was used on (once per stage). */ windStage: number;
   leechN: number; flareCd: number; searCd: number; orbitAng: number;
   droneCd: number; droneX: number; droneY: number; famCd: number; famAng: number;
+  // ---- map events
+  /** Supply Drop buffs, seconds left: faster fire, faster Rail recharge, more vision. */ frenzyT: number; overT: number; sightT: number;
+  /** Shrine: EXP multiplier and Rail Cannon cooldown multiplier. */ expMult: number; railMult: number;
 }
 
 export interface Bullet { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; pierce: number; hit: Set<number>;
@@ -54,6 +57,7 @@ export function createPlayer(): Player {
     leechN: 0, flareCd: 3, searCd: 0, orbitAng: 0, droneCd: 1, droneX: START.x, droneY: START.y, famCd: 1, famAng: 0,
     iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, curseT: 0, rootT: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
     aimX: 1, aimY: 0,
+    frenzyT: 0, overT: 0, sightT: 0, expMult: 1, railMult: 1,
   };
 }
 
@@ -75,7 +79,8 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   const dashTime = (stock: number) => p.dashCooldown * (stock >= 1 ? PERKS.doubleDash.reserveMult : 1);
   if (p.dashStock < maxDash) { p.dashCd -= dt; if (p.dashCd <= 0) { p.dashStock++; if (p.dashStock < maxDash) { p.dashCdMax = dashTime(p.dashStock); p.dashCd += p.dashCdMax; } } }
   else p.dashCd = 0;
-  p.iframes -= dt; p.fireCd -= dt; p.skillCd -= dt; p.shieldT -= dt; p.hasteT -= dt; p.curseT -= dt; p.rootT -= dt;
+  p.frenzyT -= dt; p.overT -= dt; p.sightT -= dt;
+  p.iframes -= dt; p.fireCd -= dt; p.skillCd -= dt * (p.overT > 0 ? EVENTS.supply.overcharge : 1); p.shieldT -= dt; p.hasteT -= dt; p.curseT -= dt; p.rootT -= dt;
   const cursed = p.curseT > 0, rooted = p.rootT > 0;
   // Curse mirrors movement; a root stops it
   const inv = cursed ? -1 : 1;
@@ -123,7 +128,7 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   if (railPressed && cursed) blocked('CURSED');
   else if (railPressed && p.skillCd <= 0) {
     const S = PLAYER_SKILL, a = Math.atan2(p.aimY, p.aimX);
-    p.skillCd = S.cooldown * PERKS.capacitor ** p.capacitor;
+    p.skillCd = S.cooldown * PERKS.capacitor ** p.capacitor * p.railMult;
     // Split Rail: two weaker side beams
     const beams = p.splitRail ? [[0, 1], [-PERKS.splitRail.spread, PERKS.splitRail.sideMult], [PERKS.splitRail.spread, PERKS.splitRail.sideMult]] : [[0, 1]];
     for (const [off, mult] of beams) {
@@ -157,7 +162,7 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   // Overheat: holding fire builds heat (faster shots); letting go cools it at once
   p.heat = input.mouseDown && p.overheat ? Math.min(1, p.heat + dt / PERKS.overheat.build) : 0;
   if (input.mouseDown && p.fireCd <= 0) {
-    p.fireCd = 1 / (p.fireRate * (1 + p.heat * PERKS.overheat.per * p.overheat));
+    p.fireCd = 1 / (p.fireRate * (1 + p.heat * PERKS.overheat.per * p.overheat) * (p.frenzyT > 0 ? EVENTS.supply.frenzy : 1));
     audio.sfx('shoot', 0.05);
     const base = Math.atan2(p.aimY, p.aimX);
     const spread = 0.14;

@@ -28,6 +28,9 @@ export const DEV_HOTKEYS: [string, string, string][] = [
   ['L', 'Level up +1 (เลือกการ์ด)', 'Lv+1'],
   ['H', 'ฟื้น HP เต็ม', 'Heal'],
   ['X', 'Eclipse Twins: ใช้ Total Eclipse ทันที', 'Eclipse'],
+  ['N', 'Supply Drop ตกทันที', 'Supply'],
+  ['M', 'เริ่ม Map Event ถัดไป (Blackout → Blood Moon → Golden Wisp)', 'Event'],
+  ['J', 'เรียก Shrine ข้างตัว', 'Shrine'],
 ];
 
 const KEY = 'sr_dev_options';

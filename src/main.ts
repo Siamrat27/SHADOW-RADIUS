@@ -78,7 +78,7 @@ const CONTROLS = `
 const CARD_ORDER: CardKind[] = ['offense', 'rail', 'fire', 'poison', 'frost', 'lightning', 'mobility', 'survival', 'vision', 'summon', 'legendary'];
 const KIND_TH: Record<CardKind, string> = {
   offense: 'โจมตี', rail: 'Rail Cannon', fire: 'ไฟ', poison: 'พิษ', frost: 'น้ำแข็ง', lightning: 'สายฟ้า',
-  mobility: 'เคลื่อนที่', survival: 'เอาตัวรอด', vision: 'การมองเห็น', summon: 'ผู้ช่วย', legendary: 'การ์ดรวม & ตำนาน',
+  mobility: 'เคลื่อนที่', survival: 'เอาตัวรอด', vision: 'การมองเห็น', summon: 'ผู้ช่วย', legendary: 'การ์ดรวม & ตำนาน', shrine: 'แท่นบูชา',
 };
 function cardCodex() {
   return CARD_ORDER.map((kind) => {
@@ -577,11 +577,17 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
     api.startRun(mode).then((id) => { runId = id; }).catch(() => { runId = null; });
   }
   game = new Game(canvas, {
-    onLevelUp(choices, level, player, canReroll) {
+    onLevelUp(choices, level, player, canReroll, kind) {
+      const keys = choices.map((_, i) => i + 1).join(' / ');
+      const head = kind === 'shrine' ? `<h2 class="shrine-title">SHRINE</h2><p class="muted">รับพรได้ 1 อย่าง แต่ทุกพรมีราคาที่ต้องจ่าย (กด ${keys}) · หรือเดินจากไปก็ได้</p>`
+        : kind === 'supply' ? `<h2 class="supply-title">SUPPLY DROP</h2><p class="muted">การ์ดโบนัส เลือก 1 ใบ (กด ${keys})</p>`
+        : kind === 'wisp' ? `<h2 class="supply-title">GOLDEN WISP</h2><p class="muted">จับได้แล้ว! การ์ดโบนัส เลือก 1 ใบ (กด ${keys})</p>`
+        : `<h2>LEVEL UP! <span>Lv ${level}</span></h2><p class="muted">เลือกอัปเกรด 1 อย่าง (กด ${keys})</p>`;
+      const side = kind === 'shrine' ? `<button class="reroll skip">✕ ไม่รับพร <kbd>Esc</kbd></button>`
+        : kind === 'level' ? `<button class="reroll" ${canReroll ? '' : 'disabled'} title="สุ่มการ์ดใหม่ทั้ง 4 ใบ (1 ครั้งต่อการเลเวลอัป)">↻ สุ่มใหม่ <kbd>R</kbd><small>${canReroll ? 'เหลือ 1 ครั้ง' : 'ใช้แล้ว'}</small></button>` : '';
       show(`
-        <div class="levelup">
-          <h2>LEVEL UP! <span>Lv ${level}</span></h2>
-          <p class="muted">เลือกอัปเกรด 1 อย่าง (กด ${choices.map((_, i) => i + 1).join(' / ')})</p>
+        <div class="levelup pick-${kind}">
+          ${head}
           <div class="choices">
             ${choices.map((c, i) => {
               const kind = c.kind ?? CARD_KIND[c.id] ?? 'offense', t = KIND_THEME[kind];
@@ -595,8 +601,8 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
             }).join('')}
           </div>
         </div>
-        <button class="reroll" ${canReroll ? '' : 'disabled'} title="สุ่มการ์ดใหม่ทั้ง 4 ใบ (1 ครั้งต่อการเลเวลอัป)">↻ สุ่มใหม่ <kbd>R</kbd><small>${canReroll ? 'เหลือ 1 ครั้ง' : 'ใช้แล้ว'}</small></button>`, 'dim');
-      ui.querySelector<HTMLButtonElement>('.reroll')?.addEventListener('click', () => game?.reroll());
+        ${side}`, 'dim');
+      ui.querySelector<HTMLButtonElement>('.reroll')?.addEventListener('click', () => { if (kind === 'shrine') { game?.skipShrine(); hide(); } else game?.reroll(); });
       ui.querySelectorAll<HTMLButtonElement>('.choice').forEach((b) => b.addEventListener('click', () => { game?.chooseUpgrade(Number(b.dataset.i)); if (game?.state !== 'levelup') hide(); }));
       // keyboard choice is handled by the game; hide overlay once it resumes
       const poll = () => { if (!game) return; if (game.state === 'running') hide(); else if (game.state === 'levelup') requestAnimationFrame(poll); };

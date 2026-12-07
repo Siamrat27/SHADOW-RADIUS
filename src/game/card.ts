@@ -71,7 +71,7 @@ export const STAT_CAPS: Record<keyof PlayerStats, number> = {
 };
 
 /** What a card is about; picks its colours and art on the level-up screen. */
-export type CardKind = 'fire' | 'poison' | 'frost' | 'lightning' | 'offense' | 'rail' | 'mobility' | 'survival' | 'vision' | 'summon' | 'legendary';
+export type CardKind = 'fire' | 'poison' | 'frost' | 'lightning' | 'offense' | 'rail' | 'mobility' | 'survival' | 'vision' | 'summon' | 'legendary' | 'shrine';
 export type Rarity = 'common' | 'rare' | 'legendary';
 
 /** A card as offered on screen (a Rare one is a Common card that does two steps). */
@@ -227,6 +227,19 @@ function evo(id: Num & string, name: string, recipe: string, desc: string, ready
     available: (s) => !s[id] && ready(s),
     step: (s) => { s[id] = 1; },
   };
+}
+
+/** Applies `n` different random upgrades as Rare (two steps where possible); returns their names. For the Shrine. */
+export function randomRares(player: S, n: number, nightmare: boolean, heal: (h: number) => void): string[] {
+  const pool = DEFS.filter((d) => !d.legendary && d.id !== 'heal' && d.available(player) && !(nightmare && d.noNightmare));
+  const out: string[] = [];
+  while (out.length < n && pool.length) {
+    const d = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    d.step(player, heal);
+    if (d.available(player)) d.step(player, heal);
+    out.push(d.name);
+  }
+  return out;
 }
 
 /** The perk cards' names by stat key (for the dev menu). */

@@ -9,7 +9,8 @@ import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, 
 import { markCardPicked, markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, dotFrac, rollCards } from './card';
-import { PERKS } from './config';
+import { EVENTS, PERKS } from './config';
+import { EventHost, MapEvents, PickKind, shrineChoices } from './events';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
   BOSS, CASUAL, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
@@ -17,7 +18,7 @@ import {
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, shieldBlocks, silence, updateMonster } from './monster';
 import { Bullet, Player, createPlayer, damagePlayer, drawPlayer, shotDmg, updatePlayer } from './player';
-import { Acid, Banner, FloatText, Particle, Point, Summon, World, clamp, rand } from './world';
+import { Acid, Banner, FloatText, Particle, Point, Summon, clamp, rand } from './world';
 
 export interface GameStats {
   /** Run ended from the pause menu instead of by dying. */
@@ -35,8 +36,11 @@ export interface GameStats {
 }
 
 export interface GameCallbacks {
-  /** `canReroll`: the one free reroll of this level-up hasn't been used yet. */
-  onLevelUp(choices: Card[], level: number, player: Player, canReroll: boolean): void;
+  /**
+   * A pick screen. `canReroll`: the one free reroll of this level-up hasn't been used yet.
+   * `kind`: a level-up, a bonus card from a Supply Drop / the Golden Wisp, or the Shrine's blessings (can be skipped).
+   */
+  onLevelUp(choices: Card[], level: number, player: Player, canReroll: boolean, kind: PickKind): void;
   onPause(paused: boolean): void;
   onGameOver(stats: GameStats): void;
 }
@@ -49,7 +53,7 @@ const hash = (x: number, y: number) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 };
 
-export class Game implements World {
+export class Game implements EventHost {
   private ctx: CanvasRenderingContext2D;
   private input: Input;
   private raf = 0;
@@ -96,6 +100,13 @@ export class Game implements World {
   private choices: Card[] = [];
   /** This level-up's reroll was used. */
   private rerolled = false;
+  /** What the open pick screen is for, and bonus card picks waiting their turn. */
+  private pickKind: PickKind = 'level';
+  private bonusQueue: ('supply' | 'wisp')[] = [];
+  // --- map events (Supply Drop, Shrine, Blackout / Blood Moon / Golden Wisp)
+  readonly events = new MapEvents(this);
+  /** A boss was being summoned / fought last frame (to clear the map once when one comes). */
+  private wasBossPhase = false;
   // --- card effects in the world
   private flares: { x0: number; y0: number; x: number; y: number; t: number }[] = [];
   private fires: { x: number; y: number; t: number; cd: number }[] = [];
@@ -176,17 +187,69 @@ export class Game implements World {
     const c = this.choices[index];
     if (!c) return;
     c.apply(this.p, (n) => { this.p.hp = Math.min(this.p.maxHp, this.p.hp + n); });
-    this.taken[c.id] = (this.taken[c.id] ?? 0) + (c.rarity === 'rare' ? 2 : 1);
-    if (!this.dev) markCardPicked(c.id);
-    this.addText(this.p.x, this.p.y - 0.8, c.name, c.rarity === 'legendary' ? '#ffd23c' : c.rarity === 'rare' ? '#bfe6ff' : '#9ef');
-    this.pendingLevels--;
+    if (this.pickKind === 'shrine') {
+      this.events.consumeShrine();
+      audio.sfx('levelup');
+    } else {
+      this.taken[c.id] = (this.taken[c.id] ?? 0) + (c.rarity === 'rare' ? 2 : 1);
+      if (!this.dev) markCardPicked(c.id);
+      this.addText(this.p.x, this.p.y - 0.8, c.name, c.rarity === 'legendary' ? '#ffd23c' : c.rarity === 'rare' ? '#bfe6ff' : '#9ef');
+    }
+    if (this.pickKind === 'level') this.pendingLevels--;
+    this.nextPick();
+  }
+
+  /** Shrine: walk away without a blessing (it stays until the next boss). */
+  skipShrine() {
+    if (this.state !== 'levelup' || this.pickKind !== 'shrine') return;
+    this.events.skipShrine();
+    this.nextPick();
+  }
+
+  /** Opens the next waiting pick screen (level-ups first), or resumes the game. */
+  private nextPick() {
     if (this.pendingLevels > 0) this.openLevelUp();
+    else if (this.bonusQueue.length) this.openBonus(this.bonusQueue.shift()!);
     else {
       this.state = 'running';
       this.freeze = LEVELUP_GRACE; // give the player a moment before monsters act again
       this.input.clearPressed();
       this.last = performance.now();
     }
+  }
+
+  // ---------------------------------------------------------------- map events (EventHost)
+  bonusPick(kind: 'supply' | 'wisp') { this.bonusQueue.push(kind); }
+  expNeed() { return expToNext(this.level); }
+
+  private openBonus(kind: 'supply' | 'wisp') {
+    this.choices = rollCards(this.p, this.taken, 3, { nightmare: this.nightmare, stage: this.stage });
+    if (!this.choices.length) { this.nextPick(); return; }
+    this.pickKind = kind;
+    this.state = 'levelup';
+    this.input.clearPressed();
+    this.cb.onLevelUp(this.choices, this.level, this.p, false, kind);
+  }
+
+  openShrine() {
+    this.choices = shrineChoices(this.p, this.nightmare, (what) => this.addText(this.p.x, this.p.y - 0.8, what, '#7fffe9'));
+    if (!this.choices.length) { this.events.skipShrine(); return; }
+    this.pickKind = 'shrine';
+    this.state = 'levelup';
+    this.input.clearPressed();
+    audio.sfx('levelup');
+    this.cb.onLevelUp(this.choices, this.level, this.p, false, 'shrine');
+  }
+
+  /** A boss is coming: wipe the map of everything that isn't part of the fight. */
+  private clearForBoss() {
+    this.events.clear();
+    this.drops = [];
+    this.fires = []; this.ice = []; this.flares = []; this.booms = [];
+    this.decoy = null;
+    this.particles = this.particles.filter((q) => q.life < 0.3);
+    this.texts = [];
+    this.fx.decals.length = 0;
   }
 
   // ---------------------------------------------------------------- developer mode
@@ -211,6 +274,11 @@ export class Game implements World {
     if (k('KeyK') && this.boss) { const b = this.boss; b.hp = 0; this.kill(b); this.monsters = this.monsters.filter((m) => m.hp > 0); }
     if (k('KeyL')) { this.levelExp = 0; this.level++; this.pendingLevels++; }
     if (k('KeyX') && this.boss) forceEclipse(this, this.boss);
+    if (!this.boss && !this.summon && !this.rush) {
+      if (k('KeyN')) this.events.devSupply();
+      if (k('KeyM')) this.events.devEvent();
+      if (k('KeyJ')) this.events.spawnShrine(1.2);
+    }
   }
 
   // ---------------------------------------------------------------- World API
@@ -262,6 +330,7 @@ export class Game implements World {
     if (this.state !== 'running' || this.freeze > 0 || this.decoyGuard) return false;
     const before = this.p.hp;
     const hit = damagePlayer(this, this.dmgTaken(dmg), fromX, fromY, knockback);
+    if (hit) this.events.onHurt();
     if (hit && this.dev) this.devDmgTaken += before - this.p.hp;
     if (hit && this.p.thorns) this.thorns();
     if (this.god) this.p.hp = this.p.maxHp; // damage still shows and is counted, but you never die
@@ -326,6 +395,7 @@ export class Game implements World {
     // the first rAF timestamp can be slightly older than performance.now() from the constructor → never go negative
     const dt = clamp((now - this.last) / 1000, 0, 0.05);
     this.last = now;
+    if (this.state === 'levelup' && this.pickKind === 'shrine' && this.input.consume('Escape')) this.skipShrine();
     if (this.input.consume('Escape') || this.input.consume('KeyP')) {
       if (this.state === 'running') this.setPaused(true);
       else if (this.state === 'paused') this.setPaused(false);
@@ -364,8 +434,9 @@ export class Game implements World {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && !bossPhase && !this.rush) {
         const calm = this.stage >= SPAWN.lateFrom ? SPAWN.late : 1; // a little fewer monsters from stage 4 on
-        this.spawnTimer = SPAWN.interval(d) / calm;
-        const maxAlive = Math.round(SPAWN.maxAlive(d) * calm);
+        const BM = EVENTS.map.bloodmoon, blood = this.events.bloodMoon();
+        this.spawnTimer = SPAWN.interval(d) / calm / (blood ? BM.spawn : 1);
+        const maxAlive = Math.round(SPAWN.maxAlive(d) * calm * (blood ? BM.alive : 1));
         const batch = SPAWN.batch(d);
         for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(pickKind(this.elapsed, d, this.stage));
       }
@@ -376,10 +447,14 @@ export class Game implements World {
         startBossSummon(this);
       }
       updateSummon(this, dt);
+      const nowBoss = !!(this.boss || this.summon);
+      if (nowBoss && !this.wasBossPhase) this.clearForBoss();
+      this.wasBossPhase = nowBoss;
 
       this.lightCap = Infinity;
       // Afterimage: regular monsters chase the decoy instead (and can't hurt you while doing it)
       const dec = this.decoy && this.decoy.t > 0 ? this.decoy : null;
+      const bloodMoon = this.events.bloodMoon();
       for (const m of this.monsters) {
         const x0 = m.x, y0 = m.y;
         if (m.def.boss) updateBoss(this, m, dt);
@@ -394,11 +469,16 @@ export class Game implements World {
           const mx = m.x - x0, my = m.y - y0;
           if (mx * mx + my * my < 1) { m.x = x0 + mx * (1 - m.slow); m.y = y0 + my * (1 - m.slow); }
         }
+        if (bloodMoon && !m.def.boss) { // Blood Moon: monsters move faster
+          const mx = m.x - x0, my = m.y - y0;
+          if (mx * mx + my * my < 1) { m.x = x0 + mx * EVENTS.map.bloodmoon.speed; m.y = y0 + my * EVENTS.map.bloodmoon.speed; }
+        }
       }
       separate(this);
       this.updateStatus(dt);
       this.updatePerks(dt);
-      const lightTarget = Math.min(this.p.vision + (this.p.familiar ? PERKS.familiar.light : 0), this.lightCap);
+      this.events.update(dt);
+      const lightTarget = Math.min(this.p.vision + (this.p.familiar ? PERKS.familiar.light : 0) + (this.p.sightT > 0 ? EVENTS.supply.sight : 0), this.lightCap);
       this.light += (lightTarget - this.light) * Math.min(1, dt * (lightTarget < this.light ? 4 : 2));
       // bestiary: a monster counts as met once it is on screen
       for (const m of this.monsters) {
@@ -447,6 +527,8 @@ export class Game implements World {
       this.cb.onGameOver(this.stats);
     } else if (this.pendingLevels > 0) {
       this.openLevelUp();
+    } else if (this.bonusQueue.length && this.state === 'running') {
+      this.openBonus(this.bonusQueue.shift()!);
     }
   }
 
@@ -709,13 +791,14 @@ export class Game implements World {
     if (m.kind === 'wisp') { for (let i = 0; i < 8; i++) this.burst(m.x, m.y, '#bfe8ff', 1); audio.sfx('kill', 0.05); return; } // no kill / EXP / drop
     this.onKillPerks(m);
     this.kills++;
-    this.exp += m.expValue;
-    if (!this.rush) this.levelExp += m.expValue; // no level-ups in Boss Rush
-    if (!this.rush) this.addText(m.x, m.y - 0.3, '+' + m.expValue + ' EXP', '#7dffb0');
+    const xp = m.def.boss ? m.expValue : Math.round(m.expValue * this.p.expMult * this.events.expMult()); // Hunter's Oath, Blackout
+    this.exp += xp;
+    if (!this.rush) this.levelExp += xp; // no level-ups in Boss Rush
+    if (!this.rush) this.addText(m.x, m.y - 0.3, '+' + xp + ' EXP', '#7dffb0');
     for (let i = 0; i < 14; i++) this.burst(m.x, m.y, m.def.color, 1);
     audio.sfx('kill', 0.05);
-    if (m.def.boss) { onBossKilled(this, m); if (this.rush) this.rushBreak = BOSS_RUSH.break; }
-    else if (Math.random() < DROPS.chance) {
+    if (m.def.boss) { onBossKilled(this, m); if (this.rush) this.rushBreak = BOSS_RUSH.break; else if (!this.boss) this.events.spawnShrine(); }
+    else if (Math.random() < DROPS.chance * (this.events.bloodMoon() ? EVENTS.map.bloodmoon.drops : 1)) {
       // no healing items in Nightmare
       const kinds: DropKind[] = this.nightmare ? ['shield', 'haste'] : ['heal', 'shield', 'haste'];
       this.drops.push({ x: m.x, y: m.y, kind: kinds[Math.floor(Math.random() * kinds.length)], t: DROPS.life });
@@ -732,19 +815,20 @@ export class Game implements World {
     this.choices = rollCards(this.p, this.taken, 4, { nightmare: this.nightmare, stage: this.stage });
     if (!this.choices.length) { this.pendingLevels = 0; return; }
     this.state = 'levelup';
+    this.pickKind = 'level';
     this.rerolled = false;
     this.input.clearPressed();
     audio.sfx('levelup');
-    this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1, this.p, true);
+    this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1, this.p, true, 'level');
   }
 
   /** The one free reroll per level-up: four new cards. */
   reroll() {
-    if (this.state !== 'levelup' || this.rerolled) return;
+    if (this.state !== 'levelup' || this.rerolled || this.pickKind !== 'level') return;
     this.rerolled = true;
     this.choices = rollCards(this.p, this.taken, 4, { nightmare: this.nightmare, stage: this.stage });
     audio.sfx('click');
-    this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1, this.p, false);
+    this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1, this.p, false, 'level');
   }
 
   // ---------------------------------------------------------------- newer card effects
@@ -959,6 +1043,7 @@ export class Game implements World {
     for (const m of this.monsters) if (m.kind === 'pyre') drawPyreGround(ctx, m);
     for (const m of this.monsters) if (m.kind === 'mirth') drawMirthGround(ctx, m);
     this.drawPerkGround();
+    this.events.drawGround(ctx);
 
     const L = this.light;
     const FL = PERKS.flare;
@@ -1116,6 +1201,7 @@ export class Game implements World {
     drawAirFx(ctx, this.fx);
     if (this.state !== 'over') drawPlayer(ctx, p);
     if (this.state !== 'over') this.drawPerkAir();
+    this.events.drawAir(ctx);
     for (const m of this.monsters) if (m.kind === 'pyre') drawPyreAir(ctx, m);
     for (const m of this.monsters) if (m.kind === 'mirth') drawMirthAir(ctx, m);
     if (frozen) { // shrinking ring = time left before monsters move again
@@ -1178,6 +1264,11 @@ export class Game implements World {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+    // map events: beams and glows show through the fog
+    ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (w / 2 - camX * S), dpr * (h / 2 - camY * S));
+    this.events.drawGlow(ctx);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.events.drawScreen(ctx, w, h, toSX, toSY);
     drawScreenFx(ctx, this.fx, w, h, this.boss, !!this.boss && (this.boss.state === 'gather' || this.boss.state === 'core'));
     if (this.boss?.kind === 'pyre' && this.boss.pyre && (this.boss.pyre.act === 'rain' || this.boss.pyre.act === 'sink')) { // the sky burns during Rain of Ruin
       ctx.fillStyle = `rgba(150,30,0,${0.16 + 0.06 * Math.sin(performance.now() / 160)})`; ctx.fillRect(0, 0, w, h);
@@ -1355,6 +1446,14 @@ export class Game implements World {
       ctx.fillText(`${st.icon} ${t.toFixed(1)}s`, bx + 8, pad + 71);
       bx += 80;
     }
+    for (const [t, label, color] of [[p.frenzyT, '🔥', '#ff8a5a'], [p.overT, '⚡', '#7fe8ff'], [p.sightT, '👁', '#c9b0ff']] as [number, string, string][]) {
+      if (t <= 0) continue;
+      panel(ctx, bx, pad + 60, 74, 22);
+      ctx.fillStyle = color; ctx.fillRect(bx + 4, pad + 78, 66 * (t / EVENTS.supply.buff), 2);
+      ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
+      ctx.fillText(`${label} ${t.toFixed(1)}s`, bx + 8, pad + 71);
+      bx += 80;
+    }
     for (const [t, max, label, color] of [[p.curseT, WRAITH.curse.time, '☠ CURSE', '#c58bff'], [p.rootT, WRAITH.hands.root, '✋ ROOT', '#8fd8ff']] as [number, number, string, string][]) {
       if (t <= 0) continue;
       panel(ctx, bx, pad + 60, 104, 22);
@@ -1443,6 +1542,14 @@ export class Game implements World {
     ctx.fillText(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, w / 2 - 70, infoY);
     ctx.fillStyle = '#ffd27a';
     ctx.fillText(`SCORE ${this.stats.score.toLocaleString()}`, w / 2 + 50, infoY);
+    const chip = this.events.hudChip();
+    if (chip) {
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      const cw = ctx.measureText(chip.text).width + 24, cy = infoY + 16;
+      panel(ctx, w / 2 - cw / 2, cy, cw, 24);
+      ctx.fillStyle = chip.color; ctx.fillRect(w / 2 - cw / 2 + 6, cy + 20, (cw - 12) * chip.frac, 2);
+      ctx.textAlign = 'center'; ctx.fillText(chip.text, w / 2, cy + 11);
+    }
 
     // minimap
     const mm = Math.min(140, w * 0.2), mx = w - mm - pad, my = pad;
@@ -1456,6 +1563,11 @@ export class Game implements World {
     const marks: { x: number; y: number }[] = this.summon ? [this.summon] : this.monsters.filter((m) => m.def.boss && !m.veiled && !m.hidden);
     ctx.fillStyle = Math.sin(performance.now() / 120) > 0 ? '#ff3344' : '#aa1122';
     for (const bp of marks) { ctx.beginPath(); ctx.arc(mx + bp.x * k, my + bp.y * k, 5, 0, 7); ctx.fill(); }
+    for (const e of this.events.marks()) {
+      ctx.fillStyle = e.color; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(performance.now() / 200);
+      ctx.beginPath(); ctx.arc(mx + e.x * k, my + e.y * k, 4, 0, 7); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
 
     // bottom-left: dash + skill + info
     const by = h - pad - 52;
@@ -1497,14 +1609,14 @@ export class Game implements World {
     const lines = [
       `GOD ${this.god ? 'ON' : 'OFF'} · ATK ${p.dmg} (${shotDmg(p)}/นัด) · FireRate ${p.fireRate.toFixed(1)} · Shots ${p.multishot}`,
       `Boss fight ${this.bossFightT.toFixed(1)}s · Damage taken ${this.devDmgTaken}${this.boss ? ` · Boss HP ${Math.ceil(this.boss.hp)}/${this.boss.maxHp}` : ''}`,
-      DEV_HOTKEYS.map(([key, , short]) => `[${key}] ${short}`).join('  '),
+      ...[DEV_HOTKEYS.slice(0, 5), DEV_HOTKEYS.slice(5)].map((ks) => ks.map(([key, , short]) => `[${key}] ${short}`).join('  ')),
     ];
     const bw = 430, bh = 18 + lines.length * 18, x = w - bw - 16, y = h - bh - 16;
     panel(ctx, x, y, bw, bh);
     ctx.textAlign = 'left'; ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.fillStyle = '#ffb347'; ctx.fillText('🛠 DEV MODE · ไม่บันทึกคะแนน', x + 10, y + 12);
     ctx.font = '12px ui-monospace, monospace';
-    lines.forEach((l, i) => { ctx.fillStyle = i === 2 ? '#9aa' : '#eee'; ctx.fillText(l, x + 10, y + 30 + i * 18); });
+    lines.forEach((l, i) => { ctx.fillStyle = i >= 2 ? '#9aa' : '#eee'; ctx.fillText(l, x + 10, y + 30 + i * 18); });
   }
 }
 

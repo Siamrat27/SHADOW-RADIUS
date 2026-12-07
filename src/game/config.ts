@@ -73,6 +73,38 @@ export const PERKS = {
 };
 
 /** Item drops from regular monsters killed by the player (not bosses, not self-destructing Bombers). */
+/**
+ * Map events (Normal / Nightmare / Casual; never in Boss Rush, never during a boss).
+ * Supply Drop: a gift falls somewhere in the dark; stand on it to open it.
+ * Shrine: appears after each boss; offers one of 4 blessings (each with a price), or none.
+ * Map events: a timed twist on the stage.
+ */
+export const EVENTS = {
+  supply: {
+    first: 45, every: [60, 90] as [number, number], // s between drops (×1.25 Nightmare, ×0.75 Casual)
+    dist: [8, 15] as [number, number], // tiles from the player
+    fall: 1.6, // s of beam before it lands
+    open: 2, // s standing on it to open (a hit resets it)
+    radius: 1.4, life: 30, // s it stays after landing
+    guards: 3, // monsters that come for it when it lands (+2 in Nightmare)
+    /** Reward weights. */
+    loot: { card: 30, heal: 20, exp: 20, frenzy: 10, overcharge: 10, sight: 10 },
+    heal: 0.3, // of max HP
+    exp: 0.6, // of the EXP needed for the current level
+    buff: 15, // s
+    frenzy: 1.5, // fire rate ×
+    overcharge: 3, // Rail Cannon recharges this much faster
+    sight: 3, // + vision
+  },
+  shrine: { dist: 4, radius: 1.5, hold: 0.8, rearm: 2.4 },
+  map: {
+    first: 100, every: [110, 150] as [number, number],
+    blackout: { time: 30, light: 0.55, exp: 2 },
+    bloodmoon: { time: 30, spawn: 1.6, alive: 1.3, speed: 1.2, drops: 3 },
+    goldwisp: { time: 25, dist: [10, 13] as [number, number], speed: 0.8, flee: 7, rest: [3.5, 5] as [number, number], restFor: 0.6, catch: 0.9, exp: 0.3 },
+  },
+};
+
 export type DropKind = 'heal' | 'shield' | 'haste';
 export const DROPS = {
   chance: 0.03,

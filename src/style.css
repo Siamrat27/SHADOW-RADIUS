@@ -195,6 +195,11 @@ tr.me td { background: rgba(255, 194, 74, .12); }
 @keyframes legend-shine { from { background-position: 0 0; } to { background-position: 200% 0; } }
 .k-summon .motes i, .k-rail .motes i { width: 3px; height: 3px; }
 .k-legendary .motes i { width: 4px; height: 4px; background: #fff1b0; box-shadow: 0 0 8px #ffc23a; }
+/* bonus picks: Supply Drop / Golden Wisp (gold) and the Shrine (jade) */
+.levelup .supply-title { color: #ffd24a; text-shadow: 0 0 24px rgba(255,210,74,.6), 3px 3px 0 #000; }
+.levelup .shrine-title { color: #7fffe9; letter-spacing: 6px; text-shadow: 0 0 26px rgba(79,209,197,.7), 3px 3px 0 #000; }
+.k-shrine .motes i { width: 3px; height: 3px; background: #d6fff9; box-shadow: 0 0 8px #4fd1c5; }
+.reroll.skip { color: #cfe; border-color: rgba(127,255,233,.5); background: rgba(8,30,28,.85); }
 /* the one free reroll per level-up, bottom-right */
 .reroll { position: absolute; right: 24px; bottom: 84px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 12px 18px; font-size: 16px;
   color: var(--amber); background: rgba(20,16,10,.85); border: 1px solid rgba(255,194,74,.6); border-radius: 8px; box-shadow: 0 0 18px rgba(255,194,74,.2); cursor: pointer; }

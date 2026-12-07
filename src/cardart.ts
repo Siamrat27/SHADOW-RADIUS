@@ -14,6 +14,7 @@ export const KIND_THEME: Record<CardKind, { label: string; c: string; c2: string
   rail: { label: 'RAIL', c: '#3d7bff', c2: '#bfe0ff', dk: '#0a1638' },
   summon: { label: 'SUMMON', c: '#c9d2e3', c2: '#ffffff', dk: '#262a33' },
   legendary: { label: 'LEGENDARY', c: '#ffc23a', c2: '#fff1b0', dk: '#3a2706' },
+  shrine: { label: 'SHRINE', c: '#4fd1c5', c2: '#d6fff9', dk: '#082624' },
 };
 
 /** The SVG for a card (falls back to a plain star). */
@@ -24,9 +25,15 @@ export function cardArt(id: string, kind: CardKind): string {
     <radialGradient id="${r}" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="${t.c2}"/><stop offset=".55" stop-color="${t.c}"/><stop offset="1" stop-color="${t.dk}"/></radialGradient>
   </defs>`;
   const G = `url(#${g})`, R = `url(#${r})`, L = t.c2, C = t.c, D = t.dk;
-  const body = (ART[id] ?? ART.star)(G, R, L, C, D);
+  const body = (ART[id] ?? ART[SHRINE_ART[id]] ?? ART.star)(G, R, L, C, D);
   return `<svg viewBox="0 0 100 100" aria-hidden="true">${defs}${body}</svg>`;
 }
+
+/** Shrine blessings reuse a card's picture in the Shrine's colours. */
+const SHRINE_ART: Record<string, string> = {
+  sh_blood: 'leech', sh_glass: 'crit', sh_iron: 'barrier', sh_hunter: 'mark', sh_wild: 'firerate',
+  sh_gamble: 'storm', sh_swift: 'dashcd', sh_phantom: 'secondwind', sh_moon: 'heal', sh_rail: 'capacitor',
+};
 
 type Painter = (G: string, R: string, L: string, C: string, D: string) => string;
 
