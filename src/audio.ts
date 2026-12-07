@@ -333,6 +333,10 @@ class AudioEngine {
         this.noiseHit(t, 1.2, 'lowpass', 500, 0.3, o);
         break;
       }
+      case 'block': // bullet clanks off a shield
+        this.osc('square', 1900, 1300, t, 0.07, this.env(t, 0.08, 0.001, 0.07, o));
+        this.osc('triangle', 2800, 2600, t, 0.12, this.env(t, 0.06, 0.001, 0.12, o));
+        break;
       case 'slam':
         this.osc('sine', 120, 30, t, 0.4, this.env(t, 1, 0.003, 0.5, o));
         this.noiseHit(t, 0.4, 'lowpass', 700, 0.6, o);
@@ -380,7 +384,7 @@ class AudioEngine {
   }
 }
 
-export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'boom' | 'slash' | 'vanish' | 'rail' | 'pickup' | 'bossdown' | 'gameover';
+export type SfxName = 'shoot' | 'hit' | 'kill' | 'hurt' | 'dash' | 'spit' | 'levelup' | 'click' | 'roar' | 'slam' | 'warning' | 'boom' | 'slash' | 'vanish' | 'rail' | 'pickup' | 'bossdown' | 'gameover' | 'block';
 
 // ------------------------------------------------------------ tracks (A minor, original patterns)
 /** `vol` scales a track against the others (boss themes sit a little lower). */

@@ -50,7 +50,7 @@ export const DROPS = {
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
 export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 5, speed: 22, range: 22, size: 0.4 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'aegis' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
 export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith' | 'pyre';
 
@@ -83,6 +83,8 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   spitter: { name: 'Spitter', speed: 1.5, dmg: 2, hp: 4, exp: 3, gauge: 3, skill: 'Acid Spit', radius: 0.36, color: '#93d94f', attackRange: 5, windup: 0.6, cooldown: 2.2 },
   // Very slow and tough; fires a ring of thorns around itself every 1.5 s (windup + cooldown). Appears from stage 4.
   thornback: { name: 'Thornback', speed: 0.35, dmg: 2, hp: 30, exp: 6, gauge: 5, skill: 'Thorn Burst', radius: 0.62, color: '#5a6b3a', attackRange: 10, windup: 0.4, cooldown: 1.1 },
+  // Carries a stone shield that blocks bullets from the front (see AEGIS); slams the ground around itself. From stage 7.
+  aegis: { name: 'Aegis Husk', speed: 0.8, dmg: 3, hp: 26, exp: 8, gauge: 5, skill: 'Shield Wall / Shield Slam', radius: 0.58, color: '#5d6b78', attackRange: 2.2, windup: 0.8, cooldown: 5 },
   // Rushes next to you, then explodes after a 2 s fuse (2-tile radius). Self-destruct gives no EXP.
   bomber: { name: 'Bomber', speed: 10, dmg: 10, hp: 1, exp: 4, gauge: 3, skill: 'Self-Destruct', radius: 0.34, color: '#e0632a', attackRange: 2, windup: 2, cooldown: 0 },
   // Stage 1 boss — Body Size 3x3 (radius 1.5)
@@ -302,7 +304,15 @@ export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; minSta
   { kind: 'brute', minTime: 110, minD: 2.0, base: 0.4, grow: 0.6, max: 2.5 },
   { kind: 'bomber', minTime: 0, minD: 0, minStage: 3, base: 0.8, grow: 0.3, max: 2 },
   { kind: 'thornback', minTime: 0, minD: 0, minStage: 4, base: 0.6, grow: 0.25, max: 1.6 },
+  { kind: 'aegis', minTime: 0, minD: 0, minStage: 7, base: 0.7, grow: 0.25, max: 1.8 },
 ];
+
+/**
+ * Aegis Husk's shield: an arc `shieldR` tiles out, `arc` rad either side of where it faces. It turns toward
+ * you at `turn` rad/s (slower while frozen, not at all while slamming), and any bullet that meets it breaks —
+ * also bullets aimed at monsters behind it. Rail Cannon shots go through. Poison, Burn and Chain Lightning ignore it.
+ */
+export const AEGIS = { arc: 1.05, shieldR: 0.95, band: 0.45, turn: 1.1 };
 
 /** After picking a level-up card, monsters, projectiles and the boss stay frozen this long (s). */
 export const LEVELUP_GRACE = 1;

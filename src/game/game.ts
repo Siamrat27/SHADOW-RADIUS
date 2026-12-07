@@ -13,7 +13,7 @@ import {
   BOSS, BOSS_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
-import { Monster, createMonster, drawMonster, pickKind, separate, silence, updateMonster } from './monster';
+import { Monster, createMonster, drawMonster, pickKind, separate, shieldBlocks, silence, updateMonster } from './monster';
 import { Bullet, Player, createPlayer, damagePlayer, drawPlayer, shotDmg, updatePlayer } from './player';
 import { Acid, Banner, FloatText, Particle, Point, Summon, World, clamp, rand } from './world';
 
@@ -409,6 +409,15 @@ export class Game implements World {
       b.x += sx; b.y += sy; b.dist += Math.hypot(sx, sy);
       let alive = b.dist < b.maxDist && b.x > 0 && b.y > 0 && b.x < MAP_SIZE && b.y < MAP_SIZE;
       if (!alive) { this.burst(b.x, b.y, '#ffd27a', 3); continue; }
+      // Aegis Husk shields break ordinary bullets (Rail Cannon shots punch through)
+      if (!b.rail) {
+        const wall = this.monsters.find((m) => m.kind === 'aegis' && m.hp > 0 && shieldBlocks(m, b.x - sx, b.y - sy, b.x, b.y));
+        if (wall) {
+          for (let i = 0; i < 5; i++) this.burst(b.x, b.y, i % 2 ? '#bfe6ff' : '#ffffff', 1);
+          audio.sfx('block', 0.05);
+          continue;
+        }
+      }
       for (const m of this.monsters) {
         if (m.hp <= 0 || m.hidden || b.hit.has(m.id)) continue;
         const r = m.def.radius + (b.rail ? PLAYER_SKILL.size : 0.12);

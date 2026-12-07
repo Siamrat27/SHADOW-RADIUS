@@ -2,7 +2,7 @@
 // The boss shares the Monster shape but its AI and drawing live in boss.ts.
 import { drawSoul, drawWisp } from './wraith';
 import { audio } from '../audio';
-import { ACID, THORN, WRAITH, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
+import { ACID, AEGIS, THORN, WRAITH, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
 import { PR, World, clamp, rand } from './world';
 
 export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse' | 'fade' | 'gather' | 'core' | 'stun';
@@ -105,6 +105,11 @@ export function updateMonster(w: World, m: Monster, dt: number) {
           m.x += nx * step; m.y += ny * step; m.faceX = nx; m.faceY = ny;
           if (Math.random() < 0.8) w.particles.push({ x: m.x, y: m.y, vx: rand(-0.5, 0.5), vy: rand(-0.5, 0.5), life: 0.3, max: 0.3, color: '#ff9a3c', size: 0.12 });
         }
+      } else if (m.kind === 'aegis') {
+        // turns its shield toward you (slowly), plods closer, slams the ground when you're near
+        turnShield(m, nx, ny, dt);
+        if (dist <= def.attackRange + PR - 0.3 && m.atkCd <= 0) { m.state = 'windup'; m.t = def.windup; audio.sfx('warning', 0.3); }
+        else if (dist > touch + 0.3) { m.x += nx * def.speed * dt; m.y += ny * def.speed * dt; }
       } else if (m.kind === 'thornback') {
         // keeps crawling toward you; within range it bristles and fires a thorn ring every 1.5 s
         if (dist <= def.attackRange && m.atkCd <= 0) { m.state = 'windup'; m.t = def.windup; }
@@ -126,7 +131,16 @@ export function updateMonster(w: World, m: Monster, dt: number) {
       if (m.kind === 'spitter') { m.faceX = nx; m.faceY = ny; }
       if (m.t <= 0) {
         m.state = 'chase'; m.atkCd = def.cooldown;
-        if (m.kind === 'thornback') {
+        if (m.kind === 'aegis') {
+          // Shield Slam: a ring around it, knocks you back
+          if (dist <= def.attackRange + PR) w.hurtPlayer(m.dmg, m.x, m.y, true);
+          for (let i = 0; i < 26; i++) {
+            const a = (i / 26) * Math.PI * 2, v = rand(3, 6);
+            w.particles.push({ x: m.x + Math.cos(a) * 0.6, y: m.y + Math.sin(a) * 0.6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.35, max: 0.35, color: i % 2 ? '#bfe6ff' : '#7d8a96', size: 0.12 });
+          }
+          w.shake = Math.max(w.shake, 0.25);
+          if (dist < p.vision) audio.sfx('slam', 0.1);
+        } else if (m.kind === 'thornback') {
           m.spiralAng += Math.PI / THORN.count; // shift the gaps every volley
           for (let i = 0; i < THORN.count; i++) {
             const a = m.spiralAng + (i / THORN.count) * Math.PI * 2;
@@ -191,6 +205,34 @@ export function updateMonster(w: World, m: Monster, dt: number) {
   m.y = clamp(m.y, def.radius, MAP_SIZE - def.radius);
 }
 
+/** Aegis Husk: swing the shield (m.spiralAng) toward the player at a capped rate. */
+function turnShield(m: Monster, nx: number, ny: number, dt: number) {
+  const want = Math.atan2(ny, nx);
+  if (m.castT === 1) { m.spiralAng = want; m.castT = 0; } // first frame: already facing you
+  let d = want - m.spiralAng;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  const max = AEGIS.turn * (m.slowT > 0 ? 1 - m.slow : 1) * dt;
+  m.spiralAng += clamp(d, -max, max);
+  m.faceX = Math.cos(m.spiralAng); m.faceY = Math.sin(m.spiralAng);
+}
+
+/** Does Aegis Husk `m`'s shield stop a bullet that moved from (x0, y0) to (x1, y1) this frame? */
+export function shieldBlocks(m: Monster, x0: number, y0: number, x1: number, y1: number): boolean {
+  const reach = AEGIS.shieldR + 0.12;
+  if (Math.abs(x1 - m.x) > reach + 2 || Math.abs(y1 - m.y) > reach + 2) return false;
+  // sample the path so a fast bullet (or a slow frame) can't skip over the shield
+  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.15));
+  for (let i = 1; i <= n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n;
+    const dx = x - m.x, dy = y - m.y, d = Math.hypot(dx, dy);
+    if (d <= m.def.radius + 0.12 && i < n) return false; // reached the body first (from behind / the side)
+    if (d > reach || d < AEGIS.shieldR - AEGIS.band) continue;
+    const a = Math.atan2(dy, dx) - m.spiralAng;
+    if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) <= AEGIS.arc) return true;
+  }
+  return false;
+}
+
 /** Stops any sound the monster is still making (call whenever it leaves the world). */
 export function silence(m: Monster) {
   m.stopSound?.();
@@ -238,7 +280,15 @@ export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
   const x = m.x, y = m.y + bob;
 
   // telegraphs
-  if (m.state === 'windup' && m.kind !== 'spitter' && m.kind !== 'thornback') {
+  if (m.state === 'windup' && m.kind === 'aegis') {
+    // slam area: fills in as it raises the shield
+    const k = 1 - m.t / def.windup, R = def.attackRange;
+    ctx.fillStyle = `rgba(150,200,255,${0.08 + 0.17 * k})`;
+    ctx.beginPath(); ctx.arc(m.x, m.y, R * k, 0, 7); ctx.fill();
+    ctx.strokeStyle = `rgba(190,230,255,${0.4 + 0.5 * k})`; ctx.lineWidth = 0.06;
+    ctx.beginPath(); ctx.arc(m.x, m.y, R, 0, 7); ctx.stroke();
+  }
+  if (m.state === 'windup' && m.kind !== 'spitter' && m.kind !== 'thornback' && m.kind !== 'aegis') {
     const k = 1 - m.t / def.windup;
     const a = Math.atan2(m.lockY, m.lockX);
     ctx.fillStyle = `rgba(255,40,40,${0.15 + 0.35 * k})`;
@@ -468,6 +518,54 @@ export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
     dot(hp, r * 0.3, flash ? '#fff' : '#3d4a26');
     ctx.strokeStyle = outline; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.arc(hp[0], hp[1], r * 0.3, 0, 7); ctx.stroke();
     eyes(r * 0.95, r * 0.12, r * 0.06, angry ? '#ff3030' : '#e8ff6a');
+  } else if (m.kind === 'aegis') {
+    const k = m.state === 'windup' ? 1 - m.t / def.windup : 0;
+    const A = AEGIS.arc, R = AEGIS.shieldR;
+    // stubby legs
+    ctx.strokeStyle = flash ? '#fff' : '#2f3740'; ctx.lineWidth = 0.1; ctx.lineCap = 'round';
+    for (const sd of [-1, 1]) {
+      const st = Math.sin(m.wobble * 3 + sd) * r * 0.15;
+      ctx.beginPath(); ctx.moveTo(...P(-r * 0.2, r * 0.45 * sd)); ctx.lineTo(...P(-r * 0.2 + st, r * 0.9 * sd)); ctx.stroke();
+    }
+    // tattered cloak over a hunched, armoured body
+    ctx.fillStyle = flash ? '#fff' : '#2b3138';
+    ctx.beginPath(); ctx.moveTo(...P(-r * 1.15, 0));
+    ctx.lineTo(...P(-r * 0.3, r * 0.95)); ctx.lineTo(...P(-r * 0.75, r * 0.45)); ctx.lineTo(...P(-r * 0.95, r * 0.2));
+    ctx.lineTo(...P(-r * 0.95, -r * 0.2)); ctx.lineTo(...P(-r * 0.75, -r * 0.45)); ctx.lineTo(...P(-r * 0.3, -r * 0.95));
+    ctx.closePath(); ctx.fill();
+    const g = ctx.createRadialGradient(bx - r * 0.3, y - r * 0.35, r * 0.1, bx, y, r);
+    g.addColorStop(0, flash ? '#fff' : shade(def.color, 35)); g.addColorStop(1, color);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(bx, y, r * 0.8, r * 0.9, ang, 0, 7); ctx.fill();
+    ctx.strokeStyle = outline; ctx.lineWidth = 0.04; ctx.stroke();
+    // rivets on the breastplate
+    for (const sd of [-1, 1]) for (const f of [-0.35, 0.05]) dot(P(r * f, r * 0.45 * sd), 0.03, '#c9d3dc');
+    // hooded head, glowing eyes peeking over the shield
+    const hp = P(r * 0.15, 0);
+    dot(hp, r * 0.42, flash ? '#fff' : '#3a434c');
+    ctx.strokeStyle = outline; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.arc(hp[0], hp[1], r * 0.42, 0, 7); ctx.stroke();
+    eyes(r * 0.38, r * 0.16, r * 0.075, angry ? '#ff3030' : '#9fe0ff');
+    // the shield: a thick stone arc with glowing runes, raised higher (brighter) before a slam
+    const sa = m.spiralAng, lift = 1 + 0.12 * k;
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.3;
+    ctx.beginPath(); ctx.arc(m.x, m.y + 0.06, R * lift, sa - A, sa + A); ctx.stroke();
+    ctx.strokeStyle = flash ? '#fff' : '#7f8b97'; ctx.lineWidth = 0.24;
+    ctx.beginPath(); ctx.arc(m.x, y, R * lift, sa - A, sa + A); ctx.stroke();
+    ctx.strokeStyle = flash ? '#fff' : '#a9b5c1'; ctx.lineWidth = 0.07;
+    ctx.beginPath(); ctx.arc(m.x, y, R * lift + 0.09, sa - A, sa + A); ctx.stroke();
+    ctx.strokeStyle = '#3c444d'; ctx.lineWidth = 0.03;
+    ctx.beginPath(); ctx.arc(m.x, y, R * lift - 0.12, sa - A, sa + A); ctx.stroke();
+    // rim studs at the ends
+    for (const sd of [-1, 1]) { const ea = sa + A * sd; dot([m.x + Math.cos(ea) * R * lift, y + Math.sin(ea) * R * lift], 0.09, '#59636d'); }
+    // runes
+    const glow = 0.55 + 0.25 * Math.sin(now * 3 + m.id) + 0.4 * k;
+    ctx.globalAlpha = Math.min(1, glow);
+    for (let i = -2; i <= 2; i++) {
+      const ra = sa + i * A * 0.38, cx = m.x + Math.cos(ra) * R * lift, cy = y + Math.sin(ra) * R * lift;
+      ctx.globalAlpha = Math.min(1, glow) * 0.35; dot([cx, cy], 0.11, '#9fe0ff');
+      ctx.globalAlpha = Math.min(1, glow); dot([cx, cy], 0.045, '#e6f8ff');
+    }
+    ctx.globalAlpha = 1;
   } else if (m.kind === 'bomber') {
     const fuse = m.state === 'fuse', k = fuse ? 1 - m.t / def.windup : 0;
     // hot glow while the fuse burns
