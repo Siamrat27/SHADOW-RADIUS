@@ -22,7 +22,7 @@ export interface Player extends PlayerStats {
   /** Overheat: 0..1 from holding fire. */ heat: number;
   /** Lancer: volleys fired (every Nth is a lance). */ shotN: number;
   /** Dashes ready (Double Dash holds 2); where the current dash started; monsters a Phase Dash already hit. */
-  dashStock: number; dashX0: number; dashY0: number; dashHits: Set<number>;
+  dashStock: number; /** Full length of the current dash recharge (for the meters). */ dashCdMax: number; dashX0: number; dashY0: number; dashHits: Set<number>;
   /** Barrier: blocks ready and time to the next one. */ barrierStock: number; barrierCd: number;
   /** Second Wind: the stage it was used on (once per stage). */ windStage: number;
   leechN: number; flareCd: number; searCd: number; orbitAng: number;
@@ -50,7 +50,7 @@ export function createPlayer(): Player {
     bulletSpeed: PLAYER_BASE.bulletSpeed, bulletRange: PLAYER_BASE.bulletRange, vision: PLAYER_BASE.vision,
     dashCooldown: PLAYER_BASE.dashCooldown, dashDist: PLAYER_BASE.dashDist, multishot: PLAYER_BASE.multishot, pierce: PLAYER_BASE.pierce,
     crit: 0, poison: 0, burn: 0, frost: 0, chain: 0, ...PERK_ZERO,
-    heat: 0, shotN: 0, dashStock: 1, dashX0: 0, dashY0: 0, dashHits: new Set(), barrierStock: 0, barrierCd: 0, windStage: 0,
+    heat: 0, shotN: 0, dashStock: 1, dashCdMax: 1, dashX0: 0, dashY0: 0, dashHits: new Set(), barrierStock: 0, barrierCd: 0, windStage: 0,
     leechN: 0, flareCd: 3, searCd: 0, orbitAng: 0, droneCd: 1, droneX: START.x, droneY: START.y, famCd: 1, famAng: 0,
     iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, curseT: 0, rootT: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
     aimX: 1, aimY: 0,
@@ -71,7 +71,9 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   const ml = Math.hypot(axis.x, axis.y);
   // dashes recharge one at a time (Double Dash holds two)
   const maxDash = p.doubleDash ? 2 : 1;
-  if (p.dashStock < maxDash) { p.dashCd -= dt; if (p.dashCd <= 0) { p.dashStock++; if (p.dashStock < maxDash) p.dashCd += p.dashCooldown; } }
+  // the first charge takes the normal cooldown; the spare one (Double Dash) takes reserveMult × as long
+  const dashTime = (stock: number) => p.dashCooldown * (stock >= 1 ? PERKS.doubleDash.reserveMult : 1);
+  if (p.dashStock < maxDash) { p.dashCd -= dt; if (p.dashCd <= 0) { p.dashStock++; if (p.dashStock < maxDash) { p.dashCdMax = dashTime(p.dashStock); p.dashCd += p.dashCdMax; } } }
   else p.dashCd = 0;
   p.iframes -= dt; p.fireCd -= dt; p.skillCd -= dt; p.shieldT -= dt; p.hasteT -= dt; p.curseT -= dt; p.rootT -= dt;
   const cursed = p.curseT > 0, rooted = p.rootT > 0;
@@ -85,7 +87,10 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   if (dashPressed && (cursed || rooted)) blocked(cursed ? 'CURSED' : 'ROOTED');
   else if (dashPressed && p.dashStock > 0 && p.kbT <= 0) {
     const dx = mx || my ? mx : p.aimX, dy = mx || my ? my : p.aimY;
-    if (p.dashStock === maxDash) p.dashCd = p.dashCooldown;
+    if (p.dashStock === maxDash) { p.dashCdMax = dashTime(p.dashStock - 1); p.dashCd = p.dashCdMax; }
+    else if (p.dashCd > p.dashCooldown) { // used the spare too: the charge now refilling is the first one
+      p.dashCd -= p.dashCdMax - p.dashCooldown; p.dashCdMax = p.dashCooldown;
+    }
     p.dashStock--;
     p.dashX0 = p.x; p.dashY0 = p.y; p.dashHits.clear();
     audio.sfx('dash');
@@ -222,7 +227,7 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player) {
   // dash cooldown ring
   if (p.dashCd > 0) {
     ctx.strokeStyle = 'rgba(120,200,255,0.5)'; ctx.lineWidth = 0.06;
-    ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - p.dashCd / p.dashCooldown)); ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - p.dashCd / p.dashCdMax)); ctx.stroke();
   }
   if (p.doubleDash && p.dashStock > 0) { // Double Dash: a pip per dash ready
     ctx.fillStyle = '#8fd8ff';

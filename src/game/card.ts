@@ -191,7 +191,7 @@ const DEFS: CardDef[] = [
   lvl('phasedash', 'Phase Dash', 'mobility', (k) => `Dash ทะลุศัตรูแล้วทำดาเมจ${k > 1 ? ' · +2 Lv' : ''}`, 'phaseDash', (l) => `${PERKS.phase.mult * l}× ATK`),
   lvl('frosttrail', 'Frost Trail', 'mobility', () => 'Dash ทิ้งทางน้ำแข็งที่ทำให้ศัตรูช้าลง', 'frostTrail'),
   lvl('afterimage', 'Afterimage', 'mobility', () => 'Dash แล้วทิ้งเงาล่อให้มอนสเตอร์ไล่ตามแทนคุณ', 'afterimage'),
-  lvl('doubledash', 'Double Dash', 'mobility', () => 'Dash ได้ 2 ครั้งติดกัน', 'doubleDash'),
+  lvl('doubledash', 'Double Dash', 'mobility', () => `Dash ได้ 2 ครั้งติดกัน (Dash สำรองฟื้นช้ากว่าปกติ ×${PERKS.doubleDash.reserveMult})`, 'doubleDash'),
   // ---------------------------------------------------------------- survival
   lvl('barrier', 'Barrier', 'survival', (k) => `โล่กันการโดนตี 1 ครั้ง ฟื้นเองเรื่อยๆ${k > 1 ? ' (ฟื้นเร็วขึ้น)' : ''}`, 'barrier', (l) => `ฟื้นทุก ${PERKS.barrier.recharge[l - 1]} วิ`),
   lvl('thorns', 'Thorns', 'survival', (k) => `โดนตีแล้วยิงหนามออกรอบตัว${k > 1 ? ' · +2 Lv' : ''}`, 'thorns', (l) => `${PERKS.thorns.count + PERKS.thorns.per * (l - 1)} หนาม`),

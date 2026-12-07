@@ -52,7 +52,8 @@ export const PERKS = {
   phase: { mult: 2 }, // × level
   frostTrail: { life: 2.5, r: 0.75, slow: 0.5 },
   afterimage: { life: 1.2 },
-  barrier: { recharge: [20, 14] },
+  doubleDash: { reserveMult: 1.5 }, // the spare dash recharges this much slower than a normal dash
+  barrier: { recharge: [30, 21] },
   secondWind: 0.3,
   thorns: { count: 8, per: 4, mult: 0.8, range: 5 },
   leech: { kills: [25, 15] },

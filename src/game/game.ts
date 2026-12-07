@@ -1461,7 +1461,7 @@ export class Game implements World {
     panel(ctx, pad - 8, by - 8, 302, 60);
     const ready = p.dashCd <= 0;
     ctx.fillStyle = ready ? '#2a6fb0' : '#1b2633'; ctx.fillRect(pad, by, 44, 44);
-    if (!ready) { ctx.fillStyle = '#2a6fb0'; const f = 1 - p.dashCd / p.dashCooldown; ctx.fillRect(pad, by + 44 * (1 - f), 44, 44 * f); }
+    if (!ready) { ctx.fillStyle = '#2a6fb0'; const f = 1 - p.dashCd / p.dashCdMax; ctx.fillRect(pad, by + 44 * (1 - f), 44, 44 * f); }
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 10px system-ui, sans-serif';
     ctx.fillText('SHIFT/R', pad + 22, by + 15);
     ctx.font = 'bold 12px system-ui, sans-serif';
