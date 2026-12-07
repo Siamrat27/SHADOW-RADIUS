@@ -253,7 +253,8 @@ export function separate(w: World) {
     if (a.hidden || a.kind === 'soul') continue; // Luna merged into the eclipse core; souls orbit freely
     for (let j = i + 1; j < ms.length; j++) {
       const b = ms[j];
-      if (b.kind === 'soul') continue;
+      if (b.kind === 'soul' || b.hidden) continue;
+      if (a.state === 'nova' || b.state === 'nova') continue; // the twins merging for Supernova pass through each other
       const dx = b.x - a.x, dy = b.y - a.y;
       const r = a.def.radius + b.def.radius;
       if (Math.abs(dx) > r || Math.abs(dy) > r) continue;

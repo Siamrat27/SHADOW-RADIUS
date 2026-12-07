@@ -85,11 +85,12 @@ export function startSupernova(w: World, sol: Monster): boolean {
 function updateNova(w: World, sol: Monster, dt: number) {
   const nv = sol.nova!, luna = sol.partner, p = w.p;
   nv.t -= dt;
-  // Luna flies into Sol, then they're one
+  sol.x = clamp(sol.x, 2, MAP_SIZE - 2); sol.y = clamp(sol.y, 2, MAP_SIZE - 2);
+  // Luna flies into Sol, then they're one (snaps in once the gather time is up, whatever happens)
   if (luna && !luna.hidden) {
     const dx = sol.x - luna.x, dy = sol.y - luna.y, d = Math.hypot(dx, dy);
     const step = Math.max(d / Math.max(0.05, nv.t - N.time), 10) * dt;
-    if (d <= step + 0.05) {
+    if (d <= step + 0.05 || nv.t <= N.time) {
       luna.hidden = true; luna.x = sol.x; luna.y = sol.y;
       for (let i = 0; i < 50; i++) w.burst(sol.x, sol.y, i % 2 ? GOLD : SILVER, 1);
       fxRing(w.fx, sol.x, sol.y, 6, '#ffffff', 0.5, 0.3);
