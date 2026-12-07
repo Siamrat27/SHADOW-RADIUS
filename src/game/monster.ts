@@ -31,7 +31,7 @@ export interface Monster {
   /** Twin Ward (on Sol): 0 = off, 1 = Sol shielded, 2 = Luna shielded; time left and how long this one lasts. */
   ward: number; wardT: number; wardMax: number;
   /** Supernova (on Sol): time left in it, time to the next volley, volleys fired, and the live rays. */
-  nova: { t: number; next: number; vol: number; base: number; rays: { a: number; t: number; hit: boolean }[] } | null;
+  nova: { t: number; next: number; vol: number; pvx: number; pvy: number; plx: number; ply: number; rays: { a: number; t: number; hit: boolean }[] } | null;
   marks: { x: number; y: number; t: number }[];
   // Lantern Wraith: chain hold time left, light restored (Last Light) time left, damage toward the next relight
   chainT: number; flareT: number; flareDmg: number; lastHp: number; snuffT: number;

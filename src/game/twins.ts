@@ -71,7 +71,7 @@ function updateWard(w: World, sol: Monster, dt: number) {
 export function startSupernova(w: World, sol: Monster): boolean {
   if (sol.state === 'nova') return false;
   sol.hp = 1; sol.state = 'nova'; sol.ward = 0; sol.vuln = 0; sol.enraged = true;
-  sol.nova = { t: N.gather + N.time, next: N.gather, vol: 0, base: Math.random() * Math.PI * 2, rays: [] };
+  sol.nova = { t: N.gather + N.time, next: N.gather, vol: 0, pvx: 0, pvy: 0, plx: NaN, ply: NaN, rays: [] };
   const luna = sol.partner;
   if (luna) { luna.state = 'nova'; luna.marks.length = 0; luna.novaWarn = 0; }
   w.banner = { text: 'SUPERNOVA', sub: '', color: '#fff3c0', life: 2.5 };
@@ -97,13 +97,29 @@ function updateNova(w: World, sol: Monster, dt: number) {
       w.shake = 0.6; audio.sfx('boom');
     } else { luna.x += (dx / d) * step; luna.y += (dy / d) * step; }
   }
-  // rapid-fire rays in random directions; now and then one is aimed straight at you
+  // track where the player is heading (smoothed, capped so a dash doesn't fling the aim)
+  if (dt > 0 && Number.isFinite(nv.plx)) {
+    const k = Math.min(1, dt * 6);
+    nv.pvx += ((p.x - nv.plx) / dt - nv.pvx) * k; nv.pvy += ((p.y - nv.ply) / dt - nv.pvy) * k;
+    const s = Math.hypot(nv.pvx, nv.pvy);
+    if (s > 7) { nv.pvx *= 7 / s; nv.pvy *= 7 / s; }
+  }
+  nv.plx = p.x; nv.ply = p.y;
+  // rapid-fire rays in random directions; now and then one is aimed straight at you, another cuts you off
   nv.next -= dt;
   while (nv.next <= 0 && nv.t > N.warn + N.fire) {
     nv.next += N.every;
-    const aimed = Math.random() < N.aimChance ? 0 : -1;
+    const aimed = Math.random() < N.aimChance ? 0 : -1, lead = Math.random() < N.leadChance ? 1 : -1;
     for (let i = 0; i < N.per; i++) {
-      const a = i === aimed ? Math.atan2(p.y - sol.y, p.x - sol.x) : Math.random() * Math.PI * 2;
+      let a = Math.random() * Math.PI * 2;
+      if (i === aimed) a = Math.atan2(p.y - sol.y, p.x - sol.x);
+      else if (i === lead) {
+        const f = N.warn * rand(N.leadMin, N.leadMax);
+        let ax = nv.pvx * f, ay = nv.pvy * f;
+        const d = Math.hypot(ax, ay);
+        if (d > N.leadMaxDist) { ax *= N.leadMaxDist / d; ay *= N.leadMaxDist / d; }
+        a = Math.atan2(p.y + ay - sol.y, p.x + ax - sol.x);
+      }
       nv.rays.push({ a, t: N.warn + N.fire, hit: false });
     }
     nv.vol++;
