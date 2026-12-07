@@ -8,7 +8,7 @@ import { MAP_SIZE, REAPER } from './config';
 import { bossAtk } from './boss';
 import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
-import { fxDecal, fxFlash, fxGhost, fxRing, fxSlash } from './bossfx';
+import { PAL, fxDecal, fxExplode, fxFlash, fxGather, fxGhost, fxLight, fxPunch, fxRing, fxSlash, fxV } from './bossfx';
 
 const TEAL = '#6ff0e0', BLOOD = '#ff2a4a';
 
@@ -19,10 +19,24 @@ function startSweep(m: Monster, nx: number, ny: number, windup: number) {
   m.faceX = nx; m.faceY = ny;
 }
 
-function smoke(w: World, x: number, y: number, n: number) {
+/** A burst of grave-mist with soul-light in it. */
+function smoke(w: World, x: number, y: number, n: number, hot = false) {
+  const pal = hot ? PAL.blood : PAL.soul;
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = rand(0.5, 3);
-    w.particles.push({ x: x + rand(-0.4, 0.4), y: y + rand(-0.4, 0.4), vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.5, life: 0.6, max: 0.6, color: i % 3 ? '#20302f' : '#6ff0e0', size: 0.22 });
+    if (i % 3) fxV(w.fx, 'smoke', x + rand(-0.4, 0.4), y + rand(-0.4, 0.4), { vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.5, life: rand(0.8, 1.3), size: rand(0.35, 0.6), grow: 0.8, drag: 2.5, pal });
+    else fxV(w.fx, 'glow', x, y, { vx: Math.cos(a) * v * 1.5, vy: Math.sin(a) * v * 1.5 - 0.8, life: rand(0.4, 0.7), size: rand(0.2, 0.4), grow: -0.3, drag: 2, pal });
+  }
+}
+
+/** Mist pooling at its hem and soul-fire streaming from its eyes (visual only). */
+function reaperAmbience(w: World, m: Monster) {
+  if (m.veiled || m.state === 'fade') return;
+  const r = m.def.radius, pal = m.enraged ? PAL.blood : PAL.soul;
+  if (Math.random() < 0.35) fxV(w.fx, 'smoke', m.x + rand(-r, r), m.y + r * rand(0.4, 0.9), { vx: rand(-0.6, 0.6), vy: rand(-0.2, 0.1), life: rand(1, 1.6), size: rand(0.35, 0.55), grow: 0.4, drag: 1, pal });
+  if (Math.random() < 0.5) {
+    const sx = m.x + m.faceX * r * 0.43, sy = m.y + m.faceY * r * 0.43 - r * 0.2;
+    for (const s2 of [-1, 1]) fxV(w.fx, 'glow', sx + r * 0.11 * s2, sy - r * 0.05, { vx: -m.faceX * 1.2 + rand(-0.2, 0.2), vy: -m.faceY * 1.2 - rand(0.6, 1.2), life: rand(0.3, 0.5), size: rand(0.1, 0.17), grow: -0.2, drag: 1, pal });
   }
 }
 
@@ -33,13 +47,20 @@ export function updateReaper(w: World, m: Monster, dt: number) {
   const nx = dx / dist, ny = dy / dist;
   const atk = bossAtk(m, w.stage);
   m.atkCd -= dt; m.stepCd -= dt; m.veilCd -= dt; m.wobble += dt * 2;
+  reaperAmbience(w, m);
 
   // ---- Skill 3: Veil — invulnerable while invisible; bullets wear the Veil down instead (game.ts)
   if (m.veiled) {
     if (m.veilLeft <= 0) {
       m.veiled = false;
       m.veilCd = R.veil.cooldown;
-      smoke(w, m.x, m.y, 30);
+      smoke(w, m.x, m.y, 30, m.enraged);
+      for (let i = 0; i < 26; i++) { // the veil shatters like glass
+        const a = Math.random() * Math.PI * 2, v = rand(4, 9);
+        fxV(w.fx, 'shard', m.x + Math.cos(a) * def.radius, m.y + Math.sin(a) * def.radius, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 0, life: rand(0.5, 0.9), size: rand(0.1, 0.2), drag: 3, vr: rand(-14, 14), pal: m.enraged ? PAL.blood : PAL.soul });
+      }
+      fxLight(w.fx, m.x, m.y, 6, TEAL, 0.6, 0.6);
+      fxPunch(w.fx, 0.45);
       fxRing(w.fx, m.x, m.y, 5, TEAL, 0.55, 0.25);
       fxRing(w.fx, m.x, m.y, 2.6, '#ffffff', 0.35, 0.12);
       fxFlash(w.fx, TEAL, 0.25);
@@ -50,7 +71,8 @@ export function updateReaper(w: World, m: Monster, dt: number) {
   if (!m.veiled && m.veilCd <= 0 && m.state === 'chase') {
     m.veiled = true;
     m.veilLeft = m.maxHp * R.veil.breakFrac;
-    smoke(w, m.x, m.y, 30);
+    smoke(w, m.x, m.y, 30, m.enraged);
+    for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, d = rand(2, 3.5); fxV(w.fx, 'streak', m.x + Math.cos(a) * d, m.y + Math.sin(a) * d, { vx: -Math.cos(a) * d * 3, vy: -Math.sin(a) * d * 3, life: 0.3, size: 0.07, drag: 0, pal: m.enraged ? PAL.blood : PAL.soul }); } // the dark folds in on it
     fxRing(w.fx, m.x, m.y, 4, m.enraged ? BLOOD : TEAL, 0.7, 0.3);
     fxGhost(w.fx, m.x, m.y, def.radius * 1.4, m.enraged ? BLOOD : TEAL, 0.6);
     fxDecal(w.fx, m.x, m.y, 2.2, 'scorch', 'rgba(0,20,18,0.8)', 4);
@@ -75,8 +97,9 @@ export function updateReaper(w: World, m: Monster, dt: number) {
     }
     case 'fade': {
       m.t -= dt;
+      fxGather(w.fx, m.x, m.y, def.radius * 2, m.enraged ? 'blood' : 'soul', 3);
       if (m.t <= 0) {
-        smoke(w, m.x, m.y, 16);
+        smoke(w, m.x, m.y, 16, m.enraged);
         const col = m.enraged ? BLOOD : TEAL;
         fxGhost(w.fx, m.x, m.y, def.radius * 1.3, col, 0.5);
         fxDecal(w.fx, m.x, m.y, 1.8, 'scorch', 'rgba(0,20,18,0.8)', 3);
@@ -84,7 +107,10 @@ export function updateReaper(w: World, m: Monster, dt: number) {
         const r = def.radius;
         m.x = clamp(p.x - p.aimX * R.step.behind, r, MAP_SIZE - r);
         m.y = clamp(p.y - p.aimY * R.step.behind, r, MAP_SIZE - r);
-        smoke(w, m.x, m.y, 16);
+        smoke(w, m.x, m.y, 16, m.enraged);
+        fxExplode(w.fx, m.x, m.y, 1.2, m.enraged ? 'blood' : 'soul', { smoke: 6, sparks: 18, up: 0 });
+        for (let i = 0; i < 10; i++) fxV(w.fx, 'glow', m.x + rand(-0.25, 0.25), m.y + rand(-1.8, 0.6), { vx: rand(-0.4, 0.4), vy: rand(-0.4, 0.4), life: rand(0.3, 0.5), size: rand(0.3, 0.5), grow: -0.6, drag: 3, pal: m.enraged ? PAL.blood : PAL.soul }); // a vertical rift
+        fxPunch(w.fx, 0.35);
         // tear in the dark where it steps out
         fxRing(w.fx, m.x, m.y, 3.2, col, 0.45, 0.28);
         fxRing(w.fx, m.x, m.y, 1.6, '#ffffff', 0.3, 0.1);
@@ -107,10 +133,14 @@ export function updateReaper(w: World, m: Monster, dt: number) {
           w.hurtPlayer(Math.round(atk * S.mult), m.x, m.y, false);
         }
         const a0 = Math.atan2(m.lockY, m.lockX);
-        for (let i = 0; i < 26; i++) {
-          const a = a0 - Math.PI / 2 + (i / 25) * Math.PI, rr = rand(1.5, S.radius);
-          w.particles.push({ x: m.x + Math.cos(a) * rr, y: m.y + Math.sin(a) * rr, vx: -Math.sin(a) * 4, vy: Math.cos(a) * 4, life: 0.3, max: 0.3, color: m.enraged ? '#ff5a7a' : '#9ff8ec', size: 0.14 });
+        const pal = m.enraged ? PAL.blood : PAL.soul;
+        for (let i = 0; i < 40; i++) { // soul-fire torn off along the blade's path
+          const a = a0 - Math.PI / 2 + (i / 39) * Math.PI, rr = rand(1.5, S.radius);
+          if (i % 2) fxV(w.fx, 'glow', m.x + Math.cos(a) * rr, m.y + Math.sin(a) * rr, { vx: -Math.sin(a) * 5, vy: Math.cos(a) * 5, life: rand(0.3, 0.5), size: rand(0.25, 0.45), grow: -0.5, drag: 3, pal });
+          else fxV(w.fx, 'streak', m.x + Math.cos(a) * S.radius, m.y + Math.sin(a) * S.radius, { vx: Math.cos(a) * rand(4, 9) - Math.sin(a) * 4, vy: Math.sin(a) * rand(4, 9) + Math.cos(a) * 4, life: rand(0.2, 0.4), size: 0.06, drag: 3, pal });
         }
+        for (let i = 0; i < 3; i++) { const a = a0 - Math.PI / 3 + i * Math.PI / 3; fxLight(w.fx, m.x + Math.cos(a) * S.radius * 0.6, m.y + Math.sin(a) * S.radius * 0.6, 3.5, m.enraged ? BLOOD : TEAL, 0.35, 0.45); }
+        fxPunch(w.fx, 0.35);
         const col = m.enraged ? BLOOD : TEAL;
         fxSlash(w.fx, m.x, m.y, a0, S.radius * 0.97, Math.PI, col, 0.34, 1.0);
         fxSlash(w.fx, m.x, m.y, a0, S.radius * 0.7, Math.PI, '#ffffff', 0.26, 0.45);

@@ -11,7 +11,7 @@ import { MAP_SIZE, TWINS } from './config';
 import { bossAtk } from './boss';
 import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
-import { fxDecal, fxFlash, fxGhost, fxRing, fxSlash } from './bossfx';
+import { PAL, fxDecal, fxExplode, fxFlash, fxGather, fxGhost, fxLight, fxPunch, fxRing, fxSlash, fxV } from './bossfx';
 
 const E = TWINS.eclipse, W = TWINS.ward, F = TWINS.bloodlust, N = TWINS.supernova;
 const GOLD = '#ffc24a', SILVER = '#cfc8ff', WARD = '#8ff4ff';
@@ -92,7 +92,9 @@ function updateNova(w: World, sol: Monster, dt: number) {
     const step = Math.max(d / Math.max(0.05, nv.t - N.time), 10) * dt;
     if (d <= step + 0.05 || nv.t <= N.time) {
       luna.hidden = true; luna.x = sol.x; luna.y = sol.y;
-      for (let i = 0; i < 50; i++) w.burst(sol.x, sol.y, i % 2 ? GOLD : SILVER, 1);
+      fxExplode(w.fx, sol.x, sol.y, 1.8, 'holy', { smoke: 4, sparks: 30, up: 0 });
+      fxExplode(w.fx, sol.x, sol.y, 1.2, 'ice', { smoke: 0, ring: false, up: 0 });
+      fxPunch(w.fx, 0.6);
       fxRing(w.fx, sol.x, sol.y, 6, '#ffffff', 0.5, 0.3);
       w.shake = 0.6; audio.sfx('boom');
     } else { luna.x += (dx / d) * step; luna.y += (dy / d) * step; }
@@ -129,7 +131,12 @@ function updateNova(w: World, sol: Monster, dt: number) {
   for (const r of nv.rays) {
     const was = r.t;
     r.t -= dt;
-    if (was > N.fire && r.t <= N.fire) { fxRing(w.fx, sol.x, sol.y, 3, '#ffffff', 0.25, 0.15); audio.sfx('rail', 0.08); }
+    if (was > N.fire && r.t <= N.fire) {
+      fxRing(w.fx, sol.x, sol.y, 3, '#ffffff', 0.25, 0.15); audio.sfx('rail', 0.08);
+      const c = Math.cos(r.a), s2 = Math.sin(r.a);
+      for (let i = 0; i < 10; i++) { const d = Math.random() * N.len; fxV(w.fx, 'streak', sol.x + c * d, sol.y + s2 * d, { vx: c * rand(6, 14) + rand(-2, 2), vy: s2 * rand(6, 14) + rand(-2, 2), life: rand(0.2, 0.4), size: 0.06, drag: 3, pal: PAL.holy }); }
+      for (let d = 2; d < N.len; d += 4) fxLight(w.fx, sol.x + c * d, sol.y + s2 * d, 2.6, '#ffd96a', 0.3, 0.4);
+    }
     if (r.t <= N.fire && r.t > 0 && !r.hit) {
       const dx = p.x - sol.x, dy = p.y - sol.y, c = Math.cos(r.a), s = Math.sin(r.a);
       const along = dx * c + dy * s, perp = Math.abs(-dx * s + dy * c);
@@ -137,16 +144,18 @@ function updateNova(w: World, sol: Monster, dt: number) {
     }
   }
   nv.rays = nv.rays.filter((r) => r.t > 0);
-  if (Math.random() < 0.6) {
+  for (let i = 0; i < 2; i++) { // a corona of solar flares lashing off the merged star
     const a = Math.random() * Math.PI * 2, v = rand(2, 6);
-    w.particles.push({ x: sol.x, y: sol.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.4, max: 0.4, color: Math.random() < 0.5 ? GOLD : '#ffffff', size: 0.14 });
+    fxV(w.fx, 'glow', sol.x + Math.cos(a) * 1.2, sol.y + Math.sin(a) * 1.2, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.3, 0.55), size: rand(0.35, 0.6), grow: -0.6, drag: 3, pal: Math.random() < 0.7 ? PAL.holy : PAL.ice });
   }
+  if (Math.random() < 0.15) fxLight(w.fx, sol.x, sol.y, 7, '#ffd96a', 0.35, 0.45);
   if (nv.t <= 0) {
     // self-destruct: all show, no damage
-    for (let i = 0; i < 160; i++) {
-      const a = Math.random() * Math.PI * 2, v = rand(3, 18);
-      w.particles.push({ x: sol.x, y: sol.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9, max: 0.9, color: i % 3 === 0 ? SILVER : i % 3 === 1 ? GOLD : '#ffffff', size: 0.3 });
-    }
+    fxExplode(w.fx, sol.x, sol.y, 5, 'holy', { debris: 20, smoke: 24, sparks: 80, up: 0.4 });
+    fxExplode(w.fx, sol.x, sol.y, 3, 'ice', { smoke: 0, sparks: 40, up: 0.2 });
+    for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; fxV(w.fx, 'glow', sol.x, sol.y, { vx: Math.cos(a) * 20, vy: Math.sin(a) * 20, life: 0.7, size: 1, grow: 1.5, drag: 2.6, pal: i % 2 ? PAL.holy : PAL.ice }); }
+    fxLight(w.fx, sol.x, sol.y, 24, '#fff6c8', 2, 0.9);
+    fxPunch(w.fx, 1);
     for (const [rad, life, col] of [[22, 1.3, GOLD], [15, 1.0, '#ffffff'], [9, 0.8, SILVER], [28, 1.6, '#ff9a3a']] as [number, number, string][]) fxRing(w.fx, sol.x, sol.y, rad, col, life, 0.6);
     fxDecal(w.fx, sol.x, sol.y, 7, 'scorch', 'rgba(15,6,0,0.9)', 10);
     fxDecal(w.fx, sol.x, sol.y, 8, 'crack', GOLD, 10);
@@ -242,6 +251,7 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
       const dx = mx - m.x, dy = my - m.y, d = Math.hypot(dx, dy);
       if (d > 0.05) { const step = Math.min(d, E.gatherSpeed * dt); m.x += (dx / d) * step; m.y += (dy / d) * step; }
     }
+    fxGather(w.fx, mx, my, 6, 'holy', 2); fxGather(w.fx, mx, my, 6, 'void', 2); // light and dark drawn into one point
     const apart = luna ? Math.hypot(sol.x - luna.x, sol.y - luna.y) : 0;
     if (apart < 0.6 || sol.t <= 0) {
       sol.x = mx; sol.y = my;
@@ -251,7 +261,9 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
       sol.coreMax = sol.coreLeft = Math.max(E.minHits, Math.round(p.fireRate * E.channel * E.hitFrac));
       sol.spiralT = 0.3; sol.novaCd = 0.8; sol.spiralAng = Math.random() * 7;
       w.shake = 0.8;
-      for (let i = 0; i < 50; i++) w.burst(mx, my, i % 2 ? GOLD : SILVER, 1);
+      fxExplode(w.fx, mx, my, 2.2, 'holy', { smoke: 8, sparks: 30, up: 0 });
+      fxExplode(w.fx, mx, my, 1.5, 'void', { smoke: 6, ring: false, up: 0 });
+      fxPunch(w.fx, 0.8);
       fxRing(w.fx, mx, my, 9, GOLD, 0.8, 0.4);
       fxRing(w.fx, mx, my, 6, '#ffffff', 0.5, 0.15);
       fxDecal(w.fx, mx, my, 4, 'crack', GOLD, 8);
@@ -273,10 +285,19 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
       fxRing(w.fx, sol.x, sol.y, 2.6, i2c(sol.spiralAng), 0.3, 0.12);
       audio.sfx('spit', 0.2);
     }
+    if (Math.random() < 0.7) { // the eclipse corona: dark core, burning rim
+      const a = Math.random() * Math.PI * 2;
+      fxV(w.fx, 'glow', sol.x + Math.cos(a) * 1.5, sol.y + Math.sin(a) * 1.5, { vx: Math.cos(a + 1.2) * 3, vy: Math.sin(a + 1.2) * 3, life: 0.45, size: 0.45, grow: -0.6, drag: 2, pal: PAL.holy });
+    }
     if (sol.coreLeft <= 0) {
       // broken in time
       w.banner = { text: 'ECLIPSE BROKEN', sub: '', color: '#7dffb0', life: 2 };
-      for (let i = 0; i < 60; i++) w.burst(sol.x, sol.y, i % 2 ? GOLD : '#fff', 1);
+      for (let i = 0; i < 36; i++) { // the shell shatters
+        const a = Math.random() * Math.PI * 2, v = rand(5, 12);
+        fxV(w.fx, 'shard', sol.x + Math.cos(a) * 1.2, sol.y + Math.sin(a) * 1.2, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.6, 1), size: rand(0.12, 0.25), drag: 2.5, vr: rand(-14, 14), pal: i % 2 ? PAL.holy : PAL.ice });
+      }
+      fxLight(w.fx, sol.x, sol.y, 10, '#7dffb0', 0.8, 0.6);
+      fxPunch(w.fx, 0.7);
       w.shake = 0.6;
       fxFlash(w.fx, '#ffffff', 0.55);
       fxRing(w.fx, sol.x, sol.y, 10, '#7dffb0', 0.8, 0.35);
@@ -288,10 +309,11 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
     } else if (sol.t <= 0) {
       // Eclipse Burst
       w.crushPlayer(Math.ceil(p.maxHp * E.burstFrac));
-      for (let i = 0; i < 120; i++) {
-        const a = Math.random() * Math.PI * 2, v = rand(3, 16);
-        w.particles.push({ x: sol.x, y: sol.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.7, max: 0.7, color: i % 3 ? '#1a0f05' : GOLD, size: 0.3 });
-      }
+      fxExplode(w.fx, sol.x, sol.y, 4.5, 'holy', { debris: 16, smoke: 20, sparks: 70, up: 0.3 });
+      fxExplode(w.fx, sol.x, sol.y, 3, 'void', { smoke: 10, ring: false, up: 0 });
+      for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2; fxV(w.fx, 'glow', sol.x, sol.y, { vx: Math.cos(a) * 18, vy: Math.sin(a) * 18, life: 0.6, size: 0.9, grow: 1.4, drag: 2.6, pal: PAL.holy }); }
+      fxLight(w.fx, sol.x, sol.y, 22, '#ffd96a', 1.6, 0.85);
+      fxPunch(w.fx, 1);
       w.shake = 1.4;
       fxFlash(w.fx, '#ffffff', 1);
       for (const [rad, life, col] of [[18, 1.1, GOLD], [13, 0.9, '#ff4d5e'], [8, 0.7, '#ffffff'], [24, 1.4, SILVER]] as [number, number, string][]) fxRing(w.fx, sol.x, sol.y, rad, col, life, 0.6);
@@ -345,10 +367,13 @@ export function updateSol(w: World, m: Monster, dt: number) {
           w.hurtPlayer(Math.round(atk * S.fang.mult), m.x, m.y, false);
         }
         const a0 = Math.atan2(m.lockY, m.lockX);
-        for (let i = 0; i < 14; i++) {
+        const fp = m.enraged ? PAL.fire : PAL.holy;
+        for (let i = 0; i < 20; i++) {
           const a = a0 + rand(-S.fang.halfAngle, S.fang.halfAngle), rr = rand(def.radius, reach);
-          w.particles.push({ x: m.x + Math.cos(a) * rr, y: m.y + Math.sin(a) * rr, vx: Math.cos(a) * 3, vy: Math.sin(a) * 3, life: 0.25, max: 0.25, color: GOLD, size: 0.13 });
+          if (i % 2) fxV(w.fx, 'glow', m.x + Math.cos(a) * rr, m.y + Math.sin(a) * rr, { vx: Math.cos(a) * 3, vy: Math.sin(a) * 3 - 0.5, life: rand(0.25, 0.4), size: rand(0.25, 0.4), grow: -0.5, drag: 3, pal: fp });
+          else fxV(w.fx, 'streak', m.x + Math.cos(a) * rr, m.y + Math.sin(a) * rr, { vx: Math.cos(a) * rand(5, 10), vy: Math.sin(a) * rand(5, 10), life: 0.3, size: 0.06, drag: 3, pal: fp });
         }
+        fxLight(w.fx, m.x + m.lockX * reach * 0.6, m.y + m.lockY * reach * 0.6, 3, '#ffd96a', 0.3, 0.45);
         const fcol = m.enraged ? '#ff4d5e' : GOLD;
         fxSlash(w.fx, m.x, m.y, a0 + (m.dashLeft === 2 ? -0.15 : 0.15), reach, S.fang.halfAngle * 2, fcol, 0.25, 0.6);
         fxSlash(w.fx, m.x, m.y, a0, reach * 0.72, S.fang.halfAngle * 2, '#fff3c0', 0.2, 0.3);
@@ -363,8 +388,10 @@ export function updateSol(w: World, m: Monster, dt: number) {
       m.t -= dt;
       if (m.t > (m.enraged ? F.lock : 0.25)) { m.lockX = nx; m.lockY = ny; }
       m.faceX = m.lockX; m.faceY = m.lockY;
+      if (m.t > 0) fxGather(w.fx, m.x, m.y, def.radius * 2.2, m.enraged ? 'fire' : 'holy', 2);
       if (m.t <= 0) {
         m.state = 'dash'; m.dashLen = 0; m.dashHit = false; audio.sfx('dash');
+        fxPunch(w.fx, 0.3);
         fxRing(w.fx, m.x, m.y, 3, GOLD, 0.4, 0.25);
         fxFlash(w.fx, GOLD, 0.1);
       }
@@ -377,7 +404,7 @@ export function updateSol(w: World, m: Monster, dt: number) {
         m.dashHit = true;
         w.hurtPlayer(Math.round(atk * S.lunge.mult), m.x, m.y, true);
       }
-      if (Math.random() < 0.8) w.particles.push({ x: m.x, y: m.y, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.3, max: 0.3, color: GOLD, size: 0.16 });
+      for (let i = 0; i < 2; i++) fxV(w.fx, 'glow', m.x + rand(-0.4, 0.4), m.y + rand(-0.4, 0.4), { vx: -m.lockX * 3 + rand(-1, 1), vy: -m.lockY * 3 + rand(-1, 1) - 0.8, life: rand(0.3, 0.5), size: rand(0.4, 0.6), grow: -0.7, drag: 2, pal: m.enraged ? PAL.fire : PAL.holy }); // a comet's tail of sunfire
       fxGhost(w.fx, m.x, m.y, def.radius, m.enraged ? '#ff4d5e' : '#ff9a2a', 0.3);
       if (Math.random() < 0.25) fxDecal(w.fx, m.x + rand(-0.4, 0.4), m.y + rand(-0.4, 0.4), 1.1, 'scorch', 'rgba(40,14,0,0.7)', 3);
       const r = def.radius;
@@ -409,10 +436,9 @@ export function updateLuna(w: World, m: Monster, dt: number) {
   m.marks = m.marks.filter((k) => {
     if (k.t > 0) return true;
     if (Math.hypot(p.x - k.x, p.y - k.y) <= L.rain.radius + PR) w.hurtPlayer(Math.round(atk * L.rain.mult), k.x, k.y, false);
-    for (let i = 0; i < 16; i++) {
-      const a = Math.random() * Math.PI * 2, v = rand(1, 4);
-      w.particles.push({ x: k.x, y: k.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.35, max: 0.35, color: i % 2 ? SILVER : '#7a6cff', size: 0.16 });
-    }
+    for (let i = 0; i < 8; i++) fxV(w.fx, 'glow', k.x + rand(-0.2, 0.2), k.y - rand(1, 5), { vx: 0, vy: 26, life: 0.2, size: 0.4, grow: -0.6, drag: 0, pal: PAL.ice }); // a shaft of moonlight driving down
+    fxExplode(w.fx, k.x, k.y, L.rain.radius * 0.7, 'void', { smoke: 2, sparks: 10, ring: false, up: 0.2 });
+    fxLight(w.fx, k.x, k.y, L.rain.radius * 3, '#a89cff', 0.4, 0.55);
     fxRing(w.fx, k.x, k.y, L.rain.radius * 1.5, SILVER, 0.4, 0.22);
     fxRing(w.fx, k.x, k.y, L.rain.radius * 0.9, '#7a6cff', 0.3, 0.15);
     fxDecal(w.fx, k.x, k.y, L.rain.radius * 0.9, 'crack', '#a89cff', 3);
@@ -439,6 +465,7 @@ export function updateLuna(w: World, m: Monster, dt: number) {
   // Moon Bolt
   if (m.novaWarn > 0) {
     m.novaWarn -= dt;
+    fxGather(w.fx, m.x + nx * def.radius, m.y + ny * def.radius, 1.6, 'ice', 2);
     if (m.novaWarn <= 0) {
       const a0 = Math.atan2(dy, dx);
       for (let i = 0; i < L.bolt.count; i++) shoot(w, m.x + nx * def.radius, m.y + ny * def.radius, a0 + (i - (L.bolt.count - 1) / 2) * L.bolt.spread, L.bolt.speed, Math.max(1, Math.round(atk * L.bolt.mult)), L.bolt.radius, SILVER, L.bolt.maxDist);
