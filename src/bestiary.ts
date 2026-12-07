@@ -57,7 +57,7 @@ export const BOSSES: Entry[] = [
   ]),
   mk('reaper', [
     { name: 'Reaper Sweep', desc: 'ฟันเคียวกวาดวงกว้าง' },
-    { name: 'Shadow Step', desc: 'หายตัวไปโผล่ข้างหลังคุณ' },
+    { name: 'Shadow Step', desc: 'หายตัวไปโผล่ตรงไหนก็ได้รอบตัวคุณ แล้วฟันทันที' },
     { name: 'Veil', desc: 'ล่องหนและไม่รับดาเมจ' },
     { name: 'Bloodlust', desc: 'คลั่งเมื่อใกล้ตาย' },
   ]),

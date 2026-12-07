@@ -1,6 +1,6 @@
 // Stage 3 boss — Hollow Reaper.
 //   Skill 1 Reaper Sweep: huge half-circle scythe swing in front of it.
-//   Skill 2 Shadow Step: fades out, reappears behind the player and sweeps at once.
+//   Skill 2 Shadow Step: fades out, reappears at a random spot around the player and sweeps at once.
 //   Skill 3 Veil: turns invisible (still attacks) until the player deals enough damage to it.
 //   Bloodlust: Shadow Step far more often and moves faster.
 import { audio } from '../audio';
@@ -103,10 +103,16 @@ export function updateReaper(w: World, m: Monster, dt: number) {
         const col = m.enraged ? BLOOD : TEAL;
         fxGhost(w.fx, m.x, m.y, def.radius * 1.3, col, 0.5);
         fxDecal(w.fx, m.x, m.y, 1.8, 'scorch', 'rgba(0,20,18,0.8)', 3);
-        // reappear behind the player: opposite of where they are aiming
+        // reappear somewhere random around the player (a spot inside the map, so it can't be read from the aim)
         const r = def.radius;
-        m.x = clamp(p.x - p.aimX * R.step.behind, r, MAP_SIZE - r);
-        m.y = clamp(p.y - p.aimY * R.step.behind, r, MAP_SIZE - r);
+        let a = Math.random() * Math.PI * 2;
+        for (let i = 0; i < 8; i++) {
+          const qx = p.x + Math.cos(a) * R.step.behind, qy = p.y + Math.sin(a) * R.step.behind;
+          if (qx >= r && qy >= r && qx <= MAP_SIZE - r && qy <= MAP_SIZE - r) break;
+          a = Math.random() * Math.PI * 2;
+        }
+        m.x = clamp(p.x + Math.cos(a) * R.step.behind, r, MAP_SIZE - r);
+        m.y = clamp(p.y + Math.sin(a) * R.step.behind, r, MAP_SIZE - r);
         smoke(w, m.x, m.y, 16, m.enraged);
         fxExplode(w.fx, m.x, m.y, 1.2, m.enraged ? 'blood' : 'soul', { smoke: 6, sparks: 18, up: 0 });
         for (let i = 0; i < 10; i++) fxV(w.fx, 'glow', m.x + rand(-0.25, 0.25), m.y + rand(-1.8, 0.6), { vx: rand(-0.4, 0.4), vy: rand(-0.4, 0.4), life: rand(0.3, 0.5), size: rand(0.3, 0.5), grow: -0.6, drag: 3, pal: m.enraged ? PAL.blood : PAL.soul }); // a vertical rift

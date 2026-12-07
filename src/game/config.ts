@@ -213,7 +213,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Stage 1 boss — Body Size 3x3 (radius 1.5)
   juggernaut: { name: 'Dread Juggernaut', speed: 3, dmg: 5, hp: 150, exp: 50, gauge: 0, skill: 'Cleave / Rampage Dash / Seismic Slam / Bloodlust', radius: 1.5, color: '#5b3a2e', attackRange: 1, windup: 0.6, cooldown: 1.2, boss: true, epithet: 'ป้อมปราการเดินได้ ผู้บดขยี้ทุกสิ่ง' },
   // Stage 2 boss — slow, tanky, hits hard. Body Size ~3x3
-  // Stage 3 boss — fast hunter: scythe sweeps, teleports behind you, turns invisible
+  // Stage 3 boss — fast hunter: scythe sweeps, teleports around you, turns invisible
   reaper: { name: 'Hollow Reaper', speed: 3.2, dmg: 8, hp: 600, exp: 150, gauge: 0, skill: 'Reaper Sweep / Shadow Step / Veil / Bloodlust', radius: 1.2, color: '#1d2b2e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้เก็บเกี่ยววิญญาณจากเงามืด' },
   // Stage 4 boss — Eclipse Twins. One shared HP pool (stored on Sol); hit either twin.
   sol: { name: 'Sol', title: 'Eclipse Twins', epithet: 'สุริยะและจันทรา ผู้กลืนกินแสงสุดท้าย', speed: 3, dmg: 9, hp: 1600, exp: 200, gauge: 0, skill: 'HP ร่วม · Twin Ward / Twin Fang / Solar Lunge / Total Eclipse / Solar Flare / Supernova', radius: 1.2, color: '#c98a1e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
@@ -271,7 +271,7 @@ export const REAPER = {
   // Skill 1: big half-circle scythe sweep in front of it
   // long charge, big radius (was 4.5 tiles / 0.75 s)
   sweep: { radius: 9, mult: 1.0, windup: 1.5, recover: 0.4, cooldown: 1.8, triggerDist: 7 },
-  // Skill 2: fades out, reappears behind the player (opposite where they aim) and sweeps at once
+  // Skill 2: fades out, reappears at a random spot `behind` tiles from the player and sweeps at once
   step: { fade: 0.3, behind: 2.4, windup: 1.5, cooldown: 7, first: 4 },
   // Skill 3: invisible and immune to HP damage until hits totalling breakFrac of its max HP land
   // windup: Sweep / Shadow Step charge while veiled (faster than the visible 1.5 s)

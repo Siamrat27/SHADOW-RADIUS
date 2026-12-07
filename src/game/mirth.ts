@@ -451,7 +451,8 @@ export function hatPos(st: MirthState, sh: Shell, h: Hat): [number, number] {
 function updateShell(w: World, m: Monster, st: MirthState, dt: number, sp: number): boolean {
   const sh = st.shell!, C = MIRTH.shell, R = sh.cur;
   if (sh.phase === 'show' || sh.phase === 'shuffle') {
-    if ((sh.cardT -= dt * sp) <= 0) { sh.cardT = C.cardEvery; throwCards(w, m, st); }
+    // no cards while a Floor Dance runs at the same time (All In): dodging the tiles is enough
+    if (!st.dance && (sh.cardT -= dt * sp) <= 0) { sh.cardT = C.cardEvery; throwCards(w, m, st); }
   }
   for (const h of sh.hats) h.lift = Math.max(0, h.lift - dt * 2.5);
   switch (sh.phase) {
