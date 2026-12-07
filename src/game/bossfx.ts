@@ -36,6 +36,15 @@ export const PAL = {
   candy: ['#ffffff', '#ffd0f0', '#ff6ad0', '#c020a0', '#400a3a'],
 };
 export type PalName = keyof typeof PAL;
+/** Each boss's palette, for shared effects (aura, death). */
+export const BOSS_PAL: Record<string, PalName> = { juggernaut: 'steel', warden: 'void', reaper: 'soul', sol: 'holy', luna: 'ice', wraith: 'ice', pyre: 'fire', mirth: 'candy' };
+const tints = new Map<string, string[]>();
+/** A palette of one colour (projectile wakes keep the shot's own colour so it stays readable). */
+export function tint(color: string): string[] {
+  let t = tints.get(color);
+  if (!t) { t = [color, color, color]; tints.set(color, t); }
+  return t;
+}
 
 export interface FxState {
   rings: Ring[];
@@ -198,15 +207,15 @@ export function drawGroundFx(ctx: CanvasRenderingContext2D, fx: FxState) {
       ctx.globalAlpha = a; ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill();
     } else {
-      ctx.globalAlpha = a;
-      ctx.strokeStyle = 'rgba(8,5,3,0.9)'; ctx.lineWidth = 0.13; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.globalAlpha = a * 0.6;
+      ctx.strokeStyle = 'rgba(20,12,6,0.9)'; ctx.lineWidth = 0.08; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       for (const pts of d.rays) {
         ctx.beginPath(); ctx.moveTo(d.x + pts[0], d.y + pts[1]);
         for (let i = 2; i < pts.length; i += 2) ctx.lineTo(d.x + pts[i], d.y + pts[i + 1]);
         ctx.stroke();
       }
       // glowing magma in the fresh cracks
-      const hot = Math.max(0, (d.life - (d.total - 1.6)) / 1.6);
+      const hot = Math.max(0, (d.life - (d.total - 2.4)) / 2.4);
       if (hot > 0) {
         ctx.strokeStyle = d.color; ctx.lineWidth = 0.05; ctx.globalAlpha = hot;
         for (const pts of d.rays) {
@@ -310,7 +319,7 @@ export function drawAirFx(ctx: CanvasRenderingContext2D, fx: FxState) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const g of fx.ghosts) {
-    ctx.globalAlpha = (g.life / g.total) * 0.45;
+    ctx.globalAlpha = (g.life / g.total) * 0.3;
     ctx.fillStyle = g.color;
     ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, 7); ctx.fill();
   }

@@ -5,7 +5,7 @@ import { drawPyreAir, drawPyreGround } from './pyre';
 import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
 import { audio } from '../audio';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
-import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawLightFx, drawScreenFx, fxFlash, fxRing, updateFx } from './bossfx';
+import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawLightFx, drawScreenFx, fxFlash, fxRing, fxV, tint, updateFx } from './bossfx';
 import { markCardPicked, markEventSeen, markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, dotFrac, rollCards } from './card';
@@ -647,6 +647,7 @@ export class Game implements EventHost, SkillHost {
     this.acids = this.acids.filter((a) => {
       a.x += a.vx * dt; a.y += a.vy * dt; a.dist += Math.hypot(a.vx, a.vy) * dt;
       if (Math.random() < 0.4) this.particles.push({ x: a.x, y: a.y, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.3), life: 0.3, max: 0.3, color: a.color, size: 0.06 });
+      if (this.boss && Math.random() < 0.45) fxV(this.fx, 'glow', a.x, a.y, { vx: a.vx * 0.15, vy: a.vy * 0.15, life: 0.25, size: a.radius * 1.7, grow: -a.radius * 4, drag: 3, pal: tint(a.color) }); // boss shots leave a glowing wake
       if (Math.hypot(a.x - p.x, a.y - p.y) < a.radius + PLAYER_BASE.radius) {
         if (this.hurtPlayer(a.dmg, a.x, a.y, false)) { if (a.curse) this.cursePlayer(WRAITH.curse.time); this.burst(a.x, a.y, a.color, 10); return false; }
       }

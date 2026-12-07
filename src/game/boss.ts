@@ -10,7 +10,7 @@
 import { type TrackName, audio } from '../audio';
 import { BOSS, BossKind, MAP_SIZE, MONSTERS, NIGHTMARE, PYRE, REAPER, RUSH_ROSTER, BOSS_ROSTER, TWINS, WARDEN, WRAITH } from './config';
 import { drawLuna, drawSol, spawnLuna, updateLuna, updateSol } from './twins';
-import { fxDecal, fxFlash, fxGhost, fxIntro, fxRing, fxSlash } from './bossfx';
+import { BOSS_PAL, PAL, fxDecal, fxExplode, fxFlash, fxGather, fxGhost, fxIntro, fxLight, fxPunch, fxRing, fxSlash, fxV } from './bossfx';
 import { drawReaper, updateReaper } from './reaper';
 import { drawWraith, updateWraith, wraithOpeners } from './wraith';
 import { drawPyre, pyreOpeners, updatePyre } from './pyre';
@@ -124,7 +124,12 @@ export function onBossKilled(w: World, m: Monster) {
     for (let i = 0; i < 16; i++) w.burst(w.p.x, w.p.y, '#7dffb0', 1);
   }
   w.gauge = 0;
-  for (let i = 0; i < 80; i++) w.burst(m.x, m.y, i % 2 ? m.def.color : '#ffd27a', 1);
+  for (let i = 0; i < 40; i++) w.burst(m.x, m.y, i % 2 ? m.def.color : '#ffd27a', 1);
+  const pal = BOSS_PAL[m.kind] ?? 'fire'; // it comes apart in its own colours
+  fxExplode(w.fx, m.x, m.y, m.def.radius * 2.2, pal, { debris: 18, smoke: 14, sparks: 50, up: 1 });
+  fxExplode(w.fx, m.x, m.y, m.def.radius * 1.2, 'holy', { smoke: 0, ring: false });
+  fxLight(w.fx, m.x, m.y, 16, PAL[pal][2], 1.6, 0.8);
+  fxPunch(w.fx, 1);
   w.banner = w.rush
     ? (w.stage > RUSH_ROSTER.length
       ? { text: 'BOSS RUSH CLEARED', sub: '', color: '#ffd27a', life: 4 }
@@ -165,7 +170,7 @@ export function updateBoss(w: World, m: Monster, dt: number) {
   else if (m.kind === 'wraith') updateWraith(w, m, dt);
   else if (m.kind === 'pyre') updatePyre(w, m, dt);
   else if (m.kind === 'mirth') updateMirth(w, m, dt);
-  else updateJuggernaut(w, m, dt);
+  else { updateJuggernaut(w, m, dt); juggernautVents(w, m); }
   m.x = clamp(m.x, m.def.radius, MAP_SIZE - m.def.radius);
   m.y = clamp(m.y, m.def.radius, MAP_SIZE - m.def.radius);
 }
@@ -178,14 +183,16 @@ function bossAura(w: World, m: Monster) {
   if (m.hidden || m.veiled) return;
   const [smoke, ember] = AURA[m.kind] ?? ['#222', '#f44'];
   const r = m.def.radius;
-  if (Math.random() < 0.45) {
+  const pal = PAL[BOSS_PAL[m.kind] ?? 'fire'];
+  if (Math.random() < 0.3) {
     const a = Math.random() * Math.PI * 2;
-    w.particles.push({ x: m.x + Math.cos(a) * r * 0.8, y: m.y + Math.sin(a) * r * 0.6, vx: rand(-0.3, 0.3), vy: rand(-1.4, -0.6), life: 0.9, max: 0.9, color: smoke, size: rand(0.18, 0.32) });
+    fxV(w.fx, 'smoke', m.x + Math.cos(a) * r * 0.8, m.y + Math.sin(a) * r * 0.6, { vx: rand(-0.3, 0.3), vy: -rand(0.6, 1.3), life: rand(1, 1.5), size: rand(0.25, 0.4), grow: 0.45, drag: 0.6, pal });
   }
-  if (Math.random() < (m.enraged ? 0.7 : 0.2)) {
+  if (Math.random() < (m.enraged ? 0.8 : 0.3)) {
     const a = Math.random() * Math.PI * 2;
-    w.particles.push({ x: m.x + Math.cos(a) * r, y: m.y + Math.sin(a) * r * 0.7, vx: rand(-0.5, 0.5), vy: rand(-2.6, -1), life: 0.6, max: 0.6, color: m.enraged ? '#ff3a1a' : ember, size: rand(0.06, 0.12) });
+    fxV(w.fx, 'ember', m.x + Math.cos(a) * r, m.y + Math.sin(a) * r * 0.7, { vx: rand(-0.5, 0.5), vy: -rand(1.2, 2.8), life: rand(0.7, 1.2), size: rand(0.03, 0.06), drag: 0.4, pal: m.enraged ? PAL.blood : pal });
   }
+  void smoke; void ember;
 }
 
 export function drawBoss(ctx: CanvasRenderingContext2D, m: Monster) {
@@ -242,10 +249,13 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
         const la = Math.atan2(m.lockY, m.lockX);
         fxSlash(w.fx, m.x, m.y, la, def.radius + C.length * 0.95, C.halfAngle * 2, m.enraged ? '#ff5a3a' : '#ffb070', 0.25, 0.55);
         fxSlash(w.fx, m.x, m.y, la, def.radius + C.length * 0.55, C.halfAngle * 2, '#fff0d8', 0.2, 0.3);
-        for (let i = 0; i < 14; i++) {
+        for (let i = 0; i < 22; i++) { // sparks off the blade, dust kicked up along the arc
           const a = la + rand(-C.halfAngle, C.halfAngle), rr = rand(def.radius, def.radius + C.length);
-          w.burst(m.x + Math.cos(a) * rr, m.y + Math.sin(a) * rr, '#c9a27a', 1);
+          if (i % 2) fxV(w.fx, 'streak', m.x + Math.cos(a) * rr, m.y + Math.sin(a) * rr, { vx: Math.cos(a) * rand(5, 11), vy: Math.sin(a) * rand(5, 11), life: rand(0.2, 0.35), size: 0.06, drag: 3, pal: PAL.steel });
+          else fxV(w.fx, 'smoke', m.x + Math.cos(a) * rr, m.y + Math.sin(a) * rr, { vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.5 - 0.3, life: 0.8, size: 0.3, grow: 0.6, drag: 2, pal: PAL.steel });
         }
+        fxLight(w.fx, m.x + m.lockX * (def.radius + 1), m.y + m.lockY * (def.radius + 1), 3, '#ffb070', 0.3, 0.45);
+        fxPunch(w.fx, 0.2);
       }
       break;
     }
@@ -253,7 +263,8 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
       m.t -= dt;
       if (m.t > 0.25) { m.lockX = nx; m.lockY = ny; m.dashLen = dist + B.rampage.overshoot; }
       m.faceX = m.lockX; m.faceY = m.lockY;
-      if (m.t <= 0) { m.state = 'dash'; m.t = m.dashLen / B.rampage.speed; m.dashHit = false; audio.sfx('dash'); }
+      if (m.t > 0 && Math.random() < 0.5) fxV(w.fx, 'smoke', m.x - m.lockX * def.radius + rand(-0.6, 0.6), m.y - m.lockY * def.radius + rand(-0.6, 0.6), { vx: -m.lockX * 2, vy: -m.lockY * 2 - 0.4, life: 0.7, size: 0.3, grow: 0.6, drag: 2, pal: PAL.steel }); // pawing the ground
+      if (m.t <= 0) { m.state = 'dash'; m.t = m.dashLen / B.rampage.speed; m.dashHit = false; audio.sfx('dash'); fxPunch(w.fx, 0.25); }
       break;
     }
     case 'dash': {
@@ -263,10 +274,15 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
         m.dashHit = true;
         w.hurtPlayer(Math.round(atk * B.rampage.mult), m.x, m.y, true);
       }
-      if (Math.random() < 0.8) w.particles.push({ x: m.x - m.lockX * def.radius, y: m.y - m.lockY * def.radius, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.35, max: 0.35, color: '#8a6a50', size: 0.18 });
+      for (const sd of [-1, 1]) { // dust and gravel thrown off both sides of the charge
+        const bx = m.x - m.lockX * def.radius * 0.6 - m.lockY * sd * def.radius * 0.7, by = m.y - m.lockY * def.radius * 0.6 + m.lockX * sd * def.radius * 0.7;
+        if (Math.random() < 0.7) fxV(w.fx, 'smoke', bx, by, { vx: -m.lockY * sd * 3 - m.lockX, vy: m.lockX * sd * 3 - m.lockY - 0.5, life: rand(0.6, 1), size: rand(0.3, 0.45), grow: 0.8, drag: 2.5, pal: PAL.steel });
+        if (Math.random() < 0.15) fxV(w.fx, 'debris', bx, by, { vx: -m.lockY * sd * rand(2, 4), vy: m.lockX * sd * rand(2, 4), vz: rand(3, 6), life: 1, size: rand(0.07, 0.13), pal: PAL.steel });
+      }
+      if (m.enraged && Math.random() < 0.8) fxV(w.fx, 'glow', m.x - m.lockX * def.radius, m.y - m.lockY * def.radius, { vx: rand(-1, 1), vy: -rand(1, 2.5), life: 0.4, size: 0.5, grow: -0.6, drag: 2, pal: PAL.blood });
       if (Math.random() < 0.6) fxGhost(w.fx, m.x, m.y, def.radius, m.enraged ? '#ff3a1a' : '#a8502a', 0.3);
       const hitWall = m.x <= def.radius || m.y <= def.radius || m.x >= MAP_SIZE - def.radius || m.y >= MAP_SIZE - def.radius;
-      if (hitWall) { w.shake = Math.max(w.shake, 0.3); fxRing(w.fx, m.x, m.y, 3, '#ffb070', 0.35); }
+      if (hitWall) { w.shake = Math.max(w.shake, 0.3); fxRing(w.fx, m.x, m.y, 3, '#ffb070', 0.35); fxExplode(w.fx, m.x + m.lockX * def.radius, m.y + m.lockY * def.radius, 1, 'steel', { debris: 6, smoke: 5 }); fxPunch(w.fx, 0.4); }
       if (m.t <= 0 || hitWall) {
         if (m.enraged) m.dashLeft = Math.max(m.dashLeft, 2); // Bloodlust: never runs out of charges
         m.dashLeft--;
@@ -277,6 +293,8 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
     }
     case 'slam': { // Seismic Slam: 5×5 around itself
       m.t -= dt;
+      fxGather(w.fx, m.x, m.y, B.slam.size * 0.6, 'steel', 2);
+      if (Math.random() < 0.3) fxV(w.fx, 'debris', m.x + rand(-2, 2), m.y + rand(-2, 2), { vz: rand(1.5, 3), life: 0.5, size: rand(0.05, 0.1), pal: PAL.steel }); // pebbles hop as the ground trembles
       if (m.t <= 0) {
         m.state = 'recover'; m.t = 0.5; m.slamCd = B.slam.cooldown;
         w.shake = Math.max(w.shake, 0.7);
@@ -286,11 +304,14 @@ function updateJuggernaut(w: World, m: Monster, dt: number) {
         fxRing(w.fx, m.x, m.y, h * 0.9, '#ff4a2a', 0.4, 0.25);
         fxDecal(w.fx, m.x, m.y, h, 'crack', '#ff6a2a', 8);
         fxFlash(w.fx, '#ff8a4a', 0.18);
-        for (let i = 0; i < 40; i++) {
+        fxExplode(w.fx, m.x, m.y, 1.4, 'steel', { debris: 16, smoke: 4, up: 0.3 });
+        for (let i = 0; i < 36; i++) { // a wall of dust rolling out over the square
           const e = rand(-h, h), side = Math.floor(Math.random() * 4);
           const px = side < 2 ? e : side === 2 ? -h : h, py = side < 2 ? (side ? h : -h) : e;
-          w.particles.push({ x: m.x + px, y: m.y + py, vx: px * 0.8, vy: py * 0.8, life: 0.45, max: 0.45, color: '#c9a27a', size: 0.16 });
+          fxV(w.fx, 'smoke', m.x + px * 0.6, m.y + py * 0.6, { vx: px * 2.2, vy: py * 2.2 - 0.3, life: rand(0.8, 1.3), size: rand(0.4, 0.6), grow: 0.9, drag: 3, pal: PAL.steel });
         }
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.4; fxV(w.fx, 'glow', m.x + Math.cos(a) * h * 0.7, m.y + Math.sin(a) * h * 0.7, { vy: -rand(1, 2), life: 0.5, size: 0.6, grow: -0.6, pal: PAL.fire }); }
+        fxPunch(w.fx, 0.75);
         if (Math.abs(dx) <= h + PR && Math.abs(dy) <= h + PR) w.hurtPlayer(Math.round(atk * B.slam.mult), m.x, m.y, false);
       }
       break;
@@ -360,6 +381,17 @@ export function drawSummon(ctx: CanvasRenderingContext2D, s: Summon) {
       ctx.beginPath(); ctx.arc(ex, s.y - H * t, 0.06, 0, 7); ctx.fill();
     }
     ctx.restore();
+  }
+}
+
+/** Steam from the Juggernaut's back vents; fire in Bloodlust (visual only). */
+export function juggernautVents(w: World, m: Monster) {
+  if (m.kind !== 'juggernaut' || m.hidden) return;
+  const r = m.def.radius, bx = m.x - m.faceX * r * 0.7, by = m.y - m.faceY * r * 0.7;
+  for (const s of [-1, 1]) {
+    if (Math.random() > (m.state === 'dash' ? 0.6 : 0.12)) continue;
+    const vx = bx - m.faceY * s * r * 0.4, vy = by + m.faceX * s * r * 0.4;
+    fxV(w.fx, m.enraged ? 'glow' : 'smoke', vx, vy, { vx: -m.faceX * 1.2 + rand(-0.3, 0.3), vy: -m.faceY * 1.2 - rand(1, 2), life: m.enraged ? 0.45 : 0.9, size: m.enraged ? 0.45 : 0.25, grow: m.enraged ? -0.5 : 0.7, drag: 1.5, pal: m.enraged ? PAL.blood : PAL.steel });
   }
 }
 
@@ -460,6 +492,11 @@ function drawJuggernaut(ctx: CanvasRenderingContext2D, m: Monster) {
   for (const [px, py] of [[-0.55, -0.42], [-0.55, 0.42], [-0.2, -0.42], [-0.2, 0.42], [0.1, -0.5], [0.1, 0.5]]) { ctx.beginPath(); ctx.arc(px * r, py * r, 0.05, 0, 7); ctx.fill(); }
   // molten furnace core in the chest (glows hotter in Bloodlust)
   const heat = m.enraged ? 1 : 0.55 + 0.25 * Math.sin(now / 300);
+  // heat bleeding through the seams between the plates
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = `rgba(255,${90 + 90 * heat},30,${0.35 + 0.4 * heat})`; ctx.lineWidth = 0.05;
+  ctx.beginPath(); ctx.moveTo(-r * 0.07, -r * 0.6); ctx.lineTo(-r * 0.07, r * 0.6); ctx.moveTo(-r * 0.68, -r * 0.6); ctx.lineTo(-r * 0.68, r * 0.6); ctx.stroke();
+  ctx.restore();
   ctx.shadowColor = '#ff6a1a'; ctx.shadowBlur = 14;
   ctx.strokeStyle = `rgba(255,${140 + 80 * heat},40,${0.6 + 0.4 * heat})`; ctx.lineWidth = 0.06;
   ctx.beginPath();
@@ -536,11 +573,14 @@ function updateWarden(w: World, m: Monster, dt: number) {
     }
   } else if (m.novaWarn > 0) {
     m.novaWarn -= dt;
+    fxGather(w.fx, m.x, m.y, def.radius * 2.6, 'void', 4);
     if (m.novaWarn <= 0) {
       const off = Math.random() * Math.PI * 2;
       for (let i = 0; i < W.nova.count; i++) fireOrb(w, m, off + (i / W.nova.count) * Math.PI * 2, orbDmg);
       audio.sfx('spit');
       fxRing(w.fx, m.x, m.y, 4, hotColor(m), 0.45, 0.25);
+      fxExplode(w.fx, m.x, m.y, 1.1, 'void', { smoke: 3, sparks: 20, up: 0 });
+      fxPunch(w.fx, 0.25);
     }
   } else if (m.novaCd <= 0 && dist < W.nova.range) {
     m.novaWarn = W.nova.windup;
@@ -551,7 +591,8 @@ function updateWarden(w: World, m: Monster, dt: number) {
   if (m.beamWarn > 0) {
     m.beamWarn -= dt;
     if (m.beamWarn > W.beam.lockTime) m.beamAng = toPlayer; // tracks you, then locks just before firing
-    if (m.beamWarn <= 0) { m.beamT = W.beam.duration; m.beamTick = 0; audio.sfx('roar', 1); fxFlash(w.fx, m.enraged ? '#ff2a5a' : '#8a4aff', 0.22); fxRing(w.fx, m.x, m.y, 3.5, '#e0c2ff', 0.4); }
+    fxGather(w.fx, m.x + Math.cos(m.beamAng) * def.radius * 0.5, m.y + Math.sin(m.beamAng) * def.radius * 0.5, def.radius * 2.2, m.enraged ? 'blood' : 'void', 3);
+    if (m.beamWarn <= 0) { m.beamT = W.beam.duration; m.beamTick = 0; audio.sfx('roar', 1); fxFlash(w.fx, m.enraged ? '#ff2a5a' : '#8a4aff', 0.22); fxRing(w.fx, m.x, m.y, 3.5, '#e0c2ff', 0.4); fxPunch(w.fx, 0.5); }
   } else if (m.beamT > 0) {
     m.beamT -= dt;
     const turn = W.beam.turnRate * dt;
@@ -566,10 +607,14 @@ function updateWarden(w: World, m: Monster, dt: number) {
       // the beam scorches the ground where it ends
       const ex = m.x + bx * m.beamLen, ey = m.y + by * m.beamLen;
       if (Math.random() < dt * 4) fxDecal(w.fx, ex, ey, 0.9, 'scorch', 'rgba(40,10,60,0.8)', 4);
-      for (let i = 0; i < 2; i++) w.particles.push({ x: ex, y: ey, vx: rand(-4, 4), vy: rand(-4, 4), life: 0.25, max: 0.25, color: i ? '#fff' : '#c08bff', size: 0.1 });
+      const pal = m.enraged ? PAL.blood : PAL.void;
+      for (let i = 0; i < 2; i++) fxV(w.fx, 'streak', ex, ey, { vx: rand(-7, 7) - bx * 4, vy: rand(-7, 7) - by * 4, life: rand(0.2, 0.35), size: 0.06, drag: 3, pal });
+      fxV(w.fx, 'glow', ex, ey, { vx: rand(-1.5, 1.5), vy: -rand(0.5, 2), life: 0.35, size: rand(0.5, 0.8), grow: -0.8, drag: 2, pal });
       const e = m.beamLen * Math.random();
-      w.particles.push({ x: m.x + bx * e, y: m.y + by * e, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.3, max: 0.3, color: '#e0c2ff', size: 0.1 });
+      fxV(w.fx, 'ember', m.x + bx * e, m.y + by * e, { vx: -by * rand(-1.5, 1.5), vy: bx * rand(-1.5, 1.5) - 0.5, life: 0.5, size: 0.05, drag: 1, pal });
     }
+    if (Math.random() < dt * 20) { const e2 = m.beamLen * Math.random(); fxLight(w.fx, m.x + bx * e2, m.y + by * e2, 2.8, m.enraged ? '#ff2a5a' : '#8a4aff', 0.3, 0.4); }
+    if (Math.random() < dt * 12) fxLight(w.fx, m.x + bx * m.beamLen, m.y + by * m.beamLen, 3.5, m.enraged ? '#ff2a5a' : '#a060ff', 0.25, 0.5);
     if (m.beamT <= 0) m.beamCd = W.beam.cooldown;
   } else if (m.beamCd <= 0 && dist < W.beam.range) {
     m.beamWarn = W.beam.warn;
@@ -624,6 +669,21 @@ function drawWarden(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(m.x, m.y, r * 1.6, 0, 7); ctx.fill();
   }
 
+  // an abyss opening under it: spiral arms of darkness turning into a black core
+  ctx.save();
+  ctx.translate(m.x, m.y + r * 0.3);
+  ctx.scale(1, 0.55);
+  const pit = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.3);
+  pit.addColorStop(0, 'rgba(0,0,0,0.85)'); pit.addColorStop(0.45, hot ? 'rgba(60,0,20,0.55)' : 'rgba(30,10,60,0.55)'); pit.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = pit; ctx.beginPath(); ctx.arc(0, 0, r * 2.3, 0, 7); ctx.fill();
+  ctx.rotate(-now / 900);
+  ctx.strokeStyle = hot ? 'rgba(255,60,100,0.35)' : 'rgba(150,90,255,0.32)'; ctx.lineWidth = 0.12; ctx.lineCap = 'round';
+  for (let arm = 0; arm < 5; arm++) {
+    ctx.beginPath();
+    for (let t = 0; t <= 1; t += 0.05) { const a = arm * (Math.PI * 2 / 5) + t * 3.4, rr = r * (0.3 + 1.9 * t); if (t) ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); else ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    ctx.stroke();
+  }
+  ctx.restore();
   // rotating rune circle on the ground
   ctx.save();
   ctx.translate(m.x, m.y + r * 0.3);
@@ -695,10 +755,24 @@ function drawWarden(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.beginPath(); ctx.moveTo(ex, ey);
     ctx.quadraticCurveTo(x + Math.cos(a + 0.3) * r * 0.45, y + Math.sin(a + 0.3) * r * 0.3, x + Math.cos(a) * r * 0.32, y + Math.sin(a) * r * 0.22); ctx.stroke();
   }
-  const ix = x + m.faceX * r * 0.18, iy = y + m.faceY * r * 0.12;
-  ctx.fillStyle = hot ? '#d1123a' : '#5b2bd6';
-  ctx.beginPath(); ctx.arc(ix, iy, r * (0.3 + 0.08 * charge), 0, 7); ctx.fill();
-  ctx.fillStyle = '#0a0612'; ctx.beginPath(); ctx.ellipse(ix, iy, r * 0.07, r * 0.22, 0, 0, 7); ctx.fill();
+  const ix = x + m.faceX * r * 0.18, iy = y + m.faceY * r * 0.12, ir = r * (0.3 + 0.08 * charge);
+  const beamCharge = m.beamWarn > 0 ? 1 - m.beamWarn / W.beam.warn : m.beamT > 0 ? 1 : 0;
+  const ig = ctx.createRadialGradient(ix, iy, 0, ix, iy, ir);
+  ig.addColorStop(0, hot ? '#ff8aa0' : '#c8a0ff'); ig.addColorStop(0.55, hot ? '#d1123a' : '#5b2bd6'); ig.addColorStop(1, hot ? '#4a0010' : '#1a0850');
+  ctx.fillStyle = ig;
+  ctx.beginPath(); ctx.arc(ix, iy, ir, 0, 7); ctx.fill();
+  // iris fibres
+  ctx.strokeStyle = hot ? 'rgba(255,150,170,0.5)' : 'rgba(210,180,255,0.45)'; ctx.lineWidth = 0.025;
+  for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + now / 3000; ctx.beginPath(); ctx.moveTo(ix + Math.cos(a) * ir * 0.35, iy + Math.sin(a) * ir * 0.35); ctx.lineTo(ix + Math.cos(a) * ir * 0.92, iy + Math.sin(a) * ir * 0.92); ctx.stroke(); }
+  // slit pupil: narrows to a sliver as it charges
+  ctx.fillStyle = '#0a0612'; ctx.beginPath(); ctx.ellipse(ix, iy, r * 0.07 * (1 - 0.6 * Math.max(charge, beamCharge)), r * 0.22, 0, 0, 7); ctx.fill();
+  if (beamCharge > 0) { // the eye blazes before and during the beam
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const bg = ctx.createRadialGradient(ix, iy, 0, ix, iy, r * (0.6 + 0.6 * beamCharge));
+    bg.addColorStop(0, `rgba(255,255,255,${0.7 * beamCharge})`); bg.addColorStop(0.4, hot ? `rgba(255,60,100,${0.5 * beamCharge})` : `rgba(160,90,255,${0.5 * beamCharge})`); bg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(ix, iy, r * (0.6 + 0.6 * beamCharge), 0, 7); ctx.fill();
+    ctx.restore();
+  }
   // occasional slow blink (never while charging)
   const blink = charge === 0 && m.beamT <= 0 ? Math.max(0, Math.sin(now / 1700 + m.id) - 0.96) / 0.04 : 0;
   if (blink > 0) {
