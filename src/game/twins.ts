@@ -4,6 +4,7 @@
 //   Twin Ward: one twin at a time is shielded and shrugs off every hit; the shield swaps between them.
 //   Total Eclipse at 70% / 40% HP: the twins merge into a core that fires bullets while it charges.
 //     Break its shield in time → both stunned and take +50% damage. Fail → Eclipse Burst (80% max HP, non-lethal).
+//   Supernova (at 0 HP): they hang on at 1 HP, merge, take no damage and fire ray volleys for 5 s, then blow up → win.
 //   Solar Flare (30%, their Bloodlust): Sol lunges 6 tiles again and again; Luna moves 50% faster. No more eclipses.
 import { audio } from '../audio';
 import { MAP_SIZE, TWINS } from './config';
@@ -12,7 +13,7 @@ import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
 import { fxDecal, fxFlash, fxGhost, fxRing, fxSlash } from './bossfx';
 
-const E = TWINS.eclipse, W = TWINS.ward, F = TWINS.bloodlust;
+const E = TWINS.eclipse, W = TWINS.ward, F = TWINS.bloodlust, N = TWINS.supernova;
 const GOLD = '#ffc24a', SILVER = '#cfc8ff', WARD = '#8ff4ff';
 const i2c = (a: number) => (Math.floor(a * 10) % 2 ? GOLD : SILVER);
 
@@ -48,7 +49,7 @@ export function twinWarded(m: Monster): boolean {
 
 function updateWard(w: World, sol: Monster, dt: number) {
   // off while merging / merged and while stunned after a broken eclipse
-  if (sol.state === 'gather' || sol.state === 'core' || sol.vuln > 0) {
+  if (sol.state === 'gather' || sol.state === 'core' || sol.state === 'nova' || sol.vuln > 0) {
     if (sol.ward) { sol.ward = 0; sol.wardT = 1.5; }
     return;
   }
@@ -63,6 +64,122 @@ function updateWard(w: World, sol: Monster, dt: number) {
     for (let i = 0; i < 16; i++) w.burst(who.x, who.y, i % 2 ? WARD : '#ffffff', 1);
   }
   audio.sfx('block');
+}
+
+// ------------------------------------------------------------------ Supernova (death throes)
+/** Called when Sol would die: starts Supernova and returns true, or false once it's over (so the kill goes through). */
+export function startSupernova(w: World, sol: Monster): boolean {
+  if (sol.state === 'nova') return false;
+  sol.hp = 1; sol.state = 'nova'; sol.ward = 0; sol.vuln = 0; sol.enraged = true;
+  sol.nova = { t: N.gather + N.time, next: N.gather, vol: 0, base: Math.random() * Math.PI * 2, rays: [] };
+  const luna = sol.partner;
+  if (luna) { luna.state = 'nova'; luna.marks.length = 0; luna.novaWarn = 0; }
+  w.banner = { text: 'SUPERNOVA', sub: '', color: '#fff3c0', life: 2.5 };
+  w.shake = 0.8;
+  fxFlash(w.fx, '#ffffff', 0.5);
+  fxRing(w.fx, sol.x, sol.y, 8, GOLD, 0.8, 0.35);
+  audio.sfx('roar'); audio.sfx('warning');
+  return true;
+}
+
+function updateNova(w: World, sol: Monster, dt: number) {
+  const nv = sol.nova!, luna = sol.partner, p = w.p;
+  nv.t -= dt;
+  // Luna flies into Sol, then they're one
+  if (luna && !luna.hidden) {
+    const dx = sol.x - luna.x, dy = sol.y - luna.y, d = Math.hypot(dx, dy);
+    const step = Math.max(d / Math.max(0.05, nv.t - N.time), 10) * dt;
+    if (d <= step + 0.05) {
+      luna.hidden = true; luna.x = sol.x; luna.y = sol.y;
+      for (let i = 0; i < 50; i++) w.burst(sol.x, sol.y, i % 2 ? GOLD : SILVER, 1);
+      fxRing(w.fx, sol.x, sol.y, 6, '#ffffff', 0.5, 0.3);
+      w.shake = 0.6; audio.sfx('boom');
+    } else { luna.x += (dx / d) * step; luna.y += (dy / d) * step; }
+  }
+  // ray volleys, each one turned to sit in the last one's gaps
+  nv.next -= dt;
+  if (nv.next <= 0 && nv.t > N.warn + N.fire) {
+    nv.next += N.every;
+    const off = nv.base + (nv.vol % 2) * (Math.PI / N.rays) + nv.vol * N.turn;
+    for (let i = 0; i < N.rays; i++) nv.rays.push({ a: off + (i / N.rays) * Math.PI * 2, t: N.warn + N.fire, hit: false });
+    nv.vol++;
+    audio.sfx('warning', 0.3);
+  }
+  const atk = bossAtk(sol, w.stage);
+  for (const r of nv.rays) {
+    const was = r.t;
+    r.t -= dt;
+    if (was > N.fire && r.t <= N.fire) { fxRing(w.fx, sol.x, sol.y, 3, '#ffffff', 0.25, 0.15); audio.sfx('rail', 0.08); }
+    if (r.t <= N.fire && r.t > 0 && !r.hit) {
+      const dx = p.x - sol.x, dy = p.y - sol.y, c = Math.cos(r.a), s = Math.sin(r.a);
+      const along = dx * c + dy * s, perp = Math.abs(-dx * s + dy * c);
+      if (along > 0 && along < N.len && perp <= N.width / 2 + PR) { r.hit = true; w.hurtPlayer(Math.max(1, Math.round(atk * N.mult)), sol.x, sol.y, false); }
+    }
+  }
+  nv.rays = nv.rays.filter((r) => r.t > 0);
+  if (Math.random() < 0.6) {
+    const a = Math.random() * Math.PI * 2, v = rand(2, 6);
+    w.particles.push({ x: sol.x, y: sol.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.4, max: 0.4, color: Math.random() < 0.5 ? GOLD : '#ffffff', size: 0.14 });
+  }
+  if (nv.t <= 0) {
+    // self-destruct: all show, no damage
+    for (let i = 0; i < 160; i++) {
+      const a = Math.random() * Math.PI * 2, v = rand(3, 18);
+      w.particles.push({ x: sol.x, y: sol.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9, max: 0.9, color: i % 3 === 0 ? SILVER : i % 3 === 1 ? GOLD : '#ffffff', size: 0.3 });
+    }
+    for (const [rad, life, col] of [[22, 1.3, GOLD], [15, 1.0, '#ffffff'], [9, 0.8, SILVER], [28, 1.6, '#ff9a3a']] as [number, number, string][]) fxRing(w.fx, sol.x, sol.y, rad, col, life, 0.6);
+    fxDecal(w.fx, sol.x, sol.y, 7, 'scorch', 'rgba(15,6,0,0.9)', 10);
+    fxDecal(w.fx, sol.x, sol.y, 8, 'crack', GOLD, 10);
+    fxFlash(w.fx, '#ffffff', 1);
+    w.shake = 1.5;
+    audio.sfx('boom'); audio.sfx('bossdown');
+    sol.nova = null; // state stays 'nova', so this slay goes through
+    w.slay(sol);
+  }
+}
+
+function drawNova(ctx: CanvasRenderingContext2D, m: Monster) {
+  const nv = m.nova, now = performance.now();
+  if (!nv) return;
+  // rays: thin flickering warning, then a hot beam
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const r of nv.rays) {
+    const ex = m.x + Math.cos(r.a) * N.len, ey = m.y + Math.sin(r.a) * N.len;
+    if (r.t > N.fire) {
+      const k = 1 - (r.t - N.fire) / N.warn;
+      ctx.strokeStyle = `rgba(255,230,150,${0.15 + 0.45 * k})`; ctx.lineWidth = 0.05 + 0.1 * k;
+      ctx.setLineDash([0.4, 0.25]);
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      const k = r.t / N.fire;
+      ctx.shadowColor = GOLD; ctx.shadowBlur = 18;
+      ctx.strokeStyle = `rgba(255,190,70,${0.5 * k + 0.2})`; ctx.lineWidth = N.width * 1.3;
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,240,${0.6 * k + 0.3})`; ctx.lineWidth = N.width * 0.45;
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  }
+  ctx.restore();
+  // a white-hot star that swells and throbs faster as the end nears
+  const left = Math.max(0, Math.min(1, nv.t / (N.gather + N.time)));
+  const R = 1.4 + 0.7 * (1 - left), throb = 1 + 0.08 * Math.sin(now / (40 + 140 * left));
+  const g = ctx.createRadialGradient(m.x, m.y, R * 0.2, m.x, m.y, R * 3.2);
+  g.addColorStop(0, 'rgba(255,255,240,0.95)'); g.addColorStop(0.3, 'rgba(255,200,90,0.6)'); g.addColorStop(0.65, 'rgba(190,170,255,0.25)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x, m.y, R * 3.2, 0, 7); ctx.fill();
+  ctx.save();
+  ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 24;
+  ctx.fillStyle = m.flash > 0 ? '#fff3c0' : '#fffbe8';
+  ctx.beginPath(); ctx.arc(m.x, m.y, R * throb, 0, 7); ctx.fill();
+  ctx.restore();
+  // half sun / half moon inside it
+  ctx.fillStyle = 'rgba(255,170,40,0.55)'; ctx.beginPath(); ctx.arc(m.x, m.y, R * 0.6, Math.PI / 2, Math.PI * 1.5); ctx.fill();
+  ctx.fillStyle = 'rgba(150,140,230,0.55)'; ctx.beginPath(); ctx.arc(m.x, m.y, R * 0.6, -Math.PI / 2, Math.PI / 2); ctx.fill();
+  // countdown ring
+  ctx.strokeStyle = 'rgba(255,77,94,0.9)'; ctx.lineWidth = 0.1;
+  ctx.beginPath(); ctx.arc(m.x, m.y, R + 0.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
 }
 
 // ------------------------------------------------------------------ Total Eclipse
@@ -173,6 +290,7 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
 export function updateSol(w: World, m: Monster, dt: number) {
   const p = w.p, def = m.def, S = TWINS.sol;
   m.atkCd -= dt; m.rampCd -= dt; m.vuln -= dt; m.wobble += dt * 3;
+  if (m.state === 'nova') { if (m.nova) updateNova(w, m, dt); return; }
   updateWard(w, m, dt);
   if (updateEclipse(w, m, dt)) return;
 
@@ -282,7 +400,7 @@ export function updateLuna(w: World, m: Monster, dt: number) {
     return false;
   });
 
-  if (m.state === 'gather' || m.state === 'core') return; // Sol drives the eclipse
+  if (m.state === 'gather' || m.state === 'core' || m.state === 'nova') return; // Sol drives the eclipse / Supernova
   if (m.state === 'stun' || m.state === 'recover') { m.t -= dt; if (m.t <= 0) m.state = 'chase'; return; }
 
   m.novaCd -= dt; m.beamCd -= dt;
@@ -349,6 +467,8 @@ export function drawSol(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.restore();
   }
   if (m.state === 'core') { drawCore(ctx, m); return; }
+  if (m.state === 'nova' && luna?.hidden) { drawNova(ctx, m); return; }
+  if (m.state === 'nova') drawNova(ctx, m);
 
   // telegraphs
   if (m.state === 'windup') {

@@ -5,7 +5,7 @@ import { audio } from '../audio';
 import { ACID, AEGIS, THORN, WRAITH, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
 import { PR, World, clamp, rand } from './world';
 
-export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse' | 'fade' | 'gather' | 'core' | 'stun';
+export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse' | 'fade' | 'gather' | 'core' | 'stun' | 'nova';
 
 export interface Monster {
   id: number; kind: MonsterKind; def: MonsterDef;
@@ -30,6 +30,8 @@ export interface Monster {
   eclipseIdx: number; coreLeft: number; coreMax: number; vuln: number;
   /** Twin Ward (on Sol): 0 = off, 1 = Sol shielded, 2 = Luna shielded; time left and how long this one lasts. */
   ward: number; wardT: number; wardMax: number;
+  /** Supernova (on Sol): time left in it, time to the next volley, volleys fired, and the live rays. */
+  nova: { t: number; next: number; vol: number; base: number; rays: { a: number; t: number; hit: boolean }[] } | null;
   marks: { x: number; y: number; t: number }[];
   // Lantern Wraith: chain hold time left, light restored (Last Light) time left, damage toward the next relight
   chainT: number; flareT: number; flareDmg: number; lastHp: number; snuffT: number;
@@ -54,7 +56,7 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
     dashLeft: 0, dashLen: 0, slamCd: 0, rampCd: 0, enraged: false,
     novaCd: 0, novaWarn: 0, beamCd: 0, beamWarn: 0, beamT: 0, beamAng: 0, beamLen: 0, beamTick: 0, spiralT: 0, spiralAng: 0,
     stepCd: 0, veilCd: 0, veiled: false, veilLeft: 0, castT: 1,
-    link: null, partner: null, hidden: false, eclipseIdx: 0, coreLeft: 0, coreMax: 1, vuln: 0, ward: 0, wardT: 0, wardMax: 1, marks: [],
+    link: null, partner: null, hidden: false, eclipseIdx: 0, coreLeft: 0, coreMax: 1, vuln: 0, ward: 0, wardT: 0, wardMax: 1, nova: null, marks: [],
     chainT: 0, flareT: 0, flareDmg: 0, lastHp: def.hp, snuffT: 0,
     glideCd: 0, glideWarn: 0, glideT: 0, glideX: 0, glideY: 0,
     pyre: null, mirth: null,

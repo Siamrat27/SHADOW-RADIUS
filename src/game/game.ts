@@ -4,7 +4,7 @@ import { drawSoul, drawWisp, drawWraithGlow } from './wraith';
 import { drawPyreAir, drawPyreGround } from './pyre';
 import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
 import { audio } from '../audio';
-import { forceEclipse, twinWarded } from './twins';
+import { forceEclipse, startSupernova, twinWarded } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, updateFx } from './bossfx';
 import { markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
@@ -451,8 +451,9 @@ export class Game implements World {
         const crit = Math.random() < this.p.crit;
         if (crit) dmg = Math.round(dmg * STATUS.crit.mult * 10) / 10;
         // shields soak hits instead of HP: the Reaper's Veil and the Eclipse core
-        const shielded = owner.veiled || owner.state === 'core';
-        if (owner.veiled) owner.veilLeft -= dmg;
+        const shielded = owner.veiled || owner.state === 'core' || owner.state === 'nova';
+        if (owner.state === 'nova') dmg = 0; // Supernova: the twins take nothing
+        else if (owner.veiled) owner.veilLeft -= dmg;
         else if (owner.state === 'core') owner.coreLeft -= 1; // the eclipse core counts hits, not damage
         else owner.hp -= dmg;
         m.flash = 0.1;
@@ -547,7 +548,7 @@ export class Game implements World {
       px = o.x; py = o.y;
       o.flash = 0.1;
       if (owner.veiled) owner.veilLeft -= d;
-      else if (owner.state !== 'core') owner.hp -= d;
+      else if (owner.state !== 'core' && owner.state !== 'nova') owner.hp -= d;
       this.addText(o.x, o.y - o.def.radius, String(d), '#8fe8ff');
       if (owner.hp <= 0) this.kill(owner);
     }
@@ -559,7 +560,7 @@ export class Game implements World {
     const p = this.p, S = STATUS;
     const tick = (m: Monster, frac: number, color: string) => {
       const owner = m.link ?? m;
-      if (owner.hp <= 0 || owner.veiled || owner.state === 'core' || m.hidden || twinWarded(m)) return; // shields block it
+      if (owner.hp <= 0 || owner.veiled || owner.state === 'core' || owner.state === 'nova' || m.hidden || twinWarded(m)) return; // shields block it
       const d = Math.max(0.1, Math.round(p.dmg * frac * 10) / 10);
       owner.hp -= d;
       this.addText(m.x + rand(-0.3, 0.3), m.y - m.def.radius - 0.2, String(d), color);
@@ -615,6 +616,7 @@ export class Game implements World {
   }
 
   private kill(m: Monster) {
+    if (m.kind === 'sol' && startSupernova(this, m)) return; // the twins' death throes come first
     silence(m);
     // a burning monster sets the ones next to it alight
     if (m.burnT > 0 && this.p.burn > 0) {
@@ -949,6 +951,7 @@ export class Game implements World {
         : b.kind === 'pyre' && b.hidden ? { text: 'RAIN OF RUIN', f: 1, color: '#ff7a2a' }
         : b.kind === 'mirth' ? mirthStatus(b)
         : b.vuln > 0 ? { text: `BROKEN · รับดาเมจ +${Math.round((TWINS.eclipse.vulnMult - 1) * 100)}%`, f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
+        : b.kind === 'sol' && b.nova ? { text: `SUPERNOVA · SURVIVE ${Math.max(0, b.nova.t).toFixed(1)}s`, f: b.nova.t / (TWINS.supernova.gather + TWINS.supernova.time), color: '#fff3c0' }
         : b.kind === 'sol' && b.ward ? { text: `TWIN WARD · SHOOT ${b.ward === 1 ? 'LUNA' : 'SOL'}`, f: b.wardT / b.wardMax, color: '#8ff4ff' }
         : null;
       if (shield) {

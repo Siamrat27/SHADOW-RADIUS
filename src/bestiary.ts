@@ -67,6 +67,7 @@ export const BOSSES: Entry[] = [
     { name: 'Twin Fang · Solar Lunge', desc: 'Sol ฟันรูปพัด 2 ครั้งติด และพุ่งตรงไกล 6 ช่อง' },
     { name: 'Moon Bolt · Crescent Rain', desc: 'Luna ยิง 3 นัดกระจาย และเรียกเศษจันทร์ตกใส่จุดที่คุณยืน' },
     { name: 'Total Eclipse', desc: 'ที่ HP 70 / 40% รวมร่างเป็นแกน ยิงให้โดนครบก่อนหมดเวลา ไม่งั้นโดน Eclipse Burst 80% HP' },
+    { name: 'Supernova', desc: 'เมื่อ HP หมด จะค้างไว้ที่ 1 แล้วรวมร่าง ยิงลำแสงรอบตัวเป็นชุดๆ 5 วิ และไม่รับดาเมจ รอดให้ได้ แล้วมันจะระเบิดตัวเองตาย' },
     { name: 'Solar Flare', desc: 'HP ต่ำกว่า 30% Sol ใช้ Solar Lunge พุ่งตรงไกล 6 ช่องต่อกันไม่หยุด Luna เร็วขึ้น 50% และยิง Moon Bolt ถี่ขึ้น 30% และจะไม่มี Total Eclipse อีก' },
   ], {
     name: 'Sol & Luna', also: ['luna'],
