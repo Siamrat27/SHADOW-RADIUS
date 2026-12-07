@@ -47,6 +47,16 @@ export const STAT_CAPS = {
   chain: 3,
 };
 
+/** What a card is about; picks its colours and art on the level-up screen. */
+export type CardKind = 'fire' | 'poison' | 'frost' | 'lightning' | 'offense' | 'mobility' | 'survival' | 'vision';
+export const CARD_KIND: Record<string, CardKind> = {
+  burn: 'fire', poison: 'poison', frost: 'frost', chain: 'lightning',
+  dmg: 'offense', firerate: 'offense', bulletspeed: 'offense', multishot: 'offense', pierce: 'offense', crit: 'offense',
+  speed: 'mobility', dashcd: 'mobility', dashdist: 'mobility',
+  maxhp: 'survival', heal: 'survival',
+  vision: 'vision',
+};
+
 export interface Card {
   id: string;
   icon: string;

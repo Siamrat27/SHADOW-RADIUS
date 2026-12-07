@@ -6,6 +6,8 @@ import { Game, GameStats } from './game/game';
 import { BOSS, BOSS_ROSTER, CASUAL, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
+import { CARD_KIND } from './game/card';
+import { KIND_THEME, cardArt } from './cardart';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -537,9 +539,17 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
       show(`
         <div class="levelup">
           <h2>LEVEL UP! <span>Lv ${level}</span></h2>
-          <p class="muted">เลือกอัปเกรด 1 อย่าง (กด 1 / 2 / 3)</p>
+          <p class="muted">เลือกอัปเกรด 1 อย่าง (กด ${choices.map((_, i) => i + 1).join(' / ')})</p>
           <div class="choices">
-            ${choices.map((c, i) => `<button class="choice" data-i="${i}"><kbd>${i + 1}</kbd><span class="icon">${c.icon}</span><b>${esc(c.name)}</b><small>${esc(c.desc)}</small>${c.preview ? `<em class="preview">${esc(c.preview(player))}</em>` : ''}</button>`).join('')}
+            ${choices.map((c, i) => {
+              const kind = CARD_KIND[c.id] ?? 'offense', t = KIND_THEME[kind];
+              const motes = Array.from({ length: 7 }, (_, j) => `<i style="left:${8 + j * 13}%;animation-delay:${(-j * 0.37).toFixed(2)}s;animation-duration:${(1.6 + (j % 3) * 0.5).toFixed(1)}s"></i>`).join('');
+              return `<button class="choice k-${kind}" data-i="${i}" style="--c:${t.c};--c2:${t.c2};--dk:${t.dk};animation-delay:${i * 70}ms">
+                <kbd>${i + 1}</kbd><span class="tag">${t.label}</span>
+                <span class="art"><span class="motes">${motes}</span>${cardArt(c.id, kind)}</span>
+                <b>${esc(c.name)}</b><small>${esc(c.desc)}</small>${c.preview ? `<em class="preview">${esc(c.preview(player))}</em>` : ''}
+              </button>`;
+            }).join('')}
           </div>
         </div>`, 'dim');
       ui.querySelectorAll<HTMLButtonElement>('.choice').forEach((b) => b.addEventListener('click', () => { game?.chooseUpgrade(Number(b.dataset.i)); if (game?.state !== 'levelup') hide(); }));

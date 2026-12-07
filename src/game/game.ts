@@ -315,7 +315,7 @@ export class Game implements World {
       else if (this.state === 'paused') this.setPaused(false);
     }
     if (this.state === 'levelup') {
-      for (let i = 0; i < 3; i++) if (this.input.consume('Digit' + (i + 1)) || this.input.consume('Numpad' + (i + 1))) { this.chooseUpgrade(i); break; }
+      for (let i = 0; i < this.choices.length; i++) if (this.input.consume('Digit' + (i + 1)) || this.input.consume('Numpad' + (i + 1))) { this.chooseUpgrade(i); break; }
     }
     if (this.dev && this.state === 'running') this.devKeys();
     if (this.state === 'running') this.update(dt);
@@ -664,7 +664,7 @@ export class Game implements World {
   }
 
   private openLevelUp() {
-    this.choices = rollCards(this.p, this.taken, 3, this.nightmare);
+    this.choices = rollCards(this.p, this.taken, 4, this.nightmare);
     if (!this.choices.length) { this.pendingLevels = 0; return; }
     this.state = 'levelup';
     this.input.clearPressed();

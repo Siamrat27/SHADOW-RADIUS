@@ -106,14 +106,51 @@ tr.me td { background: rgba(255, 194, 74, .12); }
 .levelup { text-align: center; animation: rise .25s ease-out both; }
 .levelup h2 { font-size: 42px; color: var(--amber); margin-bottom: 4px; text-shadow: 0 0 24px rgba(255,190,60,.5), 3px 3px 0 #000; }
 .levelup h2 span { color: #fff; font-size: 22px; margin-left: 8px; }
-.choices { display: flex; gap: 14px; margin-top: 18px; flex-wrap: wrap; justify-content: center; }
-.choice { width: 190px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 14px;
-  background: var(--panel); border: 1px solid #3a3236; position: relative; }
-.choice:hover { border-color: var(--amber); box-shadow: 0 0 24px rgba(255,190,60,.25); transform: translateY(-4px); }
-.choice kbd { position: absolute; top: 8px; left: 8px; }
-.choice .icon { font-size: 36px; }
-.choice b { font-family: var(--display); font-weight: 400; letter-spacing: 1px; }
-.choice small { color: var(--muted); }
+.choices { display: flex; gap: 16px; margin-top: 20px; flex-wrap: wrap; justify-content: center; perspective: 900px; }
+/* each card takes its kind's colours from --c (main), --c2 (light), --dk (dark) */
+.choice { width: 212px; min-height: 330px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 12px 14px;
+  position: relative; overflow: hidden; border-radius: 10px; text-align: center;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dk) 70%, #0c0a0d) 0%, #0d0b0f 62%, color-mix(in srgb, var(--dk) 55%, #08070a) 100%);
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), inset 0 0 28px color-mix(in srgb, var(--c) 14%, transparent), 0 10px 26px rgba(0,0,0,.55);
+  animation: card-in .42s cubic-bezier(.2,.9,.3,1.25) both; transition: transform .18s, box-shadow .18s, border-color .18s; }
+@keyframes card-in { from { opacity: 0; transform: translateY(26px) rotateX(28deg) scale(.92); } to { opacity: 1; transform: none; } }
+.choice::before { content: ''; position: absolute; inset: 5px; border-radius: 7px; pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--c) 28%, transparent); }
+.choice::after { content: ''; position: absolute; inset: -40% -60%; pointer-events: none; opacity: 0; transition: opacity .2s;
+  background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.16) 50%, transparent 58%); transform: translateX(-30%); }
+.choice:hover { transform: translateY(-8px) scale(1.03); border-color: var(--c);
+  box-shadow: 0 0 0 1px var(--c), 0 0 34px color-mix(in srgb, var(--c) 45%, transparent), 0 18px 36px rgba(0,0,0,.6); }
+.choice:hover::after { opacity: 1; animation: sheen .9s ease-out; }
+@keyframes sheen { from { transform: translateX(-40%); } to { transform: translateX(40%); } }
+.choice kbd { position: absolute; top: 10px; left: 10px; z-index: 2; background: rgba(0,0,0,.55); border-color: color-mix(in srgb, var(--c) 60%, transparent); color: var(--c2); }
+.choice .tag { position: absolute; top: 12px; right: 10px; z-index: 2; font-size: 9px; letter-spacing: 2px; font-weight: 700; padding: 3px 7px;
+  color: var(--dk); background: linear-gradient(var(--c2), var(--c)); border-radius: 3px; box-shadow: 0 0 10px color-mix(in srgb, var(--c) 50%, transparent); }
+.choice .art { position: relative; width: 100%; height: 150px; border-radius: 6px; overflow: hidden; display: grid; place-items: center; margin-bottom: 4px;
+  background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--c) 42%, transparent) 0%, color-mix(in srgb, var(--dk) 85%, transparent) 55%, rgba(0,0,0,.6) 100%),
+    repeating-linear-gradient(45deg, rgba(255,255,255,.025) 0 2px, transparent 2px 8px);
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); box-shadow: inset 0 0 24px rgba(0,0,0,.7); }
+.choice .art svg { position: relative; width: 112px; height: 112px; z-index: 1; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 70%, transparent)) drop-shadow(0 3px 2px rgba(0,0,0,.6));
+  animation: art-bob 2.6s ease-in-out infinite; transition: transform .2s; }
+.choice:hover .art svg { transform: scale(1.12) rotate(-3deg); }
+@keyframes art-bob { 0%, 100% { translate: 0 2px; } 50% { translate: 0 -3px; } }
+.choice b { font-family: var(--display); font-weight: 400; letter-spacing: 1px; font-size: 17px; color: var(--c2); text-shadow: 0 0 12px color-mix(in srgb, var(--c) 55%, transparent); }
+.choice small { color: #cfc6cc; font-size: 12.5px; line-height: 1.45; flex: 1; }
+/* drifting motes in the art: rising embers / bubbles / falling snow / flickering sparks */
+.choice .motes { position: absolute; inset: 0; }
+.choice .motes i { position: absolute; bottom: -8px; width: 5px; height: 5px; border-radius: 50%; background: var(--c2); opacity: 0;
+  box-shadow: 0 0 6px var(--c); animation: mote-up 2s linear infinite; }
+@keyframes mote-up { 0% { transform: translateY(0) scale(.6); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(-160px) translateX(8px) scale(1); opacity: 0; } }
+.k-fire .motes i { width: 4px; height: 7px; border-radius: 50% 50% 40% 40%; background: #ffd36a; box-shadow: 0 0 8px #ff6a1a; }
+.k-poison .motes i { width: 8px; height: 8px; background: transparent; border: 1.5px solid #b8ff7a; box-shadow: 0 0 6px #5fdc3a; }
+.k-frost .motes i { bottom: auto; top: -8px; width: 4px; height: 4px; background: #fff; animation-name: mote-fall; }
+@keyframes mote-fall { 0% { transform: translateY(0) translateX(0); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(160px) translateX(-14px); opacity: 0; } }
+.k-lightning .motes i { bottom: auto; top: 30%; width: 2px; height: 14px; border-radius: 1px; background: #fffbd0; box-shadow: 0 0 8px #ffd23a; animation-name: mote-zap; }
+@keyframes mote-zap { 0%, 70%, 100% { opacity: 0; } 74% { opacity: 1; transform: rotate(25deg) translateY(-10px); } 78% { opacity: .2; } 82% { opacity: 1; transform: rotate(-20deg) translateY(12px); } }
+.k-survival .motes i, .k-vision .motes i, .k-mobility .motes i, .k-offense .motes i { width: 3px; height: 3px; }
+.k-mobility .motes i { bottom: 40%; left: -6px !important; width: 18px; height: 2px; border-radius: 2px; animation-name: mote-streak; }
+@keyframes mote-streak { 0% { transform: translateX(0); opacity: 0; } 20% { opacity: .9; } 100% { transform: translateX(240px); opacity: 0; } }
+.k-mobility .motes i:nth-child(odd) { bottom: 62%; } .k-mobility .motes i:nth-child(3n) { bottom: 22%; }
 
 /* ---------- game over ---------- */
 .gameover h2 { color: var(--blood-hi); font-size: 44px; letter-spacing: 4px; margin-bottom: 0; text-shadow: 0 0 26px rgba(255,40,60,.5), 3px 3px 0 #000; }
@@ -146,7 +183,8 @@ tr.me td { background: rgba(255, 194, 74, .12); }
 .presets button { border: 1px solid #3a3236; font-size: 12px; padding: 6px 10px; }
 .card.dev .play { margin-top: 16px; }
 .hotkeys { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-size: 12px; color: var(--muted); margin-top: 14px; }
-.choice .preview { display: block; margin-top: 6px; font-style: normal; font-size: 11px; color: var(--amber); opacity: .85; font-family: ui-monospace, monospace; }
+.choice .preview { display: block; margin-top: 4px; width: 100%; font-style: normal; font-size: 11px; color: var(--c2); font-family: ui-monospace, monospace;
+  padding: 6px 4px; border-radius: 4px; background: rgba(0,0,0,.4); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
 
 /* ---------- mode select ---------- */
 .modes { width: min(1180px, 100%); text-align: center; }
