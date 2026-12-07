@@ -442,11 +442,11 @@ export class Game implements EventHost, SkillHost {
       const bossPhase = !!(this.boss || this.summon);
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && !bossPhase && !this.rush) {
-        const calm = this.stage >= SPAWN.lateFrom ? SPAWN.late : 1; // a little fewer monsters from stage 4 on
+        const S = this.stage >= SPAWN.lateFrom ? SPAWN.late : SPAWN; // slower growth from stage 4 on
         const BM = EVENTS.map.bloodmoon, blood = this.events.bloodMoon();
-        this.spawnTimer = SPAWN.interval(d) / calm / (blood ? BM.spawn : 1);
-        const maxAlive = Math.round(SPAWN.maxAlive(d) * calm * (blood ? BM.alive : 1));
-        const batch = SPAWN.batch(d);
+        this.spawnTimer = S.interval(d) / (blood ? BM.spawn : 1);
+        const maxAlive = Math.round(S.maxAlive(d) * (blood ? BM.alive : 1));
+        const batch = S.batch(d);
         for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(pickKind(this.elapsed, d, this.stage));
       }
       if (!bossPhase && !this.rush && this.gauge >= gaugeNeed(this.stage)) startBossSummon(this);
