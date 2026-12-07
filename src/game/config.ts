@@ -276,8 +276,8 @@ export const REAPER = {
   // Skill 3: invisible and immune to HP damage until hits totalling breakFrac of its max HP land
   // windup: Sweep / Shadow Step charge while veiled (faster than the visible 1.5 s)
   veil: { breakFrac: 0.07, cooldown: 14, first: 8, windup: 1.1 },
-  // Bloodlust: Shadow Step far more often (cooldown 1.54 s, was 2.2), moves faster
-  bloodlust: { hpFrac: 0.3, stepCooldown: 1.54, speedMult: 1.6 },
+  // Bloodlust: Shadow Step far more often, Veil comes back 30% sooner (veilCooldown, was 14 s), moves faster
+  bloodlust: { hpFrac: 0.3, stepCooldown: 2.2, veilCooldown: 9.8, speedMult: 1.6 },
 };
 
 /** Eclipse Twins (stage 4): Sol fights up close, Luna shoots from range. */

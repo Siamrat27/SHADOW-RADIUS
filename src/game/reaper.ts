@@ -47,13 +47,14 @@ export function updateReaper(w: World, m: Monster, dt: number) {
   const nx = dx / dist, ny = dy / dist;
   const atk = bossAtk(m, w.stage);
   m.atkCd -= dt; m.stepCd -= dt; m.veilCd -= dt; m.wobble += dt * 2;
+  if (m.enraged && !m.veiled) m.veilCd = Math.min(m.veilCd, R.bloodlust.veilCooldown); // a Veil cooldown begun before Bloodlust shortens too
   reaperAmbience(w, m);
 
   // ---- Skill 3: Veil — invulnerable while invisible; bullets wear the Veil down instead (game.ts)
   if (m.veiled) {
     if (m.veilLeft <= 0) {
       m.veiled = false;
-      m.veilCd = R.veil.cooldown;
+      m.veilCd = m.enraged ? R.bloodlust.veilCooldown : R.veil.cooldown;
       smoke(w, m.x, m.y, 30, m.enraged);
       for (let i = 0; i < 26; i++) { // the veil shatters like glass
         const a = Math.random() * Math.PI * 2, v = rand(4, 9);
