@@ -286,12 +286,7 @@ function updateDance(w: World, m: Monster, st: MirthState, dt: number, sp: numbe
         const i = Math.floor(p.x + ex - st.ox), j = Math.floor(p.y + ey - st.oy);
         if (i >= 0 && j >= 0 && i < N && j < N && mv.tiles[j * N + i]) { hit = true; break; }
       }
-      // a hit costs progress (combined dances in All In have no timer of their own)
-      if (hit && w.hurtPlayer(dmg, p.x, p.y, false) && !D.light) {
-        const pen = D.final ? C.finalPenalty : C.penalty;
-        D.t = Math.max(0, D.t - pen);
-        w.addText(p.x, p.y - 1.1, `-${pen}s`, '#ff7ad9');
-      }
+      if (hit) w.hurtPlayer(dmg, p.x, p.y, false);
       // sparks from a few of the tiles
       let n = 0;
       for (let k = 0; k < N * N && n < 26; k += 7) {
