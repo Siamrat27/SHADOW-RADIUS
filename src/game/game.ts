@@ -5,7 +5,7 @@ import { drawPyreAir, drawPyreGround } from './pyre';
 import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
 import { audio } from '../audio';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
-import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, updateFx } from './bossfx';
+import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, fxRing, updateFx } from './bossfx';
 import { markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, dotFrac, rollCards } from './card';
@@ -418,7 +418,9 @@ export class Game implements World {
     const out: Bullet[] = [];
     for (const b of this.bullets) {
       const sx = b.vx * dt, sy = b.vy * dt;
+      if (b.rail && !b.wake) { b.wake = { x0: b.x, y0: b.y, x1: b.x, y1: b.y, t: PLAYER_SKILL.wake }; this.railWakes.push(b.wake); }
       b.x += sx; b.y += sy; b.dist += Math.hypot(sx, sy);
+      if (b.wake) { b.wake.x1 = b.x; b.wake.y1 = b.y; b.wake.t = PLAYER_SKILL.wake; } // stays lit while the shot flies
       let alive = b.dist < b.maxDist && b.x > 0 && b.y > 0 && b.x < MAP_SIZE && b.y < MAP_SIZE;
       if (!alive) { this.burst(b.x, b.y, '#ffd27a', 3); continue; }
       // Mirthmaker: nothing hurts it, but its games use your shots (hats, passing the bomb, paper clowns)
@@ -464,6 +466,14 @@ export class Game implements World {
         this.addText(m.x, m.y - m.def.radius, crit ? `${dmg}!` : String(dmg), crit ? '#ffe14a' : shielded ? '#6ff0e0' : owner.vuln > 0 ? '#ffd27a' : '#fff');
         this.burst(b.x, b.y, m.def.color, 3);
         if (crit) for (let i = 0; i < 6; i++) this.burst(b.x, b.y, '#ffe14a', 1);
+        if (b.rail) { // Rail Cannon punching through: a shock ring and sparks flung along the shot
+          fxRing(this.fx, m.x, m.y, m.def.radius + 1.4, '#8ff4ff', 0.3, 0.16);
+          const l = Math.hypot(b.vx, b.vy);
+          for (let i = 0; i < 12; i++) {
+            const a = Math.atan2(b.vy, b.vx) + rand(-0.9, 0.9), v = rand(3, 9);
+            this.particles.push({ x: m.x - (b.vx / l) * 0.2, y: m.y - (b.vy / l) * 0.2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.3, max: 0.3, color: i % 2 ? '#ffffff' : '#8ff4ff', size: 0.14 });
+          }
+        }
         if (!shielded) this.onHit(m, dmg);
         if (owner.hp <= 0) this.kill(owner);
         if (b.pierce-- <= 0) { alive = false; break; }
@@ -514,6 +524,8 @@ export class Game implements World {
   // ---------------------------------------------------------------- on-hit effects (cards)
   /** Lightning arcs being drawn (world space). */
   private arcs: { x1: number; y1: number; x2: number; y2: number; t: number }[] = [];
+  /** Rail Cannon wakes being drawn (they outlive the shot and fade). */
+  private railWakes: NonNullable<Bullet['wake']>[] = [];
 
   /** A bullet hit `m` for `dmg` (not a shield): Poison, Burn, Frost and Chain Lightning. */
   private onHit(m: Monster, dmg: number) {
@@ -591,6 +603,7 @@ export class Game implements World {
   private updateFx(dt: number) {
     this.shake = Math.max(0, this.shake - dt);
     this.arcs = this.arcs.filter((a) => (a.t -= dt) > 0);
+    this.railWakes = this.railWakes.filter((r) => (r.t -= dt) > 0);
     this.particles = this.particles.filter((q) => {
       q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.92; q.vy *= 0.92;
       return q.life > 0;
@@ -730,6 +743,42 @@ export class Game implements World {
       }
     }
 
+    // Rail Cannon wakes: a wide glowing beam along the shot's path with energy twisting round it
+    if (this.railWakes.length) {
+      const S = PLAYER_SKILL, now = performance.now();
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.globalCompositeOperation = 'lighter';
+      for (const r of this.railWakes) {
+        const k = Math.min(1, r.t / S.wake), dx = r.x1 - r.x0, dy = r.y1 - r.y0, len = Math.hypot(dx, dy);
+        if (len < 0.05) continue;
+        const ux = dx / len, uy = dy / len, nx = -uy, ny = ux, wd = S.size * (0.5 + 0.5 * k);
+        const line = (w: number, col: string) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(r.x0, r.y0); ctx.lineTo(r.x1, r.y1); ctx.stroke(); };
+        line(wd * 3.4, `rgba(60,180,255,${0.16 * k})`);
+        line(wd * 1.9, `rgba(110,230,255,${0.35 * k})`);
+        line(wd * 0.9, `rgba(170,250,255,${0.7 * k})`);
+        line(wd * 0.35, `rgba(255,255,255,${k})`);
+        // twin helix
+        ctx.lineWidth = 0.06;
+        for (const ph of [0, Math.PI]) {
+          ctx.strokeStyle = ph ? `rgba(255,255,255,${0.75 * k})` : `rgba(120,240,255,${0.85 * k})`;
+          ctx.beginPath();
+          for (let s = 0; s <= len; s += 0.2) {
+            const o = Math.sin(s * 2.2 - now / 45 + ph) * wd * 1.1;
+            const x = r.x0 + ux * s + nx * o, y = r.y0 + uy * s + ny * o;
+            if (s === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        // rings pulsing out along the beam as it fades
+        ctx.strokeStyle = `rgba(160,245,255,${0.5 * k})`; ctx.lineWidth = 0.05;
+        for (let s = ((now / 30) % 1.6); s < len; s += 1.6) {
+          const cx = r.x0 + ux * s, cy = r.y0 + uy * s;
+          ctx.beginPath(); ctx.ellipse(cx, cy, wd * 0.35, wd * 1.4 * (1.2 - 0.2 * k), Math.atan2(uy, ux), 0, 7); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     // lightning arcs (Chain Lightning)
     if (this.arcs.length) {
       ctx.save();
@@ -753,16 +802,27 @@ export class Game implements World {
     ctx.lineCap = 'round';
     for (const b of this.bullets) {
       const l = Math.hypot(b.vx, b.vy);
-      if (b.rail) { // Rail Cannon: long glowing slug
-        const tail = Math.min(b.dist, 3.5);
-        const tx = b.x - (b.vx / l) * tail, ty = b.y - (b.vy / l) * tail;
-        ctx.strokeStyle = 'rgba(120,240,255,0.35)'; ctx.lineWidth = PLAYER_SKILL.size * 2.2;
+      if (b.rail) { // Rail Cannon: a blazing slug at the head of its wake
+        const S = PLAYER_SKILL, ux = b.vx / l, uy = b.vy / l;
+        const tail = Math.min(b.dist, 2.5), tx = b.x - ux * tail, ty = b.y - uy * tail;
+        ctx.save();
+        ctx.shadowColor = '#7fe8ff'; ctx.shadowBlur = 24;
+        ctx.strokeStyle = '#8ff4ff'; ctx.lineWidth = S.size * 1.3;
         ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
-        ctx.strokeStyle = '#8ff4ff'; ctx.lineWidth = PLAYER_SKILL.size;
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = S.size * 0.55;
         ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = PLAYER_SKILL.size * 0.4;
-        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
-        if (Math.random() < 0.8) this.particles.push({ x: b.x, y: b.y, vx: rand(-1, 1), vy: rand(-1, 1), life: 0.25, max: 0.25, color: '#9ff', size: 0.1 });
+        // bright core + a bow wave in front
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(b.x, b.y, S.size * 0.8, 0, 7); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(200,250,255,0.8)'; ctx.lineWidth = 0.07;
+        const ang = Math.atan2(uy, ux);
+        ctx.beginPath(); ctx.arc(b.x - ux * 0.2, b.y - uy * 0.2, S.size * 1.6, ang - 1.1, ang + 1.1); ctx.stroke();
+        ctx.restore();
+        for (let i = 0; i < 2; i++) {
+          const s = rand(-1, 1);
+          this.particles.push({ x: b.x - uy * s * S.size, y: b.y + ux * s * S.size, vx: -ux * rand(1, 4) - uy * s * 2, vy: -uy * rand(1, 4) + ux * s * 2, life: 0.3, max: 0.3, color: i ? '#9ff' : '#fff', size: 0.12 });
+        }
         continue;
       }
       ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 0.12;

@@ -4,6 +4,7 @@ import type { PlayerStats } from './card';
 import { BRUTE_KNOCKBACK, DROPS, MAP_SIZE, PLAYER_BASE, PLAYER_SKILL, START } from './config';
 import type { Input } from './input';
 import { PR, World, clamp, rand } from './world';
+import { fxFlash, fxRing } from './bossfx';
 
 export interface Player extends PlayerStats {
   x: number; y: number; hp: number;
@@ -21,7 +22,9 @@ export interface Player extends PlayerStats {
 
 export interface Bullet { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; pierce: number; hit: Set<number>;
   /** Rail Cannon shot: wider hitbox, drawn as a beam. */
-  rail?: boolean; }
+  rail?: boolean;
+  /** Rail Cannon: the glowing wake it leaves (start → where it is now); fades out after the shot ends. */
+  wake?: { x0: number; y0: number; x1: number; y1: number; t: number }; }
 
 export function createPlayer(): Player {
   return {
@@ -86,10 +89,22 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
       vx: Math.cos(a) * S.speed, vy: Math.sin(a) * S.speed,
       dist: 0, maxDist: S.range, dmg: Math.round(p.dmg * S.dmgMult), pierce: Infinity, hit: new Set(), rail: true,
     });
-    p.kbT = 0.08; p.kbVx = -Math.cos(a) * 6; p.kbVy = -Math.sin(a) * 6; // recoil
-    w.shake = Math.max(w.shake, 0.3);
+    p.kbT = 0.1; p.kbVx = -Math.cos(a) * 7; p.kbVy = -Math.sin(a) * 7; // recoil
+    w.shake = Math.max(w.shake, 0.45);
     audio.sfx('rail');
-    for (let i = 0; i < 18; i++) w.particles.push({ x: p.x + Math.cos(a) * 0.6, y: p.y + Math.sin(a) * 0.6, vx: Math.cos(a + rand(-0.6, 0.6)) * rand(2, 8), vy: Math.sin(a + rand(-0.6, 0.6)) * rand(2, 8), life: 0.35, max: 0.35, color: i % 2 ? '#9ff' : '#fff', size: 0.12 });
+    // muzzle blast: a cone of sparks forward, a puff back past the gun, a shock ring and a flash
+    const mx = p.x + Math.cos(a) * 0.6, my = p.y + Math.sin(a) * 0.6;
+    for (let i = 0; i < 34; i++) {
+      const s = rand(-0.5, 0.5), v = rand(3, 12);
+      w.particles.push({ x: mx, y: my, vx: Math.cos(a + s) * v, vy: Math.sin(a + s) * v, life: 0.4, max: 0.4, color: i % 3 === 0 ? '#fff' : i % 3 === 1 ? '#9ff' : '#5fd8ff', size: rand(0.1, 0.2) });
+    }
+    for (let i = 0; i < 10; i++) {
+      const s = rand(-1.2, 1.2), v = rand(1, 4);
+      w.particles.push({ x: mx, y: my, vx: -Math.cos(a + s) * v, vy: -Math.sin(a + s) * v, life: 0.3, max: 0.3, color: '#bff8ff', size: 0.12 });
+    }
+    fxRing(w.fx, mx, my, 2.4, '#8ff4ff', 0.3, 0.22);
+    fxRing(w.fx, mx, my, 1.2, '#ffffff', 0.2, 0.12);
+    fxFlash(w.fx, '#bff8ff', 0.12);
   }
 
   // hold left click: shoot toward the cursor

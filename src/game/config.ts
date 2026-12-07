@@ -48,7 +48,7 @@ export const DROPS = {
 };
 
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
-export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 5, speed: 22, range: 22, size: 0.4 };
+export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 6.5, speed: 22, range: 22, size: 0.7, wake: 0.45 };
 
 export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'aegis' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre' | 'mirth';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
