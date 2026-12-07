@@ -226,7 +226,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Stage 7 boss — can't be hurt at all: its 4 HP are 4 games, and you win a game to break one (see MIRTH, mirth.ts)
   mirth: { name: 'Mirthmaker', speed: 0, dmg: 10, hp: 4, exp: 350, gauge: 0, skill: 'House Rules / Floor Dance / Shell Game / Hot Potato / All In', radius: 1.1, color: '#5a2a6e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ราชาแห่งเกม ผู้ไม่เคยแพ้ใครสักเกม' },
   // Stage 8 boss, the end of the first chapter — two forms, one bar shown (see AURAEL, aurael.ts). HP is per form.
-  aurael: { name: 'Aurael', title: 'Aurael, the Last Seraph', speed: 1.6, dmg: 11, hp: 2400, exp: 450, gauge: 0, skill: 'Judgment Lances / Halo Rings / Feather Volley / Cross of Heaven / Absolution / Choir of Heaven · Fallen: Fallen Dive / Inverted Judgment / Broken Halo / Black Feather Storm / Mark of Sin / Paradise Lost', radius: 1.8, color: '#f4e6c0', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'แสงสุดท้ายแห่งสวรรค์' },
+  aurael: { name: 'Aurael', title: 'Aurael, the Last Seraph', speed: 1.6, dmg: 11, hp: 2400, exp: 450, gauge: 0, skill: 'Judgment Lances / Halo Rings / Feather Volley / Cross of Heaven / Absolution / Heaven\'s Grasp / Choir of Heaven · Fallen: Fallen Dive / Inverted Judgment / Broken Halo / Black Feather Storm / Mark of Sin / Paradise Lost', radius: 1.8, color: '#f4e6c0', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'แสงสุดท้ายแห่งสวรรค์' },
   // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
   soul: { name: 'Lost Soul', speed: 0, dmg: 0, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.4, color: '#d0b8ff', attackRange: 0, windup: 0, cooldown: 0 },
   wisp: { name: 'Wisp', speed: 2.4, dmg: 4, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.3, color: '#bfe8ff', attackRange: 0, windup: 0, cooldown: 0 },
@@ -466,9 +466,11 @@ export const AURAEL = {
   /** Lances of light fall one after another on where you are (some on where you're heading). */
   lances: { first: 2.5, cooldown: 7, count: 6, countBloodlust: 8, gap: 0.28, warn: 0.85, r: 1.15, mult: 0.9, leadChance: 0.4, mirror: 2 },
   /** Rings of light expand from it, each with gaps you have to run through. */
-  rings: { first: 6, cooldown: 9.5, windup: 0.8, count: 3, countBloodlust: 4, every: 0.75, speed: 5.2, width: 0.5, gaps: 2, gapW: 2.4, max: 18, mult: 0.9 },
+  rings: { first: 6, cooldown: 9.5, windup: 0.8, count: 3, countBloodlust: 4, every: 0.75, speed: 5.2, width: 0.5, gaps: 2, gapW: 3.0, drift: 0.3, aimJitter: 0.25, max: 18, mult: 0.9 },
   /** A fan of feathers that stick in the ground, then each bursts into a + of light. */
-  feathers: { first: 4, cooldown: 8, windup: 0.6, count: 7, countBloodlust: 10, spread: 1.25, speed: 13, minD: 3, maxD: 9, fuse: 1.0, arm: 3.2, armW: 0.7, mult: 0.8, flyMult: 0.5, mirror: 3 },
+  feathers: { first: 4, cooldown: 8, windup: 0.6, count: 10, countBloodlust: 13, spread: 1.5, speed: 13, minD: 3, maxD: 10, fuse: 1.1, stagger: 0.05, arm: 3.9, armW: 0.85, size: 0.95, mult: 0.8, flyMult: 0.5, mirror: 3 },
+  /** Heaven's Grasp: run too far from it and hands rise under you, hit you (can't be dodged) and drag you back. */
+  grasp: { dist: 12.5, delay: 0.4, warn: 0.6, pullTo: 6.5, pullSpeed: 16, maxPull: 1.5, mult: 1.1, cooldown: 3 },
   /** Four (eight in Choir) beams turning around it; it holds still. */
   cross: { first: 10, cooldown: 15, windup: 1.1, time: 4.2, arms: 4, armsBloodlust: 6, len: 15, width: 1.1, spin: 0.62, spinBloodlust: 0.5, mult: 0.7 },
   /** Absolution: the whole field around it goes white; only the shade under the falling feathers is safe. */

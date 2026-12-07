@@ -126,9 +126,10 @@ export const BOSSES: Entry[] = [
     { name: 'Radiant Bolt', desc: 'ยิงลูกแสงเป็นพัด' },
     { name: 'Judgment Lances', desc: 'หอกแสงตกจากฟ้าใส่จุดที่คุณยืนทีละเล่ม' },
     { name: 'Halo Rings', desc: 'วงแหวนแสงขยายออกจากตัว วิ่งเข้าช่องว่างให้ทัน' },
-    { name: 'Feather Volley', desc: 'ขนนกปักพื้นแล้วระเบิดเป็นแสงรูปกากบาท' },
+    { name: 'Feather Volley', desc: 'ขนนกปักพื้นแล้วระเบิดเป็นแสงรูป + และ x สลับกัน' },
     { name: 'Cross of Heaven', desc: 'ลำแสงหมุนรอบตัว' },
     { name: 'Absolution', desc: 'แสงกลืนทั้งสนาม หลบเข้าเงาขนนกให้ทัน' },
+    { name: "Heaven's Grasp", desc: 'ถ้าหนีห่างเกินไป มือจากพื้นจะจับ ลากกลับมาหาบอส และโดนดาเมจที่หลบไม่ได้' },
     { name: 'Choir of Heaven', desc: 'เงาสะท้อนสองร่างมาร่ายเวทพร้อมกันเมื่อใกล้ตาย' },
   ], {
     secretKey: 'aurael:fallen',

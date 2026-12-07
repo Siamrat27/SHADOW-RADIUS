@@ -68,6 +68,11 @@ export interface AuraelState {
   pvx: number; pvy: number; plx: number; ply: number;
   /** Choir mirror images: angle around it. */
   choirA: number;
+  /** Halo Rings: the last ring's gaps (the next ones drift from them). */
+  ringGaps: number[] | null;
+  /** Heaven's Grasp: time you've been too far, cooldown, and the hands (rising, then dragging). */
+  farT: number; graspCd: number;
+  grasp: { t: number; x: number; y: number; pull: boolean; pullT: number } | null;
 }
 
 const A = AURAEL;
@@ -81,6 +86,7 @@ export function auraelOpeners(m: Monster) {
     boltCd: 1.5, lances: [], rings: [], feathers: [], ringLeft: 0, ringCd: 0, cross: null, shades: [], absK: 0,
     pits: [], burnT: 0, tears: [], spikes: [], shards: [], dives: 0, shX: 0, shY: 0, stormAng: 0, stormCd: 0,
     sinT: 0, sin: null, para: null, paraDone: false, next: null, fallT: 0, px: 0, py: 0, pvx: 0, pvy: 0, plx: NaN, ply: NaN, choirA: Math.random() * 7,
+    ringGaps: null, farT: 0, graspCd: 0, grasp: null,
   };
   m.def = { ...MONSTERS.aurael };
 }
@@ -101,7 +107,7 @@ export function startFall(w: World, m: Monster): boolean {
   if (!st || st.phase !== 1 || st.act === 'fall') return false;
   m.hp = 1; m.state = 'nova'; m.enraged = false; audio.intense = false;
   st.act = 'fall'; st.fallT = 0; st.cross = null; st.shades = []; st.absK = 0;
-  st.lances = []; st.rings = []; st.feathers = []; st.ringLeft = 0;
+  st.lances = []; st.rings = []; st.feathers = []; st.ringLeft = 0; st.grasp = null; st.farT = 0;
   for (const a of w.acids) w.burst(a.x, a.y, a.color, 3);
   w.acids.length = 0;
   w.banner = { text: 'SERAPH SLAIN', sub: '', color: '#ffd27a', life: 2.4 };
@@ -141,6 +147,7 @@ export function updateAurael(w: World, m: Monster, dt: number) {
   updateRings(w, m, dt, atk);
   updateFeathers(w, m, dt, atk);
   updateDark(w, m, dt, atk);
+  updateGrasp(w, m, dt, atk, dist);
 
   // form 2 is dim (Paradise Lost dims further while the dark closes)
   if (st.phase === 2) w.lightCap = Math.min(w.lightCap, m.enraged ? A.lightBloodlust : A.light);
@@ -166,17 +173,20 @@ function updateForm1(w: World, m: Monster, dt: number, atk: number, dist: number
   switch (st.act) {
     case '': {
       m.faceX = nx; m.faceY = ny;
-      if (st.cd.absolution <= 0) { startAbsolution(w, m); break; }
-      if (st.cd.cross <= 0 && dist < 11) {
+      // Halo Rings are their own dodge: nothing else is cast while they're still coming at you
+      const ringsBusy = st.ringLeft > 0 || st.rings.some((g) => !g.hit && g.r < Math.hypot(p.x - g.x, p.y - g.y) + 1);
+      if (ringsBusy) { st.boltCd = Math.max(st.boltCd, 0.6); }
+      else if (st.cd.absolution <= 0) { startAbsolution(w, m); break; }
+      if (!ringsBusy && st.cd.cross <= 0 && dist < 11) {
         st.act = 'cross'; st.t = A.cross.windup;
         st.cross = { ang: Math.atan2(ny, nx) + Math.PI / (hot ? A.cross.armsBloodlust : A.cross.arms), dir: Math.random() < 0.5 ? 1 : -1, arms: hot ? A.cross.armsBloodlust : A.cross.arms, spin: hot ? A.cross.spinBloodlust : A.cross.spin, hitT: 0 };
         w.banner = { text: 'CROSS OF HEAVEN', sub: '', color: GOLD, life: 1.6 };
         audio.sfx('warning', 0.3);
         break;
       }
-      if (st.cd.rings <= 0) { st.act = 'rings'; st.t = A.rings.windup; audio.sfx('warning', 0.3); break; }
-      if (st.cd.feathers <= 0 && dist < 14) { st.act = 'feathers'; st.t = A.feathers.windup; m.lockX = nx; m.lockY = ny; break; }
-      if (st.cd.lances <= 0) { castLances(w, m, hot ? A.lances.countBloodlust : A.lances.count); st.cd.lances = A.lances.cooldown; st.act = 'cast'; st.t = 0.35; break; }
+      if (!ringsBusy && st.cd.rings <= 0) { st.act = 'rings'; st.t = A.rings.windup; audio.sfx('warning', 0.3); break; }
+      if (!ringsBusy && st.cd.feathers <= 0 && dist < 14) { st.act = 'feathers'; st.t = A.feathers.windup; m.lockX = nx; m.lockY = ny; break; }
+      if (!ringsBusy && st.cd.lances <= 0) { castLances(w, m, hot ? A.lances.countBloodlust : A.lances.count); st.cd.lances = A.lances.cooldown; st.act = 'cast'; st.t = 0.35; break; }
       // drift: keep a distance, circling
       const sp = def.speed * (hot ? 1.2 : 1);
       let vx = -ny * st.side, vy = nx * st.side;
@@ -186,7 +196,7 @@ function updateForm1(w: World, m: Monster, dt: number, atk: number, dist: number
       m.x += (vx / l) * sp * dt; m.y += (vy / l) * sp * dt;
       if (m.x < 3 || m.x > MAP_SIZE - 3 || m.y < 3 || m.y > MAP_SIZE - 3 || Math.random() < dt * 0.15) st.side = -st.side;
       // Radiant Bolt
-      if (st.boltCd <= 0 && dist < A.bolt.range) {
+      if (!ringsBusy && st.boltCd <= 0 && dist < A.bolt.range) {
         st.boltCd = A.bolt.every * (hot ? 0.8 : 1);
         const from = [{ x: m.x, y: m.y - def.radius * 0.6 }, ...mirrors(m)];
         for (const f of from) {
@@ -209,7 +219,7 @@ function updateForm1(w: World, m: Monster, dt: number, atk: number, dist: number
       st.t -= dt;
       fxGather(w.fx, m.x, m.y - def.radius * 0.9, 2.5, 'holy', 3);
       if (st.t > 0) break;
-      st.ringLeft = hot ? A.rings.countBloodlust : A.rings.count; st.ringCd = 0;
+      st.ringLeft = hot ? A.rings.countBloodlust : A.rings.count; st.ringCd = 0; st.ringGaps = null;
       st.cd.rings = A.rings.cooldown;
       st.act = 'recover'; st.t = 0.6;
       break;
@@ -306,7 +316,7 @@ function throwFeathers(w: World, m: Monster, x: number, y: number, ang: number, 
     const a = ang + (n > 1 ? (i / (n - 1) - 0.5) * spread : 0) + rand(-0.04, 0.04);
     const d = rand(F.minD, F.maxD);
     const tx = clamp(x + Math.cos(a) * d, 1, MAP_SIZE - 1), ty = clamp(y + Math.sin(a) * d, 1, MAP_SIZE - 1);
-    st.feathers.push({ x, y, tx, ty, vx: Math.cos(a) * F.speed, vy: Math.sin(a) * F.speed, stuck: false, fuse: F.fuse + i * 0.04, hit: false, diag: diag || (m.enraged && i % 2 === 1), boom: 0 });
+    st.feathers.push({ x, y, tx, ty, vx: Math.cos(a) * F.speed, vy: Math.sin(a) * F.speed, stuck: false, fuse: F.fuse + i * F.stagger, hit: false, diag: (i % 2 === 1) !== diag, boom: 0 });
   }
   audio.sfx('slash', 0.15);
 }
@@ -338,13 +348,18 @@ function updateRings(w: World, m: Monster, dt: number, atk: number) {
   const st = m.aurael!, p = w.p, R = A.rings;
   if (st.ringLeft > 0 && (st.ringCd -= dt) <= 0) {
     st.ringLeft--; st.ringCd = R.every;
-    const spawn = (x: number, y: number) => {
-      const g0 = Math.random() * Math.PI * 2, gaps: number[] = [];
-      for (let i = 0; i < R.gaps; i++) gaps.push(g0 + (i / R.gaps) * Math.PI * 2 + rand(-0.4, 0.4));
-      st.rings.push({ x, y, r: 0.5, gaps, hit: false });
-    };
-    spawn(m.x, m.y);
-    if (st.ringLeft === (m.enraged ? R.countBloodlust : R.count) - 1) for (const mr of mirrors(m)) spawn(mr.x, mr.y);
+    // the first ring opens toward you; each next one's gaps drift only a little from the last
+    let gaps: number[];
+    if (!st.ringGaps) {
+      const g0 = Math.atan2(p.y - m.y, p.x - m.x) + rand(-R.aimJitter, R.aimJitter);
+      gaps = [];
+      for (let i = 0; i < R.gaps; i++) gaps.push(g0 + (i / R.gaps) * Math.PI * 2);
+    } else {
+      const d = rand(-R.drift, R.drift);
+      gaps = st.ringGaps.map((g) => g + d);
+    }
+    st.ringGaps = gaps;
+    st.rings.push({ x: m.x, y: m.y, r: 0.5, gaps, hit: false });
     fxFlash(w.fx, '#fff2c0', 0.1);
     audio.sfx('rail', 0.12);
   }
@@ -360,6 +375,108 @@ function updateRings(w: World, m: Monster, dt: number, atk: number) {
     }
     return g.r < R.max;
   });
+}
+
+/** Heaven's Grasp: stay too far for a moment and hands rise under you, then grab and drag you back. */
+function updateGrasp(w: World, m: Monster, dt: number, atk: number, dist: number) {
+  const st = m.aurael!, p = w.p, G = A.grasp, g = st.grasp;
+  st.graspCd -= dt;
+  const can = st.act !== 'fall' && st.act !== 'paradise' && !m.hidden && p.hp > 0;
+  if (!g) {
+    st.farT = can && dist > G.dist ? st.farT + dt : 0;
+    if (st.farT >= G.delay && st.graspCd <= 0) {
+      st.grasp = { t: 0, x: p.x, y: p.y, pull: false, pullT: 0 }; st.farT = 0;
+      audio.sfx('warning', 0.35);
+    }
+    return;
+  }
+  if (!can) { st.grasp = null; st.graspCd = G.cooldown; return; }
+  const col = st.phase === 1 ? PAL.holy : PAL.blood;
+  if (!g.pull) {
+    // the hands follow you up out of the ground: come back in time and they sink again
+    g.t += dt; g.x = p.x; g.y = p.y;
+    if (Math.random() < dt * 30) fxV(w.fx, 'ember', p.x + rand(-0.7, 0.7), p.y + rand(-0.4, 0.4), { vy: -rand(1, 2.5), life: 0.5, size: 0.05, drag: 0.4, pal: col });
+    if (dist <= G.dist - 0.5) { st.grasp = null; st.graspCd = 0.8; return; }
+    if (g.t < G.warn) return;
+    g.pull = true; g.pullT = 0;
+    w.crushPlayer(dmgOf(atk, G.mult));
+    fxExplode(w.fx, p.x, p.y, 0.9, st.phase === 1 ? 'holy' : 'blood', { debris: 6, smoke: 3, sparks: 16, up: 0.5 });
+    fxDecal(w.fx, p.x, p.y, 0.9, 'crack', st.phase === 1 ? '#ffd96a' : '#ff2a4a', 5);
+    w.shake = Math.max(w.shake, 0.5);
+    audio.sfx('slam', 0.2);
+    return;
+  }
+  // dragged back toward it
+  g.pullT += dt;
+  p.rootT = Math.max(p.rootT, 0.15); p.dashT = 0; p.kbT = 0;
+  const dx = m.x - p.x, dy = m.y - p.y, d = Math.hypot(dx, dy) || 1;
+  if (d <= G.pullTo + 0.05 || g.pullT >= G.maxPull) { st.grasp = null; st.graspCd = G.cooldown; p.rootT = 0.1; return; }
+  const step = Math.min(d - G.pullTo, G.pullSpeed * dt);
+  p.x = clamp(p.x + (dx / d) * step, PR, MAP_SIZE - PR); p.y = clamp(p.y + (dy / d) * step, PR, MAP_SIZE - PR);
+  g.x = p.x; g.y = p.y;
+  if (Math.random() < dt * 40) fxV(w.fx, 'glow', p.x + rand(-0.3, 0.3), p.y + rand(-0.2, 0.2), { vx: -(dx / d) * 2, vy: -(dy / d) * 2, life: 0.35, size: rand(0.2, 0.35), grow: -0.5, drag: 2, pal: col });
+}
+
+/** One hand reaching up out of the ground (fingers up), `k` 0..1 how far out. */
+function hand(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, tilt: number, k: number, fill: string, edge: string, grip: number) {
+  if (k <= 0) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); ctx.scale(s, s);
+  ctx.beginPath(); ctx.rect(-1, -3, 2, 3); ctx.clip(); // under the ground line it's hidden
+  ctx.translate(0, (1 - k) * 2.2);
+  ctx.shadowColor = edge; ctx.shadowBlur = 10;
+  ctx.fillStyle = fill; ctx.strokeStyle = edge; ctx.lineWidth = 0.06; ctx.lineCap = 'round';
+  // forearm and palm
+  ctx.beginPath(); ctx.moveTo(-0.16, 0.2); ctx.lineTo(-0.2, -0.75); ctx.quadraticCurveTo(-0.26, -1.15, -0.1, -1.22); ctx.lineTo(0.14, -1.22); ctx.quadraticCurveTo(0.28, -1.1, 0.2, -0.75); ctx.lineTo(0.16, 0.2); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // fingers: open while rising, curled shut once they grip
+  ctx.lineWidth = 0.09;
+  for (let i = 0; i < 4; i++) {
+    const fx = -0.15 + i * 0.1, len = [0.34, 0.42, 0.4, 0.3][i], c = grip * (0.9 + i * 0.05);
+    ctx.beginPath(); ctx.moveTo(fx, -1.2); ctx.quadraticCurveTo(fx + (i - 1.5) * 0.06, -1.2 - len, fx + c * 0.22, -1.2 - len * (1 - c * 0.7)); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(-0.2, -0.9); ctx.quadraticCurveTo(-0.38, -1.05, -0.36 + grip * 0.2, -1.2); ctx.stroke(); // thumb
+  ctx.restore();
+}
+
+/** Heaven's Grasp: the rune under you, the hands, and the tether while it drags you. */
+function drawGrasp(ctx: CanvasRenderingContext2D, m: Monster, ground: boolean) {
+  const st = m.aurael!, g = st.grasp;
+  if (!g) return;
+  const now = performance.now() / 1000, holy = st.phase === 1, G = A.grasp;
+  const rgb = holy ? '255,214,110' : '255,40,80';
+  const fill = holy ? '#fff2cc' : '#1a0610', edge = holy ? '#ffd96a' : '#ff2a4a';
+  const k = g.pull ? 1 : Math.min(1, g.t / G.warn);
+  if (ground) {
+    ctx.save(); ctx.translate(g.x, g.y); ctx.scale(1, 0.55);
+    ctx.fillStyle = `rgba(${rgb},${0.12 + 0.2 * k})`; ctx.beginPath(); ctx.arc(0, 0, 1.6, 0, 7); ctx.fill();
+    ctx.strokeStyle = `rgba(${rgb},${0.5 + 0.4 * Math.sin(now * 14)})`; ctx.lineWidth = 0.07;
+    ctx.beginPath(); ctx.arc(0, 0, 1.6, 0, 7); ctx.stroke();
+    ctx.rotate(now * (holy ? 1.5 : -1.5));
+    ctx.beginPath(); ctx.arc(0, 0, 1.15, 0, 7); ctx.stroke();
+    ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; ctx.moveTo(Math.cos(a) * 1.15, Math.sin(a) * 1.15); ctx.lineTo(Math.cos(a + 2.1) * 1.15, Math.sin(a + 2.1) * 1.15); } ctx.stroke();
+    ctx.restore();
+    if (!g.pull) {
+      // a crack of light running from it to you
+      ctx.strokeStyle = `rgba(${rgb},${0.15 + 0.35 * k})`; ctx.lineWidth = 0.05; ctx.setLineDash([0.3, 0.25]); ctx.lineDashOffset = -now * 3;
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(g.x, g.y); ctx.stroke(); ctx.setLineDash([]);
+    }
+    return;
+  }
+  // tether while dragging
+  if (g.pull) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = `rgba(${rgb},0.35)`; ctx.lineWidth = 0.35;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y - m.def.radius * 0.5); ctx.lineTo(g.x, g.y - 0.3); ctx.stroke();
+    ctx.strokeStyle = holy ? 'rgba(255,250,225,0.9)' : 'rgba(255,120,150,0.9)'; ctx.lineWidth = 0.08;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y - m.def.radius * 0.5); ctx.lineTo(g.x, g.y - 0.3); ctx.stroke();
+    ctx.restore();
+  }
+  const grip = g.pull ? 1 : 0;
+  // four hands: two at the back reaching over you, two in front
+  const spots = g.pull ? [[-0.55, -0.05, 0.55], [0.55, -0.05, -0.55], [-0.38, 0.5, 0.3], [0.38, 0.5, -0.3]] : [[-1.05, 0, 0.3], [1.05, 0, -0.3], [-0.55, 0.55, 0.15], [0.55, 0.55, -0.15]];
+  for (let i = 0; i < 4; i++) {
+    const [ox, oy, tilt] = spots[i], ki = Math.max(0, Math.min(1, k * 1.25 - i * 0.08));
+    hand(ctx, g.x + ox, g.y + oy, i < 2 ? 0.78 : 0.9, tilt + Math.sin(now * 8 + i) * 0.05, ki, fill, edge, grip);
+  }
 }
 
 function updateFeathers(w: World, m: Monster, dt: number, atk: number) {
@@ -581,7 +698,7 @@ function afterDark(m: Monster) {
 function castLight(w: World, m: Monster, l: Light) {
   const st = m.aurael!, p = w.p;
   if (l === 'lances') { castLances(w, m, A.lances.count); st.act = 'recover'; st.t = 0.4; }
-  else if (l === 'rings') { st.ringLeft = 2; st.ringCd = 0.3; st.act = 'recover'; st.t = 0.6; audio.sfx('warning', 0.3); }
+  else if (l === 'rings') { st.ringLeft = 2; st.ringCd = 0.3; st.ringGaps = null; st.act = 'recover'; st.t = 0.6; audio.sfx('warning', 0.3); }
   else { throwFeathers(w, m, m.x, m.y, Math.atan2(p.y - m.y, p.x - m.x), A.feathers.count, A.feathers.spread, false); st.act = 'recover'; st.t = 0.5; }
 }
 
@@ -718,6 +835,7 @@ export function auraelStatus(m: Monster): { text: string; f: number; color: stri
   const st = m.aurael;
   if (!st) return null;
   if (st.act === 'paradise' && st.para) { const P = A.paradise, T = P.rise + P.close + P.hold + P.open; return { text: `PARADISE LOST · SURVIVE ${Math.max(0, T - st.para.t).toFixed(1)}s`, f: 1 - st.para.t / T, color: '#ff6a8a' }; }
+  if (st.grasp) return st.grasp.pull ? { text: "HEAVEN'S GRASP", f: 1, color: st.phase === 1 ? GOLD : '#ff6a8a' } : { text: "HEAVEN'S GRASP · GET CLOSER", f: 1 - st.grasp.t / A.grasp.warn, color: st.phase === 1 ? GOLD : '#ff6a8a' };
   if (st.act === 'stun') return { text: 'EXHAUSTED', f: st.t / A.paradise.stun, color: '#ffd27a' };
   if (st.act === 'absolution') return { text: 'ABSOLUTION · FIND THE SHADE', f: Math.max(0, st.t / A.absolution.charge), color: PALE };
   if (m.hidden && st.act === 'hunt') return { text: 'FALLEN DIVE', f: 1, color: '#ff6a8a' };
@@ -802,6 +920,7 @@ export function drawAuraelGround(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; ctx.moveTo(Math.cos(a) * R * 0.3, Math.sin(a) * R * 0.3); ctx.lineTo(Math.cos(a) * R * 0.85, Math.sin(a) * R * 0.85); } ctx.stroke();
     ctx.restore();
   }
+  drawGrasp(ctx, m, true);
   // feathers stuck in the ground: the + they'll burst into
   const F = A.feathers;
   for (const f of st.feathers) {
@@ -929,6 +1048,7 @@ export function drawAuraelAir(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.beginPath(); ctx.moveTo(q.x - 0.22, top - 0.1); ctx.lineTo(q.x, top + 0.55); ctx.lineTo(q.x + 0.22, top - 0.1); ctx.fill();
   }
   ctx.globalCompositeOperation = 'source-over';
+  drawGrasp(ctx, m, false);
   // feathers
   for (const f of st.feathers) {
     if (f.boom > 0) { // the + bursting
@@ -940,7 +1060,7 @@ export function drawAuraelAir(ctx: CanvasRenderingContext2D, m: Monster) {
       continue;
     }
     const a = Math.atan2(f.vy, f.vx);
-    feather(ctx, f.x, f.y - (f.stuck ? 0.25 : 0), f.stuck ? -Math.PI / 2 + 0.25 : a, 0.6, '#fffaf0', GOLD, f.stuck && f.fuse < 0.35 ? 0.6 + 0.4 * Math.sin(now * 40) : 0);
+    feather(ctx, f.x, f.y - (f.stuck ? A.feathers.size * 0.42 : 0), f.stuck ? -Math.PI / 2 + 0.25 : a, A.feathers.size, '#fffaf0', GOLD, f.stuck && f.fuse < 0.35 ? 0.6 + 0.4 * Math.sin(now * 40) : 0);
   }
   // Absolution: feathers drifting down onto the shade spots
   if (st.act === 'absolution') for (const s of st.shades) {
