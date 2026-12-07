@@ -236,7 +236,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */
 export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre', 'mirth', 'aurael'];
 /** Boss Rush fights these (a fixed list, so adding a boss to the roster doesn't change Rush scores until it's added here). */
-export const RUSH_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre'];
+export const RUSH_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre', 'mirth', 'aurael'];
 
 /** Stage Phase Gauge, boss scaling and Dread Juggernaut skills. DMG = ATK × multiplier. */
 export const BOSS = {
@@ -327,7 +327,7 @@ export type GameMode = 'normal' | 'nightmare' | 'bossrush' | 'casual';
 export const CASUAL = { dmgTaken: 0.1 };
 
 /**
- * Boss Rush: the five bosses back to back, no regular monsters and no level-ups.
+ * Boss Rush: every boss back to back (RUSH_ROSTER), no regular monsters and no level-ups.
  * Before each boss your build is set to `presets[i]` — about what a Normal run has by then, a little under,
  * so it isn't a walkover. HP carries over: after a boss you get back `heal` of max HP (plus any max HP the next preset adds).
  */
@@ -341,6 +341,8 @@ export const BOSS_RUSH = {
     { maxHp: 31, dmg: 5, fireRate: 4.8, speed: 3.9, multishot: 2, pierce: 1, vision: 12, dashCooldown: 1.0, bulletSpeed: 15, bulletRange: 15 }, // Eclipse Twins
     { maxHp: 34, dmg: 6, fireRate: 5.2, speed: 4.2, multishot: 3, pierce: 2, vision: 12, dashCooldown: 1.0, bulletSpeed: 18.8, bulletRange: 17 }, // Lantern Wraith
     { maxHp: 37, dmg: 7, fireRate: 5.6, speed: 4.4, multishot: 3, pierce: 2, vision: 12, dashCooldown: 0.9, bulletSpeed: 18.8, bulletRange: 17 }, // Pyre Tyrant
+    { maxHp: 40, dmg: 8, fireRate: 6.0, speed: 4.5, multishot: 3, pierce: 3, vision: 12, dashCooldown: 0.9, bulletSpeed: 20, bulletRange: 19 }, // Mirthmaker
+    { maxHp: 43, dmg: 9, fireRate: 6.4, speed: 4.6, multishot: 3, pierce: 3, vision: 12, dashCooldown: 0.85, bulletSpeed: 21, bulletRange: 19 }, // Aurael
   ],
 };
 
