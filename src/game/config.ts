@@ -258,7 +258,7 @@ export const PYRE = {
   // basic, at range: a lobbed fireball that bursts where it lands (marked) into a small fire
   orb: { every: 2.4, minDist: 4.5, range: 13, flight: 1.0, radius: 1.2, mult: 0.8, fireR: 1.1, fireLife: 3 },
   // Skill 1: a 3-wide, `length`-long jet of flame in front; the line burns for fire.life s
-  breath: { first: 5, cooldown: 9, windup: 1.0, lock: 0.3, length: 12, width: 3, mult: 1.2, jet: 0.4, fireR: 1.5, gap: 0.6 },
+  breath: { first: 5, cooldown: 9, windup: 1.0, lock: 0.51, length: 12, width: 3, mult: 1.2, jet: 0.4, fireR: 1.5, gap: 0.6 },
   // Skill 2: sinks into the ground (shaking the screen), meteors of random size rain down for `span` s
   // (`aimedFrac` of them land on you), then it crashes down on you as the last, biggest meteor
   rain: {
