@@ -163,7 +163,7 @@ tr.me td { background: rgba(255, 194, 74, .12); }
 
 /* ---------- developer mode (admin only) ---------- */
 .dev-btn { border-color: rgba(255, 179, 71, .55) !important; color: var(--amber) !important; }
-.card.dev { width: min(720px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+.card.dev { width: min(720px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; overflow-x: hidden; }
 .card.dev h3 { margin: 18px 0 8px; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: var(--amber); font-weight: 500; }
 .boss-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
 .boss-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 10px 12px; }

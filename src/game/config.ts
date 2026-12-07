@@ -93,11 +93,11 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Stage 3 boss — fast hunter: scythe sweeps, teleports behind you, turns invisible
   reaper: { name: 'Hollow Reaper', speed: 3.2, dmg: 8, hp: 600, exp: 150, gauge: 0, skill: 'Reaper Sweep / Shadow Step / Veil / Bloodlust', radius: 1.2, color: '#1d2b2e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้เก็บเกี่ยววิญญาณจากเงามืด' },
   // Stage 4 boss — Eclipse Twins. One shared HP pool (stored on Sol); hit either twin.
-  sol: { name: 'Sol', title: 'Eclipse Twins', epithet: 'สุริยะและจันทรา ผู้กลืนกินแสงสุดท้าย', speed: 3, dmg: 9, hp: 1600, exp: 200, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Twin Fang / Solar Lunge / Total Eclipse', radius: 1.2, color: '#c98a1e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
-  luna: { name: 'Luna', title: 'Eclipse Twins', speed: 1.8, dmg: 6, hp: 1600, exp: 0, gauge: 0, skill: 'Eclipse Twins (HP ร่วม) · Moon Bolt / Crescent Rain / Total Eclipse', radius: 1.0, color: '#8f86c9', attackRange: 0, windup: 0, cooldown: 0, boss: true },
+  sol: { name: 'Sol', title: 'Eclipse Twins', epithet: 'สุริยะและจันทรา ผู้กลืนกินแสงสุดท้าย', speed: 3, dmg: 9, hp: 1600, exp: 200, gauge: 0, skill: 'HP ร่วม · Twin Ward / Twin Fang / Solar Lunge / Total Eclipse / Solar Flare / Supernova', radius: 1.2, color: '#c98a1e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
+  luna: { name: 'Luna', title: 'Eclipse Twins', speed: 1.8, dmg: 6, hp: 1600, exp: 0, gauge: 0, skill: 'HP ร่วม · Twin Ward / Moon Bolt / Crescent Rain / Total Eclipse / Solar Flare', radius: 1.0, color: '#8f86c9', attackRange: 0, windup: 0, cooldown: 0, boss: true },
   // Stage 5 boss — floats at range, steals your light, its wisps curse you
   pyre: { name: 'Pyre Tyrant', speed: 2.4, dmg: 10, hp: 2000, exp: 300, gauge: 0, skill: 'Infernal Claw / Brimstone Orb / Hellfire Breath / Rain of Ruin / Eruption / Inferno', radius: 1.5, color: '#3a1a10', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'เจ้าแห่งเพลิงนรก ผู้แผดเผาทุกสิ่งให้เหลือเพียงเถ้า' },
-  wraith: { name: 'Lantern Wraith', speed: 2.2, dmg: 8, hp: 1800, exp: 250, gauge: 0, skill: 'Snuff the Light / Wisp Swarm / Grasping Dead / Soul Chain / Last Light', radius: 1.2, color: '#9fc4d8', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้ถือตะเกียงดวงสุดท้าย ที่ดับแสงของทุกชีวิต' },
+  wraith: { name: 'Lantern Wraith', speed: 2.2, dmg: 8, hp: 1800, exp: 250, gauge: 0, skill: 'Soul Flame / Phantom Glide / Snuff the Light / Wisp Swarm / Grasping Dead / Soul Chain / Lantern Sweep / Soul Harvest / Last Light', radius: 1.2, color: '#9fc4d8', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้ถือตะเกียงดวงสุดท้าย ที่ดับแสงของทุกชีวิต' },
   // Stage 7 boss — can't be hurt at all: its 4 HP are 4 games, and you win a game to break one (see MIRTH, mirth.ts)
   mirth: { name: 'Mirthmaker', speed: 0, dmg: 10, hp: 4, exp: 350, gauge: 0, skill: 'House Rules / Floor Dance / Shell Game / Hot Potato / All In', radius: 1.1, color: '#5a2a6e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ราชาแห่งเกม ผู้ไม่เคยแพ้ใครสักเกม' },
   // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
@@ -209,11 +209,11 @@ export const BOSS_RUSH = {
   heal: 0.4,
   presets: [
     { maxHp: 22, dmg: 3, fireRate: 3.6, speed: 3.3, multishot: 1, pierce: 0, vision: 10, dashCooldown: 1.5, bulletSpeed: 12, bulletRange: 13 }, // Juggernaut
-    { maxHp: 25, dmg: 4, fireRate: 3.6, speed: 3.3, multishot: 2, pierce: 0, vision: 12, dashCooldown: 1.2, bulletSpeed: 15, bulletRange: 15 }, // Warden
-    { maxHp: 28, dmg: 5, fireRate: 4.0, speed: 3.6, multishot: 2, pierce: 1, vision: 12, dashCooldown: 1.2, bulletSpeed: 15, bulletRange: 15 }, // Reaper
-    { maxHp: 31, dmg: 5, fireRate: 4.8, speed: 3.9, multishot: 2, pierce: 1, vision: 14, dashCooldown: 1.0, bulletSpeed: 15, bulletRange: 15 }, // Eclipse Twins
-    { maxHp: 34, dmg: 6, fireRate: 5.2, speed: 4.2, multishot: 3, pierce: 2, vision: 16, dashCooldown: 1.0, bulletSpeed: 18.8, bulletRange: 17 }, // Lantern Wraith
-    { maxHp: 37, dmg: 7, fireRate: 5.6, speed: 4.4, multishot: 3, pierce: 2, vision: 16, dashCooldown: 0.9, bulletSpeed: 18.8, bulletRange: 17 }, // Pyre Tyrant
+    { maxHp: 25, dmg: 4, fireRate: 3.6, speed: 3.3, multishot: 2, pierce: 0, vision: 11, dashCooldown: 1.2, bulletSpeed: 15, bulletRange: 15 }, // Warden
+    { maxHp: 28, dmg: 5, fireRate: 4.0, speed: 3.6, multishot: 2, pierce: 1, vision: 11, dashCooldown: 1.2, bulletSpeed: 15, bulletRange: 15 }, // Reaper
+    { maxHp: 31, dmg: 5, fireRate: 4.8, speed: 3.9, multishot: 2, pierce: 1, vision: 12, dashCooldown: 1.0, bulletSpeed: 15, bulletRange: 15 }, // Eclipse Twins
+    { maxHp: 34, dmg: 6, fireRate: 5.2, speed: 4.2, multishot: 3, pierce: 2, vision: 12, dashCooldown: 1.0, bulletSpeed: 18.8, bulletRange: 17 }, // Lantern Wraith
+    { maxHp: 37, dmg: 7, fireRate: 5.6, speed: 4.4, multishot: 3, pierce: 2, vision: 12, dashCooldown: 0.9, bulletSpeed: 18.8, bulletRange: 17 }, // Pyre Tyrant
   ],
 };
 

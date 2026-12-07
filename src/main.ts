@@ -6,7 +6,7 @@ import { Game, GameStats } from './game/game';
 import { BOSS, BOSS_ROSTER, CASUAL, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
-import { CARD_KIND } from './game/card';
+import { CARD_KIND, STAT_CAPS } from './game/card';
 import { KIND_THEME, cardArt } from './cardart';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -359,16 +359,25 @@ function authForm(mode: 'login' | 'register', error = '') {
 }
 
 // ------------------------------------------------------------------ developer menu (admin only)
-const STAT_FIELDS: [keyof DevStats, string, number][] = [
-  ['maxHp', 'HP สูงสุด', 1], ['dmg', 'ATK', 1], ['fireRate', 'ยิง/วินาที', 0.1], ['speed', 'ความเร็ว', 0.1],
-  ['multishot', 'กระสุน/ครั้ง', 1], ['pierce', 'ทะลุ', 1], ['vision', 'ระยะมอง', 1], ['dashCooldown', 'Dash CD (s)', 0.1],
+/** [stat, label, step, min]: every stat a card can change (the label shows the card cap, if any). */
+const STAT_FIELDS: [keyof DevStats, string, number, number][] = [
+  ['maxHp', 'HP สูงสุด', 1, 1], ['dmg', 'ATK', 1, 0.1], ['fireRate', 'ยิง/วินาที', 0.1, 0.1], ['speed', 'ความเร็ว', 0.1, 0.1],
+  ['multishot', 'กระสุน/ครั้ง', 1, 1], ['pierce', 'ทะลุ', 1, 0], ['bulletSpeed', 'ความเร็วกระสุน', 0.1, 1], ['bulletRange', 'ระยะยิง', 1, 1],
+  ['vision', 'ระยะมอง', 1, 1], ['dashCooldown', 'Dash CD (s)', 0.1, 0.1], ['dashDist', 'ระยะ Dash', 0.1, 0.1], ['crit', 'คริ (0–1)', 0.05, 0],
+  ['poison', 'Venom Lv', 1, 0], ['burn', 'Incendiary Lv', 1, 0], ['frost', 'Frost Lv', 1, 0], ['chain', 'Chain Lv', 1, 0],
 ];
-/** Rough player builds for balance checks: fresh start, ~Lv 10, ~Lv 20. */
-const PRESETS: Record<string, DevStats> = {
-  'เริ่มเกม': defaultDevOptions().stats,
-  'กลางเกม ~Lv10': { maxHp: 26, dmg: 4, fireRate: 4.3, speed: 3.6, multishot: 2, pierce: 1, vision: 12, dashCooldown: 1.2 },
-  'ท้ายเกม ~Lv20': { maxHp: 32, dmg: 6, fireRate: 6.2, speed: 4.4, multishot: 3, pierce: 2, vision: 16, dashCooldown: 1 },
+const capText = (k: keyof DevStats) => {
+  const c = STAT_CAPS[k];
+  return Number.isFinite(c) ? ` <span class="muted">(${k === 'dashCooldown' ? 'min' : 'max'} ${Math.round(c * 100) / 100})</span>` : '';
 };
+/** Player builds for balance checks: a fresh start, then about what a Normal run has before each boss (Boss Rush presets). */
+const PRESETS: Record<string, DevStats> = (() => {
+  const base = defaultDevOptions().stats;
+  const out: Record<string, DevStats> = { 'เริ่มเกม': base };
+  BOSS_RUSH.presets.forEach((p, i) => { out[`ก่อน ${MONSTERS[RUSH_ROSTER[i]].title ?? MONSTERS[RUSH_ROSTER[i]].name}`] = { ...base, ...p }; });
+  out['ก่อน Mirthmaker'] = { ...base, maxHp: 40, dmg: 8, fireRate: 6, speed: 4.4, multishot: 3, pierce: 3, vision: 12, dashCooldown: 0.9, bulletSpeed: 20, bulletRange: 19, crit: 0.1, burn: 1, frost: 1 };
+  return out;
+})();
 
 function devMenu() {
   backdrop();
@@ -400,9 +409,9 @@ function devMenu() {
         <h3>ค่าพลังผู้เล่น</h3>
         <div class="row presets">${Object.keys(PRESETS).map((n) => `<button type="button" class="ghost" data-preset="${esc(n)}">${esc(n)}</button>`).join('')}</div>
         <div class="stat-grid">
-          ${STAT_FIELDS.map(([key, label, step]) => `<label>${label}<input name="${key}" type="number" min="${key === 'pierce' ? 0 : step}" step="${step}" value="${o.stats[key]}"></label>`).join('')}
+          ${STAT_FIELDS.map(([key, label, step, min]) => `<label>${label}${capText(key)}<input name="${key}" type="number" min="${min}" step="${step}" value="${o.stats[key]}"></label>`).join('')}
         </div>
-        <p class="muted small">ค่าเริ่มต้นของเกม: HP ${PLAYER_BASE.hp} · ATK ${PLAYER_BASE.dmg} · ยิง ${PLAYER_BASE.fireRate}/s · ความเร็ว ${PLAYER_BASE.speed}</p>
+        <p class="muted small">ค่าเริ่มต้นของเกม: HP ${PLAYER_BASE.hp} · ATK ${PLAYER_BASE.dmg} · ยิง ${PLAYER_BASE.fireRate}/s · ความเร็ว ${PLAYER_BASE.speed} · ระยะมอง ${PLAYER_BASE.vision} · Dash CD ${PLAYER_BASE.dashCooldown}s · ค่าในวงเล็บคือเพดานจากการ์ด (Dev ใส่เกินได้)</p>
         <button type="submit" class="play"><span>⚔</span> ${o.boss ? 'สู้บอสเลย' : 'เริ่มเล่น'}</button>
         <div class="hotkeys">${DEV_HOTKEYS.map(([k, d]) => `<span><kbd>${k}</kbd> ${esc(d)}</span>`).join('')}</div>
         <button type="button" class="ghost wide" data-act="back">← กลับเมนู</button>
@@ -416,7 +425,7 @@ function devMenu() {
       o.bossHpMult = Math.max(0.1, num('bossHpMult', 1));
       o.god = fd.get('god') === 'on';
       o.nightmare = fd.get('nightmare') === 'on';
-      for (const [k] of STAT_FIELDS) o.stats[k] = Math.max(k === 'pierce' ? 0 : 0.1, num(k, o.stats[k]));
+      for (const [k, , , min] of STAT_FIELDS) o.stats[k] = Math.max(min, num(k, o.stats[k]));
       saveDevOptions(o);
     };
     ui.querySelectorAll<HTMLButtonElement>('[data-boss]').forEach((b) => b.addEventListener('click', () => { read(); o.boss = (b.dataset.boss || null) as BossKind | null; render(); }));

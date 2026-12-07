@@ -1,17 +1,10 @@
 // Developer test mode (admin accounts only): jump straight into a boss fight with custom stats.
 // Dev runs never submit scores.
 import { BOSS_ROSTER, BossKind, PLAYER_BASE } from './config';
+import type { PlayerStats } from './card';
 
-export interface DevStats {
-  maxHp: number;
-  dmg: number;
-  fireRate: number;
-  speed: number;
-  multishot: number;
-  pierce: number;
-  vision: number;
-  dashCooldown: number;
-}
+/** Every stat a card can change. */
+export type DevStats = PlayerStats;
 
 export interface DevOptions {
   /** Boss to fight right away, or null for a normal run from `stage`. */
@@ -31,7 +24,7 @@ export interface DevOptions {
 export const DEV_HOTKEYS: [string, string, string][] = [
   ['G', 'God mode เปิด/ปิด', 'God'],
   ['B', 'เรียกบอสของ Stage นี้ทันที', 'Boss'],
-  ['K', 'ฆ่าบอส (ไป Stage ถัดไป)', 'Kill'],
+  ['K', 'ฆ่าบอส (ไป Stage ถัดไป) · Sol & Luna เข้า Supernova ก่อน กดซ้ำเพื่อข้าม', 'Kill'],
   ['L', 'Level up +1 (เลือกการ์ด)', 'Lv+1'],
   ['H', 'ฟื้น HP เต็ม', 'Heal'],
   ['X', 'Eclipse Twins: ใช้ Total Eclipse ทันที', 'Eclipse'],
@@ -43,7 +36,11 @@ export function defaultDevOptions(): DevOptions {
   const b = PLAYER_BASE;
   return {
     boss: BOSS_ROSTER[0], loop: 0, stage: 1, god: true, nightmare: false, bossHpMult: 1,
-    stats: { maxHp: b.hp, dmg: b.dmg, fireRate: b.fireRate, speed: b.speed, multishot: b.multishot, pierce: b.pierce, vision: b.vision, dashCooldown: b.dashCooldown },
+    stats: {
+      maxHp: b.hp, dmg: b.dmg, fireRate: b.fireRate, speed: b.speed, multishot: b.multishot, pierce: b.pierce, vision: b.vision,
+      dashCooldown: b.dashCooldown, dashDist: b.dashDist, bulletSpeed: b.bulletSpeed, bulletRange: b.bulletRange,
+      crit: 0, poison: 0, burn: 0, frost: 0, chain: 0,
+    },
   };
 }
 

@@ -35,7 +35,7 @@ export const STAT_CAPS = {
   fireRate: 6,
   bulletSpeed: 20,
   bulletRange: 19,
-  vision: 16,
+  vision: PLAYER_BASE.vision + 2, // more zooms the view out too far
   dashCooldown: 0.9, // minimum
   dashDist: 1.8,
   multishot: 4,
@@ -101,7 +101,7 @@ function up(id: string, icon: string, name: string, desc: string, stat: UpStat, 
 }
 
 export const CARDS: Card[] = [
-  up('vision', '👁', 'Night Eyes', 'ระยะมองเห็น +2 ช่อง', 'vision', (v) => v + 2),
+  up('vision', '👁', 'Night Eyes', 'ระยะมองเห็น +1 ช่อง', 'vision', (v) => v + 1),
   up('dmg', '💥', 'Heavy Rounds', 'พลังโจมตีกระสุน +1', 'dmg', (v) => v + 1),
   up('firerate', '🔥', 'Rapid Fire', 'อัตรายิง +20%', 'fireRate', (v) => v * 1.2),
   up('bulletspeed', '➶', 'Velocity', 'ความเร็วกระสุน +25% และระยะยิง +2', 'bulletSpeed', (v) => v * 1.25,
