@@ -188,7 +188,7 @@ export const TWINS = {
   // Supernova — instead of dying, the twins hang on at 1 HP, merge and fire volleys of light rays for `time` s
   // while taking no damage; survive it and they blow themselves up (harmless) and you win.
   // Each volley: `rays` rays, `warn` s thin warning line, then `fire` s live beam; next volley sits in the gaps.
-  supernova: { gather: 0.7, time: 5, every: 0.85, warn: 0.6, fire: 0.3, rays: 10, turn: 0.18, width: 0.6, len: 24, mult: 0.8 },
+  supernova: { gather: 0.7, time: 5, every: 0.57, warn: 0.6, fire: 0.3, rays: 10, turn: 0.18, width: 0.6, len: 24, mult: 0.8 },
   bloodlust: { hpFrac: 0.3, speedMult: 1.5, boltRate: 1.3, telegraph: 0.8, lock: 0.35, recover: 0.5 },
 };
 
