@@ -1,7 +1,7 @@
 // The player: stats, movement, dash, shooting, taking damage and drawing.
 import { audio } from '../audio';
-import { PERK_ZERO, type PlayerStats } from './card';
-import { BRUTE_KNOCKBACK, DROPS, EVENTS, MAP_SIZE, PERKS, PLAYER_BASE, PLAYER_SKILL, START } from './config';
+import { PERK_ZERO, STAT_CAPS, type PlayerStats } from './card';
+import { BRUTE_KNOCKBACK, CLASSES, ClassId, DROPS, EVENTS, MAP_SIZE, PERKS, PLAYER_BASE, PLAYER_SKILL, START, classBase, classStats } from './config';
 import type { Input } from './input';
 import { PR, World, clamp, rand } from './world';
 import { fxFlash, fxRing } from './bossfx';
@@ -17,7 +17,7 @@ export interface Player extends PlayerStats {
   /** Lantern Wraith: Curse (mirrored movement, no Dash / Rail) and Grasping Dead root, seconds left. */
   curseT: number; rootT: number;
   kbT: number; kbVx: number; kbVy: number;
-  aimX: number; aimY: number;
+  aimX: number; aimY: number; /** Cursor distance from the player, tiles. */ aimDist: number;
   // ---- card effects' running state
   /** Overheat: 0..1 from holding fire. */ heat: number;
   /** Lancer: volleys fired (every Nth is a lance). */ shotN: number;
@@ -29,8 +29,18 @@ export interface Player extends PlayerStats {
   droneCd: number; droneX: number; droneY: number; famCd: number; famAng: number;
   // ---- map events
   /** Supply Drop buffs, seconds left: faster fire, faster Rail recharge, more vision. */ frenzyT: number; overT: number; sightT: number;
-  /** Shrine: EXP multiplier and Rail Cannon cooldown multiplier. */ expMult: number; railMult: number;
+  /** Shrine: EXP multiplier and skill (E) cooldown multiplier. */ expMult: number; railMult: number;
+  // ---- class
+  cls: ClassId;
+  /** Card caps for this class. */ caps: Record<keyof PlayerStats, number>;
+  /** Full length of the current skill (E) cooldown (for the meter). */ skillMax: number;
+  /** Gunner's Steady Aim: seconds standing still. */ stillT: number;
 }
+
+/** The skill (E) cooldown with cards and blessings. */
+export const skillCooldown = (p: Player) => CLASSES[p.cls].skill.cooldown * PERKS.capacitor ** p.capacitor * p.railMult;
+/** Crit chance right now (Gunner's Steady Aim adds some while standing still). */
+export const critChance = (p: Player) => p.crit + (p.cls === 'gunner' && p.stillT >= CLASSES.gunner.steady.still ? CLASSES.gunner.steady.crit : 0);
 
 export interface Bullet { x: number; y: number; vx: number; vy: number; dist: number; maxDist: number; dmg: number; pierce: number; hit: Set<number>;
   /** Rail Cannon shot: wider hitbox, drawn as a beam. */
@@ -46,18 +56,20 @@ export interface Bullet { x: number; y: number; vx: number; vy: number; dist: nu
   /** Rail Cannon: the glowing wake it leaves (start → where it is now); fades out after the shot ends. */
   wake?: { x0: number; y0: number; x1: number; y1: number; t: number }; }
 
-export function createPlayer(): Player {
+export function createPlayer(cls: ClassId = 'gunner'): Player {
+  const B = (k: string) => classBase(cls, k)!;
   return {
-    x: START.x + 0.5, y: START.y + 0.5, hp: PLAYER_BASE.hp,
-    maxHp: PLAYER_BASE.hp, speed: PLAYER_BASE.speed, dmg: PLAYER_BASE.dmg, fireRate: PLAYER_BASE.fireRate,
-    bulletSpeed: PLAYER_BASE.bulletSpeed, bulletRange: PLAYER_BASE.bulletRange, vision: PLAYER_BASE.vision,
-    dashCooldown: PLAYER_BASE.dashCooldown, dashDist: PLAYER_BASE.dashDist, multishot: PLAYER_BASE.multishot, pierce: PLAYER_BASE.pierce,
+    x: START.x + 0.5, y: START.y + 0.5, hp: B('hp'),
+    maxHp: B('hp'), speed: B('speed'), dmg: B('dmg'), fireRate: B('fireRate'),
     crit: 0, poison: 0, burn: 0, frost: 0, chain: 0, ...PERK_ZERO,
     heat: 0, shotN: 0, dashStock: 1, dashCdMax: 1, dashX0: 0, dashY0: 0, dashHits: new Set(), barrierStock: 0, barrierCd: 0, windStage: 0,
     leechN: 0, flareCd: 3, searCd: 0, orbitAng: 0, droneCd: 1, droneX: START.x, droneY: START.y, famCd: 1, famAng: 0,
     iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, curseT: 0, rootT: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
-    aimX: 1, aimY: 0,
+    aimX: 1, aimY: 0, aimDist: 5,
     frenzyT: 0, overT: 0, sightT: 0, expMult: 1, railMult: 1,
+    cls, caps: classStats(cls, STAT_CAPS), skillMax: CLASSES[cls].skill.cooldown, stillT: 0,
+    bulletSpeed: B('bulletSpeed'), bulletRange: B('bulletRange'), vision: B('vision'),
+    dashCooldown: B('dashCooldown'), dashDist: B('dashDist'), multishot: B('multishot'), pierce: B('pierce'),
   };
 }
 
@@ -69,6 +81,7 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   const p = w.p;
   const al = Math.hypot(aimDx, aimDy);
   if (al > 0.01) { p.aimX = aimDx / al; p.aimY = aimDy / al; }
+  p.aimDist = al;
 
   // movement (8 directions, diagonals normalized)
   const axis = input.axis();
@@ -123,12 +136,18 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
   p.x = clamp(p.x, PR, MAP_SIZE - PR);
   p.y = clamp(p.y, PR, MAP_SIZE - PR);
 
-  // E: Rail Cannon — heavy shot that pierces everything
+  // Gunner's Steady Aim: standing still (not dashing) builds up
+  p.stillT = !mx && !my && p.dashT <= 0 ? p.stillT + dt : 0;
+
+  // E: the class skill (Gunner: Rail Cannon — heavy shot that pierces everything)
   const railPressed = input.consume('KeyE');
   if (railPressed && cursed) blocked('CURSED');
-  else if (railPressed && p.skillCd <= 0) {
+  else if (railPressed && p.skillCd <= 0 && p.cls !== 'gunner') {
+    p.skillCd = p.skillMax = skillCooldown(p);
+    w.castSkill();
+  } else if (railPressed && p.skillCd <= 0) {
     const S = PLAYER_SKILL, a = Math.atan2(p.aimY, p.aimX);
-    p.skillCd = S.cooldown * PERKS.capacitor ** p.capacitor * p.railMult;
+    p.skillCd = p.skillMax = skillCooldown(p);
     // Split Rail: two weaker side beams
     const beams = p.splitRail ? [[0, 1], [-PERKS.splitRail.spread, PERKS.splitRail.sideMult], [PERKS.splitRail.spread, PERKS.splitRail.sideMult]] : [[0, 1]];
     for (const [off, mult] of beams) {
@@ -165,7 +184,7 @@ export function updatePlayer(w: World, input: Input, aimDx: number, aimDy: numbe
     p.fireCd = 1 / (p.fireRate * (1 + p.heat * PERKS.overheat.per * p.overheat) * (p.frenzyT > 0 ? EVENTS.supply.frenzy : 1));
     audio.sfx('shoot', 0.05);
     const base = Math.atan2(p.aimY, p.aimX);
-    const spread = 0.14;
+    const spread = p.cls === 'vanguard' ? CLASSES.vanguard.spread : 0.14; // the Vanguard fires a shotgun spread
     for (let i = 0; i < p.multishot; i++) {
       const a = base + (i - (p.multishot - 1) / 2) * spread;
       bullets.push({
@@ -265,6 +284,12 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player) {
     ctx.strokeStyle = `rgba(160,245,255,${0.6 + 0.3 * pulse})`; ctx.lineWidth = 0.06;
     ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.35, 0, 7); ctx.stroke();
   }
+  // Gunner's Steady Aim: a gold reticle while it's on
+  if (p.cls === 'gunner' && p.stillT >= CLASSES.gunner.steady.still) {
+    const a = Math.min(1, (p.stillT - CLASSES.gunner.steady.still) * 4), t = performance.now() / 400;
+    ctx.strokeStyle = `rgba(255,220,120,${0.55 * a})`; ctx.lineWidth = 0.04;
+    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.28, t + i * Math.PI / 2, t + i * Math.PI / 2 + 0.9); ctx.stroke(); }
+  }
   // Curse: violet runes circling the player; Root: ghostly hands gripping the feet
   if (p.curseT > 0) {
     const t = performance.now() / 1000;
@@ -319,15 +344,16 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player) {
   ctx.restore();
   // armoured torso: wide across the shoulders
   ctx.save();
-  ctx.shadowColor = '#4cc3ff'; ctx.shadowBlur = 8;
-  ctx.fillStyle = dashing ? '#bfe8ff' : '#2f78c4';
+  const CL = CLASSES[p.cls];
+  ctx.shadowColor = CL.color; ctx.shadowBlur = 8;
+  ctx.fillStyle = dashing ? '#bfe8ff' : CL.body;
   ctx.beginPath(); ctx.ellipse(p.x, p.y, PR * 0.72, PR * 1.02, ang, 0, 7); ctx.fill();
   ctx.restore();
   ctx.strokeStyle = '#0a1f38'; ctx.lineWidth = 0.05;
   ctx.beginPath(); ctx.ellipse(p.x, p.y, PR * 0.72, PR * 1.02, ang, 0, 7); ctx.stroke();
   // shoulder pads
   for (const sd of [-1, 1]) {
-    dot(P(-PR * 0.05, PR * 0.72 * sd), PR * 0.3, '#4f9be8');
+    dot(P(-PR * 0.05, PR * 0.72 * sd), PR * 0.3, CL.pad);
     ctx.strokeStyle = '#0a1f38'; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.arc(...P(-PR * 0.05, PR * 0.72 * sd), PR * 0.3, 0, 7); ctx.stroke();
   }
   // rifle held in both hands

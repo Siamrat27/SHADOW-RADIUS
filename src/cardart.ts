@@ -11,7 +11,7 @@ export const KIND_THEME: Record<CardKind, { label: string; c: string; c2: string
   mobility: { label: 'MOBILITY', c: '#36d6b8', c2: '#c8fff2', dk: '#06302a' },
   survival: { label: 'SURVIVAL', c: '#ff6b9a', c2: '#ffd6e4', dk: '#3a0a1c' },
   vision: { label: 'VISION', c: '#b48cff', c2: '#ece2ff', dk: '#1e1240' },
-  rail: { label: 'RAIL', c: '#3d7bff', c2: '#bfe0ff', dk: '#0a1638' },
+  rail: { label: 'SKILL E', c: '#3d7bff', c2: '#bfe0ff', dk: '#0a1638' },
   summon: { label: 'SUMMON', c: '#c9d2e3', c2: '#ffffff', dk: '#262a33' },
   legendary: { label: 'LEGENDARY', c: '#ffc23a', c2: '#fff1b0', dk: '#3a2706' },
   shrine: { label: 'SHRINE', c: '#4fd1c5', c2: '#d6fff9', dk: '#082624' },

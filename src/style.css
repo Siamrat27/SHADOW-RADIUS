@@ -376,3 +376,36 @@ button.mode-card.casual:hover .mode-icon { transform: scale(1.12) rotate(-12deg)
 .beasts::-webkit-scrollbar-track { background: transparent; }
 .beasts::-webkit-scrollbar-thumb { background: rgba(196,34,59,.45); border-radius: 3px; }
 .beasts { scrollbar-width: thin; scrollbar-color: rgba(196,34,59,.45) transparent; }
+
+/* ---------- class select ---------- */
+.modes.classes .muted { margin: -12px 0 18px; }
+.class-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+@media (max-width: 1100px) { .class-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .class-grid { grid-template-columns: 1fr; } }
+.class-card { position: relative; display: flex; flex-direction: column; padding: 0; text-align: left; overflow: hidden; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 10%, #0f0d10), #08070a);
+  box-shadow: 0 18px 40px rgba(0,0,0,.55); transition: transform .18s, box-shadow .18s, border-color .18s; }
+button.class-card:hover, .class-card.sel { transform: translateY(-6px); border-color: var(--c);
+  box-shadow: 0 0 0 1px var(--c), 0 0 40px color-mix(in srgb, var(--c) 35%, transparent), 0 22px 44px rgba(0,0,0,.6); }
+.class-card.sel::after { content: "ล่าสุด"; position: absolute; top: 10px; right: 10px; font-size: 10px; letter-spacing: 1px; padding: 2px 8px; border-radius: 10px; color: #000; background: var(--c); }
+.class-art { height: 120px; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 70%, color-mix(in srgb, var(--c) 45%, transparent), transparent 70%), linear-gradient(#141218, #0a090c);
+  border-bottom: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+.class-icon { font-size: 60px; filter: drop-shadow(0 0 18px var(--c)); transition: transform .25s; }
+button.class-card:hover .class-icon { transform: scale(1.12) rotate(-6deg); }
+.class-body { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; flex: 1; }
+.class-name { font-family: var(--display); font-size: 24px; letter-spacing: 3px; color: var(--c); line-height: 1; text-shadow: 0 0 16px color-mix(in srgb, var(--c) 45%, transparent); }
+.class-role { color: var(--muted); font-size: 12.5px; }
+.class-stats { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+.class-stats .bstat { grid-template-columns: 52px 1fr 30px; }
+.class-skill { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 5px; background: rgba(0,0,0,.35); border: 1px solid color-mix(in srgb, var(--c) 25%, transparent); font-size: 12.5px; }
+.class-skill b { color: var(--c); font-size: 13px; }
+.class-skill b kbd { font-size: 10px; }
+.class-skill span { color: #d6cfd3; line-height: 1.4; }
+.class-skill.passive b { color: #eee; }
+.class-card.locked .class-body, .class-card.locked .class-art { filter: saturate(.25) brightness(.55); }
+.class-lock { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 16px; text-align: center; background: linear-gradient(transparent, rgba(0,0,0,.92) 30%); }
+.class-lock .lock-best { display: block; }
+.class-lock > span:first-child { font-size: 28px; }
+.class-lock p { margin: 4px 0 10px; font-size: 13px; }

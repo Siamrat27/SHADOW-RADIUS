@@ -11,13 +11,14 @@ import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateB
 import { Card, dotFrac, rollCards } from './card';
 import { EVENTS, PERKS } from './config';
 import { EventHost, MapEvents, PickKind, shrineChoices } from './events';
+import { ClassKit, SKILL_LABEL, SkillHost } from './skills';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  BOSS, CASUAL, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
+  BOSS, CASUAL, CLASSES, ClassId, classStats, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, shieldBlocks, silence, updateMonster } from './monster';
-import { Bullet, Player, createPlayer, damagePlayer, drawPlayer, shotDmg, updatePlayer } from './player';
+import { Bullet, Player, createPlayer, critChance, damagePlayer, drawPlayer, shotDmg, updatePlayer } from './player';
 import { Acid, Banner, FloatText, Particle, Point, Summon, clamp, rand } from './world';
 
 export interface GameStats {
@@ -53,7 +54,7 @@ const hash = (x: number, y: number) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 };
 
-export class Game implements EventHost {
+export class Game implements EventHost, SkillHost {
   private ctx: CanvasRenderingContext2D;
   private input: Input;
   private raf = 0;
@@ -105,6 +106,8 @@ export class Game implements EventHost {
   private bonusQueue: ('supply' | 'wisp')[] = [];
   // --- map events (Supply Drop, Shrine, Blackout / Blood Moon / Golden Wisp)
   readonly events = new MapEvents(this);
+  /** Class skills (E) and passives that act on the world. */
+  readonly kit = new ClassKit(this);
   /** A boss was being summoned / fought last frame (to clear the map once when one comes). */
   private wasBossPhase = false;
   // --- card effects in the world
@@ -125,7 +128,8 @@ export class Game implements EventHost {
   private bossFightT = 0;
   private seenBoss: Monster | null = null;
 
-  constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks, readonly mode: GameMode = 'normal', readonly dev: DevOptions | null = null) {
+  constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks, readonly mode: GameMode = 'normal', readonly dev: DevOptions | null = null, cls: ClassId = 'gunner') {
+    this.p = createPlayer(cls);
     this.nightmare = mode === 'nightmare';
     this.casual = mode === 'casual';
     this.rush = mode === 'bossrush';
@@ -160,7 +164,7 @@ export class Game implements EventHost {
   /** Boss Rush: set the build for the boss of the current stage; HP carries over with a partial heal. */
   private rushBuild() {
     const p = this.p, before = p.maxHp, first = this.stage === 1;
-    Object.assign(p, BOSS_RUSH.presets[Math.min(this.stage, BOSS_RUSH.presets.length) - 1]);
+    Object.assign(p, classStats(p.cls, BOSS_RUSH.presets[Math.min(this.stage, BOSS_RUSH.presets.length) - 1]));
     if (first) { p.hp = p.maxHp; return; }
     const gain = Math.max(0, p.maxHp - before) + p.maxHp * BOSS_RUSH.heal;
     const hp0 = p.hp;
@@ -221,6 +225,7 @@ export class Game implements EventHost {
 
   // ---------------------------------------------------------------- map events (EventHost)
   bonusPick(kind: 'supply' | 'wisp') { this.bonusQueue.push(kind); }
+  castSkill() { this.kit.cast(); }
   expNeed() { return expToNext(this.level); }
   noteEvent(id: string) { if (!this.dev) markEventSeen(id); }
 
@@ -246,6 +251,7 @@ export class Game implements EventHost {
   /** A boss is coming: wipe the map of everything that isn't part of the fight. */
   private clearForBoss() {
     this.events.clear();
+    this.kit.clear();
     this.drops = [];
     this.fires = []; this.ice = []; this.flares = []; this.booms = [];
     this.decoy = null;
@@ -256,7 +262,7 @@ export class Game implements EventHost {
 
   // ---------------------------------------------------------------- developer mode
   private applyDev(d: DevOptions) {
-    Object.assign(this.p, d.stats);
+    Object.assign(this.p, classStats(this.p.cls, d.stats)); // dev stats are Gunner numbers, scaled to the class
     this.p.hp = this.p.maxHp;
     this.god = d.god;
     if (d.boss) {
@@ -287,7 +293,7 @@ export class Game implements EventHost {
   /** World API: lowest vision cap set this frame (Lantern Wraith). */
   lightCap = Infinity;
   /** Vision actually shown, eased toward min(vision, lightCap). */
-  private light = PLAYER_BASE.vision;
+  light = PLAYER_BASE.vision;
 
   cursePlayer(t: number) {
     if (this.state !== 'running') return;
@@ -298,6 +304,7 @@ export class Game implements EventHost {
 
   /** Damage the player actually takes (Casual cuts it down). */
   private dmgTaken(dmg: number) {
+    if (this.p.cls === 'vanguard') dmg = Math.max(0.1, Math.round(dmg * (1 - CLASSES.vanguard.armor) * 10) / 10); // Iron Skin
     return this.casual ? Math.max(0.1, Math.round(dmg * CASUAL.dmgTaken * 10) / 10) : dmg;
   }
 
@@ -479,6 +486,7 @@ export class Game implements EventHost {
       separate(this);
       this.updateStatus(dt);
       this.updatePerks(dt);
+      this.kit.update(dt);
       this.events.update(dt);
       const lightTarget = Math.min(this.p.vision + (this.p.familiar ? PERKS.familiar.light : 0) + (this.p.sightT > 0 ? EVENTS.supply.sight : 0), this.lightCap);
       this.light += (lightTarget - this.light) * Math.min(1, dt * (lightTarget < this.light ? 4 : 2));
@@ -577,7 +585,11 @@ export class Game implements EventHost {
         const owner = m.link ?? m;
         let dmg = owner.vuln > 0 ? Math.round(b.dmg * TWINS.eclipse.vulnMult * 10) / 10 : b.dmg;
         if (m.markT > 0) dmg = Math.round(dmg * PERKS.mark.mult * 10) / 10; // Hunter's Mark
-        const crit = Math.random() < this.p.crit;
+        if (this.p.cls === 'ranger' && !b.aux && !b.shard) { // Hunter's Eye: the further the shot flew, the harder it hits
+          const E = CLASSES.ranger.eye;
+          dmg = Math.round(dmg * (1 + E.bonus * clamp((b.dist - E.near) / (E.far - E.near), 0, 1)) * 10) / 10;
+        }
+        const crit = Math.random() < critChance(this.p);
         if (crit) dmg = Math.round(dmg * STATUS.crit.mult * 10) / 10;
         // shields soak hits instead of HP: the Reaper's Veil and the Eclipse core
         const shielded = owner.veiled || owner.state === 'core' || owner.state === 'nova';
@@ -846,7 +858,7 @@ export class Game implements EventHost {
   }
 
   /** Damage from a card effect (blades, explosions, fire, light...): respects shields, Mark, broken-eclipse bonus. */
-  private zap(m: Monster, dmg: number, color: string): boolean {
+  zap(m: Monster, dmg: number, color: string): boolean {
     const owner = m.link ?? m;
     if (m.hp <= 0 || owner.hp <= 0 || m.hidden || m.kind === 'mirth' || twinWarded(m) || owner.state === 'core' || owner.state === 'nova') return false;
     let d = dmg * (owner.vuln > 0 ? TWINS.eclipse.vulnMult : 1) * (m.markT > 0 ? PERKS.mark.mult : 1);
@@ -1204,6 +1216,7 @@ export class Game implements EventHost {
     if (this.state !== 'over') drawPlayer(ctx, p);
     if (this.state !== 'over') this.drawPerkAir();
     this.events.drawAir(ctx);
+    this.kit.draw(ctx);
     for (const m of this.monsters) if (m.kind === 'pyre') drawPyreAir(ctx, m);
     for (const m of this.monsters) if (m.kind === 'mirth') drawMirthAir(ctx, m);
     if (frozen) { // shrinking ring = time left before monsters move again
@@ -1584,12 +1597,12 @@ export class Game implements EventHost {
     // E: Rail Cannon
     const sx = pad + 52, sReady = p.skillCd <= 0;
     ctx.fillStyle = sReady ? '#13707a' : '#14262a'; ctx.fillRect(sx, by, 44, 44);
-    if (!sReady) { ctx.fillStyle = '#13707a'; const f = 1 - p.skillCd / PLAYER_SKILL.cooldown; ctx.fillRect(sx, by + 44 * (1 - f), 44, 44 * f); }
+    if (!sReady) { ctx.fillStyle = '#13707a'; const f = 1 - p.skillCd / p.skillMax; ctx.fillRect(sx, by + 44 * (1 - f), 44, 44 * f); }
     if (sReady) { ctx.strokeStyle = `rgba(140,245,255,${0.5 + 0.5 * Math.sin(performance.now() / 200)})`; ctx.lineWidth = 2; ctx.strokeRect(sx + 1, by + 1, 42, 42); }
     ctx.fillStyle = '#fff'; ctx.font = 'bold 10px system-ui, sans-serif';
     ctx.fillText('E', sx + 22, by + 15);
     ctx.font = 'bold 12px system-ui, sans-serif';
-    ctx.fillText(sReady ? 'RAIL' : Math.ceil(p.skillCd).toString(), sx + 22, by + 31);
+    ctx.fillText(sReady ? SKILL_LABEL[CLASSES[p.cls].skill.id] : Math.ceil(p.skillCd).toString(), sx + 22, by + 31);
     // Curse locks both (Root locks Dash)
     for (const [x0, locked] of [[pad, p.curseT > 0 || p.rootT > 0], [sx, p.curseT > 0]] as [number, boolean][]) {
       if (!locked) continue;

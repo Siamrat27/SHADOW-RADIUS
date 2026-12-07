@@ -44,6 +44,8 @@ export interface World {
   spawn(kind: MonsterKind, at?: Point): Monster | null;
   /** Kills `m` the normal way (EXP, boss defeated …). */
   slay(m: Monster): void;
+  /** The class skill (E) for classes other than the Gunner (whose Rail Cannon lives in player.ts). */
+  castSkill(): void;
   /** Bonus EXP (counts toward level-ups, not in Boss Rush). */
   gainExp(n: number, x: number, y: number): void;
   ringPoint(radius: number): Point | null;

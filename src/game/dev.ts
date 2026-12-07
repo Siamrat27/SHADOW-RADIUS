@@ -1,6 +1,6 @@
 // Developer test mode (admin accounts only): jump straight into a boss fight with custom stats.
 // Dev runs never submit scores.
-import { BOSS_ROSTER, BossKind, PLAYER_BASE } from './config';
+import { BOSS_ROSTER, BossKind, ClassId, PLAYER_BASE } from './config';
 import { PERK_ZERO, type PlayerStats } from './card';
 
 /** Every stat a card can change. */
@@ -18,6 +18,8 @@ export interface DevOptions {
   nightmare: boolean;
   bossHpMult: number;
   stats: DevStats;
+  /** Class to play (stats above are Gunner numbers, scaled to it). */
+  cls?: ClassId;
 }
 
 /** [key, description, short HUD label] */

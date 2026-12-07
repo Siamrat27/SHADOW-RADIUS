@@ -74,6 +74,61 @@ export const PERKS = {
 
 /** Item drops from regular monsters killed by the player (not bosses, not self-destructing Bombers). */
 /**
+ * Player classes. Gunner is the original kit and is always open; the others unlock (for a logged-in player)
+ * once Stage 5 has been cleared in Normal — the same server flag that opens Nightmare.
+ * `base` overrides PLAYER_BASE; card caps and Boss Rush builds scale with the class (see classStats).
+ */
+export type ClassId = 'gunner' | 'vanguard' | 'ranger' | 'lantern';
+export const CLASS_ORDER: ClassId[] = ['gunner', 'vanguard', 'ranger', 'lantern'];
+export const CLASSES = {
+  gunner: {
+    name: 'Gunner', icon: '🔫', color: '#4aa3ff', body: '#2f78c4', pad: '#4f9be8',
+    base: {} as Partial<typeof PLAYER_BASE>,
+    skill: { id: 'rail', name: 'Rail Cannon', cooldown: 15 },
+    steady: { still: 0.5, crit: 0.1 }, // Steady Aim: standing still this long → +crit
+  },
+  vanguard: {
+    name: 'Vanguard', icon: '🛡', color: '#ffae4a', body: '#8a5a2a', pad: '#c98a44',
+    base: { hp: 30, speed: 2.7, fireRate: 2.2, bulletSpeed: 11, bulletRange: 6.5, multishot: 3 } as Partial<typeof PLAYER_BASE>,
+    spread: 0.3, // shotgun pellets, wider than the Gunner's 0.14
+    armor: 0.15, // Iron Skin: damage taken −15%
+    skill: { id: 'shockwave', name: 'Shockwave', cooldown: 10, r: 4.2, mult: 3, push: 2.6, stun: 0.9 },
+  },
+  ranger: {
+    name: 'Ranger', icon: '🏹', color: '#6ee07a', body: '#2f6a3a', pad: '#4f9a5a',
+    base: { hp: 14, speed: 3.5, vision: 11, bulletSpeed: 15, bulletRange: 16, dashCooldown: 1.2 } as Partial<typeof PLAYER_BASE>,
+    eye: { near: 3, far: 9, bonus: 0.4 }, // Hunter's Eye: +0% at `near` tiles travelled → +bonus at `far`
+    skill: { id: 'volley', name: 'Volley', cooldown: 12, range: 11, delay: 0.45, arrows: 16, time: 0.6, r: 2.4, hitR: 0.7, mult: 1.1 },
+  },
+  lantern: {
+    name: 'Lantern Keeper', icon: '🏮', color: '#ffd24a', body: '#8a6a1a', pad: '#d0a640',
+    base: { hp: 20, dmg: 1.6, vision: 12 } as Partial<typeof PLAYER_BASE>,
+    radiance: { every: 1, mult: 0.25, band: 2.5, edgeMult: 0.55 }, // in the light: mult × ATK/s; in the outer band: edgeMult
+    skill: { id: 'flash', name: 'Flash', cooldown: 12, mult: 2.5, stun: 1.2 },
+  },
+};
+
+/** Stats that scale with the class's ratio to PLAYER_BASE (the rest shift by the difference). */
+const CLASS_RATIO = new Set(['maxHp', 'hp', 'dmg', 'fireRate', 'bulletSpeed', 'speed', 'bulletRange', 'dashCooldown']);
+/** The class's base value for a PlayerStats key (maxHp ↔ hp). */
+export function classBase(cls: ClassId, key: string): number | undefined {
+  const b = CLASSES[cls].base as Record<string, number>, k = key === 'maxHp' ? 'hp' : key;
+  const P = PLAYER_BASE as unknown as Record<string, number>;
+  return b[k] ?? P[k];
+}
+/** Converts values tuned for the Gunner (Boss Rush builds, card caps) to `cls`. */
+export function classStats<T extends object>(cls: ClassId, stats: T): T {
+  const out = { ...stats } as Record<string, number>;
+  const P = PLAYER_BASE as unknown as Record<string, number>;
+  for (const [k, v] of Object.entries(stats) as [string, number][]) {
+    const pk = k === 'maxHp' ? 'hp' : k, g = P[pk], c = classBase(cls, k);
+    if (g === undefined || c === undefined || c === g || !Number.isFinite(v)) continue;
+    out[k] = CLASS_RATIO.has(k) ? Math.round(v * (c / g) * 100) / 100 : v + (c - g);
+  }
+  return out as T;
+}
+
+/**
  * Map events (Normal / Nightmare / Casual; never in Boss Rush, never during a boss).
  * Supply Drop: a gift falls somewhere in the dark; stand on it to open it.
  * Shrine: appears after each boss; offers one of 4 blessings (each with a price), or none.

@@ -3,7 +3,7 @@ import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
 import { Game, GameStats } from './game/game';
-import { BOSS, BOSS_ROSTER, CASUAL, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
+import { BOSS, BOSS_ROSTER, CASUAL, CLASSES, CLASS_ORDER, ClassId, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE, classBase } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 import { CARD_INFO, CARD_KIND, CardKind, PERK_NAMES, STAT_CAPS } from './game/card';
@@ -24,6 +24,10 @@ let runId: string | null = null;
 /** Options of the current developer run (null = normal game). */
 let currentDev: DevOptions | null = null;
 let currentMode: GameMode = 'normal';
+/** The class picked last (remembered on this device). */
+let currentCls: ClassId = (() => { const c = localStorage.getItem('sr_class') as ClassId | null; return c && c in CLASSES ? c : 'gunner'; })();
+/** Classes other than the Gunner: for a logged-in player who has cleared Stage 5 (the Nightmare unlock). */
+const classesOpen = () => session?.kind === 'user' && !!session.me.nightmare_unlocked;
 /** Set when the last submitted Normal run unlocked Nightmare. */
 let justUnlocked = false;
 const isAdmin = () => session?.kind === 'user' && !!session.me.is_admin;
@@ -78,7 +82,7 @@ const CONTROLS = `
 /** The card list in Game Info: every card grouped by kind; ones never picked show as "?". */
 const CARD_ORDER: CardKind[] = ['offense', 'rail', 'fire', 'poison', 'frost', 'lightning', 'mobility', 'survival', 'vision', 'summon', 'legendary'];
 const KIND_TH: Record<CardKind, string> = {
-  offense: 'โจมตี', rail: 'Rail Cannon', fire: 'ไฟ', poison: 'พิษ', frost: 'น้ำแข็ง', lightning: 'สายฟ้า',
+  offense: 'โจมตี', rail: 'สกิล E', fire: 'ไฟ', poison: 'พิษ', frost: 'น้ำแข็ง', lightning: 'สายฟ้า',
   mobility: 'เคลื่อนที่', survival: 'เอาตัวรอด', vision: 'การมองเห็น', summon: 'ผู้ช่วย', legendary: 'การ์ดรวม & ตำนาน', shrine: 'แท่นบูชา',
 };
 function cardCodex() {
@@ -330,7 +334,7 @@ function modeSelect() {
       </div>
       <button class="ghost modes-back" data-act="back">← กลับเมนู</button>
     </div>`);
-  ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => startGame(b.dataset.mode as GameMode)));
+  ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => classSelect(b.dataset.mode as GameMode)));
   // the cards sit on a strip that scrolls sideways: arrows step one card, the mouse wheel scrolls it too
   const strip = $('.mode-grid') as HTMLElement;
   const arrows = ui.querySelectorAll<HTMLButtonElement>('[data-scroll]');
@@ -346,6 +350,62 @@ function modeSelect() {
   $('[data-act=back]').addEventListener('click', menu);
   ui.querySelectorAll('.lock-actions [data-act=login]').forEach((b) => b.addEventListener('click', () => authForm('login')));
   ui.querySelectorAll('.lock-actions [data-act=register]').forEach((b) => b.addEventListener('click', () => authForm('register')));
+}
+
+// ------------------------------------------------------------------ class select
+const CLASS_TEXT: Record<ClassId, { role: string; skill: string; passive: string; passiveDesc: string }> = {
+  gunner: { role: 'สมดุลทุกด้าน เหมาะกับทุกสถานการณ์', skill: 'ยิงลำแสงทะลุทุกอย่าง แรงมาก', passive: 'Steady Aim', passiveDesc: 'ยืนนิ่งครู่หนึ่ง โอกาสคริติคอล +10%' },
+  vanguard: { role: 'แทงก์ระยะประชิด ทนทาน ยิงลูกซอง', skill: 'คลื่นกระแทกรอบตัว ผลักศัตรูกระเด็นและทำให้ชะงัก', passive: 'Iron Skin', passiveDesc: 'ได้รับดาเมจน้อยลง 15% · กระสุนลูกซองกระจาย 3 นัด ระยะสั้น' },
+  ranger: { role: 'เร็ว มองไกล ยิงไกล แต่บอบบาง', skill: 'ยิงห่าธนูลงพื้นที่ที่เล็ง', passive: "Hunter's Eye", passiveDesc: 'กระสุนยิ่งพุ่งไปไกลยิ่งแรง (สูงสุด +40%) · Dash ฟื้นเร็ว' },
+  lantern: { role: 'ผู้ถือตะเกียง แสงกว้าง แต่พลังโจมตีต่ำ', skill: 'ระเบิดแสง ทำดาเมจศัตรูทุกตัวในแสงและทำให้ชะงัก', passive: 'Radiance', passiveDesc: 'ศัตรูในแสงโดนเผาทีละน้อย ขอบแสงเผาแรงกว่า' },
+};
+
+function classSelect(mode: GameMode) {
+  backdrop();
+  const user = session?.kind === 'user', open = classesOpen();
+  const best = user ? session!.kind === 'user' && session!.me.best_stage || 0 : 0;
+  const bars: [string, string, number][] = [['HP', 'hp', 32], ['ATK', 'dmg', 2.4], ['ยิง/วิ', 'fireRate', 3.6], ['ความเร็ว', 'speed', 3.6], ['ระยะยิง', 'bulletRange', 17], ['แสง', 'vision', 12.5]];
+  const card = (c: ClassId) => {
+    const C = CLASSES[c], T = CLASS_TEXT[c], locked = c !== 'gunner' && !open;
+    const stats = bars.map(([l, k, max]) => {
+      const v = classBase(c, k)!;
+      return `<div class="bstat"><span>${l}</span><div class="bar"><i style="width:${Math.min(100, (v / max) * 100).toFixed(0)}%;background:${C.color}"></i></div><b>${Math.round(v * 10) / 10}</b></div>`;
+    }).join('');
+    const lock = !locked ? '' : !user ? `
+        <div class="class-lock"><span>🔒</span><p><b>Login เพื่อปลดล็อก</b><br><span class="muted small">แล้วผ่าน Stage 5 ด้วย Gunner ในโหมด Normal</span></p>
+          <div class="lock-actions"><button type="button" class="primary" data-act="login">เข้าสู่ระบบ</button><button type="button" data-act="register">สมัครสมาชิก</button></div></div>`
+      : `
+        <div class="class-lock"><span>🔒</span><p>ผ่าน <b>Stage 5</b> ด้วย Gunner ในโหมด Normal เพื่อปลดล็อก</p>
+          <div class="lock-progress"><i style="width:${Math.min(100, (best / 6) * 100)}%"></i></div><span class="lock-best">ดีที่สุดตอนนี้: Stage ${best || '-'} / 6</span></div>`;
+    return `
+      <${locked ? 'div' : 'button'} class="class-card${locked ? ' locked' : ''}${c === currentCls && !locked ? ' sel' : ''}" ${locked ? '' : `data-cls="${c}"`} style="--c:${C.color}">
+        <div class="class-art"><span class="class-icon">${C.icon}</span></div>
+        <div class="class-body">
+          <span class="class-name">${C.name.toUpperCase()}</span>
+          <span class="class-role">${T.role}</span>
+          <div class="class-stats">${stats}</div>
+          <div class="class-skill"><b><kbd>E</kbd> ${C.skill.name}</b><span>${T.skill}</span></div>
+          <div class="class-skill passive"><b>◆ ${T.passive}</b><span>${T.passiveDesc}</span></div>
+        </div>
+        ${lock}
+      </${locked ? 'div' : 'button'}>`;
+  };
+  const label: Record<GameMode, string> = { normal: 'NORMAL', nightmare: 'NIGHTMARE', bossrush: 'BOSS RUSH', casual: 'CASUAL' };
+  show(`
+    <div class="modes classes">
+      <h2 class="modes-title">เลือก Class</h2>
+      <p class="muted">โหมด ${label[mode]} · การ์ดที่เกี่ยวกับ Rail Cannon ใช้กับสกิล E ของทุก class</p>
+      <div class="class-grid">${CLASS_ORDER.map(card).join('')}</div>
+      <button class="ghost modes-back" data-act="back">← เลือกโหมด</button>
+    </div>`);
+  ui.querySelectorAll<HTMLButtonElement>('[data-cls]').forEach((b) => b.addEventListener('click', () => {
+    currentCls = b.dataset.cls as ClassId;
+    localStorage.setItem('sr_class', currentCls);
+    startGame(mode);
+  }));
+  $('[data-act=back]').addEventListener('click', modeSelect);
+  ui.querySelectorAll('.class-lock [data-act=login]').forEach((b) => b.addEventListener('click', () => authForm('login')));
+  ui.querySelectorAll('.class-lock [data-act=register]').forEach((b) => b.addEventListener('click', () => authForm('register')));
 }
 
 // ------------------------------------------------------------------ auth
@@ -456,6 +516,7 @@ function devMenu() {
           <label>HP บอส ×<input name="bossHpMult" type="number" min="0.1" max="20" step="0.1" value="${o.bossHpMult}"></label>
           <label class="check"><input name="god" type="checkbox"${o.god ? ' checked' : ''}> HP ∞ (God mode)</label>
           <label class="check"><input name="nightmare" type="checkbox"${o.nightmare ? ' checked' : ''}> ☠ Nightmare</label>
+          <label>Class<select name="cls">${CLASS_ORDER.map((c) => `<option value="${c}"${c === (o.cls ?? 'gunner') ? ' selected' : ''}>${CLASSES[c].icon} ${CLASSES[c].name}</option>`).join('')}</select></label>
         </div>
         <h3>ค่าพลังผู้เล่น</h3>
         <div class="row presets">${Object.keys(PRESETS).map((n) => `<button type="button" class="ghost" data-preset="${esc(n)}">${esc(n)}</button>`).join('')}</div>
@@ -466,7 +527,7 @@ function devMenu() {
         <div class="stat-grid">
           ${PERK_FIELDS.map((key) => `<label>${esc(PERK_NAMES[key])} <span class="muted">(max ${STAT_CAPS[key]})</span><input name="${key}" type="number" min="0" max="${STAT_CAPS[key]}" step="1" value="${o.stats[key] ?? 0}"></label>`).join('')}
         </div>
-        <p class="muted small">ค่าเริ่มต้นของเกม: HP ${PLAYER_BASE.hp} · ATK ${PLAYER_BASE.dmg} · ยิง ${PLAYER_BASE.fireRate}/s · ความเร็ว ${PLAYER_BASE.speed} · ระยะมอง ${PLAYER_BASE.vision} · Dash CD ${PLAYER_BASE.dashCooldown}s · ค่าในวงเล็บคือเพดานจากการ์ด (Dev ใส่เกินได้)</p>
+        <p class="muted small">ค่าเริ่มต้นของเกม: HP ${PLAYER_BASE.hp} · ATK ${PLAYER_BASE.dmg} · ยิง ${PLAYER_BASE.fireRate}/s · ความเร็ว ${PLAYER_BASE.speed} · ระยะมอง ${PLAYER_BASE.vision} · Dash CD ${PLAYER_BASE.dashCooldown}s · ค่าในวงเล็บคือเพดานจากการ์ด (Dev ใส่เกินได้) · ค่าพลังทั้งหมดเป็นตัวเลขของ Gunner แล้วปรับตามสัดส่วนของ class ที่เลือกให้อัตโนมัติ</p>
         <button type="submit" class="play"><span>⚔</span> ${o.boss ? 'สู้บอสเลย' : 'เริ่มเล่น'}</button>
         <div class="hotkeys">${DEV_HOTKEYS.map(([k, d]) => `<span><kbd>${k}</kbd> ${esc(d)}</span>`).join('')}</div>
         <button type="button" class="ghost wide" data-act="back">← กลับเมนู</button>
@@ -480,6 +541,7 @@ function devMenu() {
       o.bossHpMult = Math.max(0.1, num('bossHpMult', 1));
       o.god = fd.get('god') === 'on';
       o.nightmare = fd.get('nightmare') === 'on';
+      o.cls = (fd.get('cls') as ClassId | null) ?? 'gunner';
       for (const [k, , , min] of STAT_FIELDS) o.stats[k] = Math.max(min, num(k, o.stats[k]));
       for (const k of PERK_FIELDS) o.stats[k] = Math.max(0, Math.min(STAT_CAPS[k], Math.round(num(k, o.stats[k] ?? 0))));
       saveDevOptions(o);
@@ -587,6 +649,8 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
   if ((mode === 'nightmare' || mode === 'bossrush') && !dev && !(session?.kind === 'user' && session.me.nightmare_unlocked)) mode = 'normal';
   currentDev = dev;
   currentMode = mode;
+  // the class: the dev menu's pick, else the last one chosen (Gunner unless the others are open)
+  const cls: ClassId = dev ? dev.cls ?? 'gunner' : currentCls !== 'gunner' && !classesOpen() ? 'gunner' : currentCls;
   justUnlocked = false;
   stopGame();
   scene.stop();
@@ -653,7 +717,7 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
       }
       setTimeout(() => { if (lastStats === stats) gameOverScreen(stats); }, 900);
     },
-  }, mode, dev);
+  }, mode, dev, cls);
 }
 
 async function submit(stats: GameStats) {

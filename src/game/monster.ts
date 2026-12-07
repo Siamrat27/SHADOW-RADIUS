@@ -19,6 +19,7 @@ export interface Monster {
   flash: number; wobble: number;
   // on-hit effects from the player's cards: time left, time to the next tick, poison stacks, slow fraction
   poisonT: number; poisonCd: number; poisonStacks: number; burnT: number; burnCd: number; slowT: number; slow: number;
+  /** Thrown by the Vanguard's Shockwave: velocity that fades out. */ pvx: number; pvy: number;
   // boss-only
   dashLeft: number; dashLen: number; slamCd: number; rampCd: number; enraged: boolean;
   novaCd: number; novaWarn: number; beamCd: number; beamWarn: number; beamT: number; beamAng: number; beamLen: number; beamTick: number;
@@ -54,7 +55,7 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
     id, kind, def, x, y, hp: def.hp, maxHp: def.hp, expValue: def.exp, dmg: def.dmg, faceX: 1, faceY: 0,
     state: 'chase', t: 0, atkCd: rand(0, 0.5), dashCd: rand(0.5, 1.5), dashHit: false,
     lockX: 1, lockY: 0, flash: 0, wobble: Math.random() * 10,
-    poisonT: 0, poisonCd: 0, poisonStacks: 0, burnT: 0, burnCd: 0, slowT: 0, slow: 0,
+    poisonT: 0, poisonCd: 0, poisonStacks: 0, burnT: 0, burnCd: 0, slowT: 0, slow: 0, pvx: 0, pvy: 0,
     dashLeft: 0, dashLen: 0, slamCd: 0, rampCd: 0, enraged: false,
     novaCd: 0, novaWarn: 0, beamCd: 0, beamWarn: 0, beamT: 0, beamAng: 0, beamLen: 0, beamTick: 0, spiralT: 0, spiralAng: 0,
     stepCd: 0, veilCd: 0, veiled: false, veilLeft: 0, castT: 1,

@@ -485,8 +485,8 @@ const BLESSINGS: Bless[] = [
     apply: (p) => { cut(p, 10); p.secondWind = 1; return 'SECOND WIND'; } },
   { id: 'sh_moon', name: 'Moonlit Blessing', desc: 'ฟื้น HP เต็ม · ไม่มีราคาที่ต้องจ่าย', ok: (p, nm) => !nm && p.hp < p.maxHp,
     apply: (p) => { p.hp = p.maxHp; return 'FULL HP'; } },
-  { id: 'sh_rail', name: 'Rail Saint', desc: 'คูลดาวน์ Rail Cannon −30% · แลกกับความเร็ว −5%', ok: (p) => p.railMult > 0.5 && p.speed > 2.4,
-    apply: (p) => { p.speed *= 0.95; p.railMult *= 0.7; return 'RAIL CD −30%'; } },
+  { id: 'sh_rail', name: 'Rail Saint', desc: 'คูลดาวน์สกิล E −30% · แลกกับความเร็ว −5%', ok: (p) => p.railMult > 0.5 && p.speed > 2.4,
+    apply: (p) => { p.speed *= 0.95; p.railMult *= 0.7; return 'SKILL CD −30%'; } },
 ];
 
 /** Every blessing, for the Shrine list in Game Info. */
