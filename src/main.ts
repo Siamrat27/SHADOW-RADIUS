@@ -138,6 +138,7 @@ function bestiary(tab: 'regular' | 'boss' | 'card' | 'event' = 'regular') {
         <div class="portrait"><canvas data-portrait="${e.kind}"></canvas><span class="q">?</span></div>
         <div class="info">
           <h3>???</h3>
+          <p class="where">📍 พบได้: ?</p>
           <p class="muted small">ยังไม่เคยพบ${boss ? ' · เอาชนะด่านก่อนหน้าเพื่อเผชิญหน้า' : ' · ออกไปสำรวจให้ไกลขึ้น'}</p>
           <div class="bstats">${['HP', 'ATK', 'SPD', 'EXP'].map((l) => `<div class="bstat"><span>${l}</span><div class="bar"><i style="width:0"></i></div><b>?</b></div>`).join('')}</div>
         </div>
@@ -149,6 +150,7 @@ function bestiary(tab: 'regular' | 'boss' | 'card' | 'event' = 'regular') {
           <h3>${esc(e.name)}</h3>
           ${e.title && e.title !== e.name ? `<p class="title">${esc(e.title)}</p>` : ''}
           ${e.epithet ? `<p class="epithet">${esc(e.epithet)}</p>` : ''}
+          <p class="where">📍 พบได้: ${esc(e.where)}</p>
           <div class="bstats">
             ${bar('HP', 'hp', e.hp, max.hp)}
             ${bar('ATK', 'atk', e.atk, max.atk, e.atkText)}

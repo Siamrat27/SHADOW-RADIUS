@@ -1,7 +1,7 @@
 // Bestiary data and live portraits. Portraits use the game's own drawing code; monsters the player
 // hasn't met are drawn as a black silhouette with no information.
 import { drawBoss } from './game/boss';
-import { MONSTERS, MonsterKind } from './game/config';
+import { BOSS_ROSTER, BossKind, MONSTERS, MonsterKind, UNLOCKS } from './game/config';
 import { createMonster, drawMonster } from './game/monster';
 import { isSeen } from './game/seen';
 
@@ -13,12 +13,27 @@ export interface Entry {
   name: string; title?: string; epithet?: string;
   hp: number; atk: number; speed: number; exp: number;
   atkText?: string; speedText?: string;
+  /** Where it is found, shown once met (e.g. "ตั้งแต่ Stage 4"). */
+  where: string;
   skills: Skill[];
+}
+
+/** Kinds that unlock by play time within a stage rather than by stage. */
+const TIMED: Partial<Record<MonsterKind, string>> = { sprinter: 'ตั้งแต่ Stage 1 เมื่อเล่นไปสักพัก', spitter: 'ตั้งแต่ Stage 1 เมื่อเล่นไปสักพัก', brute: 'ตั้งแต่ Stage 1 เมื่อเล่นไปสักพัก' };
+
+function whereFound(kind: MonsterKind): string {
+  const d = MONSTERS[kind];
+  if (d.boss) return `บอสประจำ Stage ${BOSS_ROSTER.indexOf(kind as BossKind) + 1}`;
+  if (TIMED[kind]) return TIMED[kind]!;
+  const u = UNLOCKS.find((q) => q.kind === kind);
+  const st = u?.minStage ?? 1;
+  const after = st > 1 ? MONSTERS[BOSS_ROSTER[(st - 2) % BOSS_ROSTER.length]] : null;
+  return `ตั้งแต่ Stage ${st}` + (after ? ` (หลังชนะ ${after.title ?? after.name})` : '');
 }
 
 const mk = (kind: MonsterKind, skills: Skill[], extra: Partial<Entry> = {}): Entry => {
   const d = MONSTERS[kind];
-  return { kind, name: d.name, title: d.title, epithet: d.epithet, hp: d.hp, atk: d.dmg, speed: d.speed, exp: d.exp, skills, ...extra };
+  return { kind, name: d.name, title: d.title, epithet: d.epithet, hp: d.hp, atk: d.dmg, speed: d.speed, exp: d.exp, skills, where: whereFound(kind), ...extra };
 };
 
 export const REGULAR: Entry[] = [
