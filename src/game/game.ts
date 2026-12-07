@@ -6,7 +6,7 @@ import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth
 import { audio } from '../audio';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, fxFlash, fxRing, updateFx } from './bossfx';
-import { markCardPicked, markSeen } from './seen';
+import { markCardPicked, markEventSeen, markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, dotFrac, rollCards } from './card';
 import { EVENTS, PERKS } from './config';
@@ -188,6 +188,7 @@ export class Game implements EventHost {
     if (!c) return;
     c.apply(this.p, (n) => { this.p.hp = Math.min(this.p.maxHp, this.p.hp + n); });
     if (this.pickKind === 'shrine') {
+      this.noteEvent(c.id); // a blessing taken
       this.events.consumeShrine();
       audio.sfx('levelup');
     } else {
@@ -221,6 +222,7 @@ export class Game implements EventHost {
   // ---------------------------------------------------------------- map events (EventHost)
   bonusPick(kind: 'supply' | 'wisp') { this.bonusQueue.push(kind); }
   expNeed() { return expToNext(this.level); }
+  noteEvent(id: string) { if (!this.dev) markEventSeen(id); }
 
   private openBonus(kind: 'supply' | 'wisp') {
     this.choices = rollCards(this.p, this.taken, 3, { nightmare: this.nightmare, stage: this.stage });

@@ -7,7 +7,8 @@ import { BOSS, BOSS_ROSTER, CASUAL, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, 
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 import { CARD_INFO, CARD_KIND, CardKind, PERK_NAMES, STAT_CAPS } from './game/card';
-import { isCardPicked } from './game/seen';
+import { isCardPicked, isEventSeen } from './game/seen';
+import { BLESSING_INFO, EVENT_INFO } from './game/events';
 import { KIND_THEME, cardArt } from './cardart';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -96,7 +97,27 @@ function cardCodex() {
   }).join('');
 }
 
-function bestiary(tab: 'regular' | 'boss' | 'card' = 'regular') {
+/** The Events list in Game Info: map events met, and Shrine blessings taken; the rest show as "?". */
+function eventCodex() {
+  const ev = EVENT_INFO.map((e) => isEventSeen(e.id) ? `
+    <div class="codex-card" style="--c:${e.color};--c2:#fff;--dk:#151515"><span class="art"><span class="emoji">${e.icon}</span></span><b>${esc(e.name)}</b><small>${esc(e.desc)}</small></div>` : `
+    <div class="codex-card unknown" style="--c:${e.color}"><span class="art"><span class="q">?</span></span><b>???</b><small>ยังไม่เคยพบ event นี้</small></div>`).join('');
+  const t = KIND_THEME.shrine, got = BLESSING_INFO.filter((b) => isEventSeen(b.id)).length;
+  const bless = BLESSING_INFO.map((b) => isEventSeen(b.id) ? `
+    <div class="codex-card"><span class="art">${cardArt(b.id, 'shrine')}</span><b>${esc(b.name)}</b><small>${esc(b.desc)}</small></div>` : `
+    <div class="codex-card unknown"><span class="art"><span class="q">?</span></span><b>???</b><small>ยังไม่เคยรับพรนี้</small></div>`).join('');
+  return `
+    <section class="codex-kind" style="--c:#ffd24a;--c2:#fff1b0;--dk:#2a2008">
+      <h3><span class="tag">EVENT</span>Event ในแมพ <small>${EVENT_INFO.filter((e) => isEventSeen(e.id)).length}/${EVENT_INFO.length}</small></h3>
+      <div class="codex-grid">${ev}</div>
+    </section>
+    <section class="codex-kind" style="--c:${t.c};--c2:${t.c2};--dk:${t.dk}">
+      <h3><span class="tag">SHRINE</span>พรจาก Shrine <small>${got}/${BLESSING_INFO.length}</small></h3>
+      <div class="codex-grid">${bless}</div>
+    </section>`;
+}
+
+function bestiary(tab: 'regular' | 'boss' | 'card' | 'event' = 'regular') {
   backdrop();
   const list = tab === 'regular' ? REGULAR : tab === 'boss' ? BOSSES : [];
   const found = (l: Entry[]) => l.filter(entrySeen).length;
@@ -141,14 +162,16 @@ function bestiary(tab: 'regular' | 'boss' | 'card' = 'regular') {
         <button class="${tab === 'regular' ? 'sel' : ''}" data-tab="regular">มอนสเตอร์ทั่วไป <small>${found(REGULAR)}/${REGULAR.length}</small></button>
         <button class="${tab === 'boss' ? 'sel' : ''}" data-tab="boss">👑 บอส <small>${found(BOSSES)}/${BOSSES.length}</small></button>
         <button class="${tab === 'card' ? 'sel' : ''}" data-tab="card">🃏 การ์ด <small>${CARD_INFO.filter((c) => isCardPicked(c.id)).length}/${CARD_INFO.length}</small></button>
+        <button class="${tab === 'event' ? 'sel' : ''}" data-tab="event">🎲 Event <small>${[...EVENT_INFO, ...BLESSING_INFO].filter((e) => isEventSeen(e.id)).length}/${EVENT_INFO.length + BLESSING_INFO.length}</small></button>
       </div>
-      ${tab === 'card' ? `<div class="beasts codex">${cardCodex()}</div>
+      ${tab === 'event' ? `<div class="beasts codex">${eventCodex()}</div>
+      <p class="muted small">Event จะไม่เกิดระหว่างสู้บอส และไม่มีในโหมด Boss Rush · Shrine ปรากฏหลังชนะบอสแต่ละตัว</p>` : tab === 'card' ? `<div class="beasts codex">${cardCodex()}</div>
       <p class="muted small">การ์ดที่เคยเลือกในเกมจะถูกบันทึกไว้ · Rare = ผล 2 ขั้นในใบเดียว · การ์ดรวมจะออกเมื่ออัปการ์ดตั้งต้นทั้งสองใบจนเต็ม</p>` : `
       <div class="beasts">${list.map(card).join('')}</div>
       <p class="muted small">ค่าพลังพื้นฐานในโหมด Normal · บอสแข็งแกร่งขึ้นทุกครั้งที่วนรอบ</p>`}
       <button data-act="back">← กลับ</button>
     </div>`);
-  ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => bestiary(b.dataset.tab as 'regular' | 'boss' | 'card')));
+  ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => bestiary(b.dataset.tab as 'regular' | 'boss' | 'card' | 'event')));
   $('[data-act=back]').addEventListener('click', () => menu());
   if (list.length) animatePortraits(ui, list);
 }

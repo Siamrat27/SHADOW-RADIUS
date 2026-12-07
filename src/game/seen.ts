@@ -39,3 +39,23 @@ export function markCardPicked(id: string) {
   s.add(id);
   localStorage.setItem(CARD_KEY, JSON.stringify([...s]));
 }
+
+// Map events met and Shrine blessings taken (for the Events list in Game Info). Stored on this device.
+const EVENT_KEY = 'sr_events';
+let events: Set<string> | null = null;
+
+function loadEvents(): Set<string> {
+  if (!events) {
+    try { events = new Set(JSON.parse(localStorage.getItem(EVENT_KEY) ?? '[]')); } catch { events = new Set(); }
+  }
+  return events;
+}
+
+export function isEventSeen(id: string): boolean { return loadEvents().has(id); }
+
+export function markEventSeen(id: string) {
+  const s = loadEvents();
+  if (s.has(id)) return;
+  s.add(id);
+  localStorage.setItem(EVENT_KEY, JSON.stringify([...s]));
+}

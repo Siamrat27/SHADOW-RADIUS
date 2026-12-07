@@ -331,6 +331,7 @@ button.mode-card.casual:hover .mode-icon { transform: scale(1.12) rotate(-12deg)
 .codex-card .art svg { width: 46px; height: 46px; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--c) 70%, transparent)); }
 .codex-card b { font-family: var(--display); font-weight: 400; letter-spacing: .5px; font-size: 14px; color: var(--c2); align-self: end; }
 .codex-card small { font-size: 11.5px; line-height: 1.4; color: #cfc6cc; }
+.codex-card .art .emoji { font-size: 30px; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 80%, transparent)); }
 .codex-card.unknown { background: rgba(0,0,0,.35); border-color: rgba(255,255,255,.08); }
 .codex-card.unknown .art { background: rgba(255,255,255,.04); }
 .codex-card.unknown .q { font: 28px var(--display); color: color-mix(in srgb, var(--c) 70%, #777); opacity: .7; }

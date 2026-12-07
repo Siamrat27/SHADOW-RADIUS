@@ -20,7 +20,18 @@ export interface EventHost extends World {
   /** EXP needed for the current level. */
   expNeed(): number;
   readonly casual: boolean;
+  /** An event (or the Shrine) showed up: remember it for Game Info. */
+  noteEvent(id: string): void;
 }
+
+/** Every map event, for the Events list in Game Info. */
+export const EVENT_INFO: { id: string; name: string; icon: string; color: string; desc: string }[] = [
+  { id: 'supply', name: 'Supply Drop', icon: '🎁', color: '#ffd24a', desc: 'ของขวัญตกจากฟ้าในความมืด ตามลำแสงไปยืนเปิด แล้วรับของสุ่ม' },
+  { id: 'shrine', name: 'Shrine', icon: '🗿', color: '#4fd1c5', desc: 'รูปปั้นที่ปรากฏหลังชนะบอส ให้เลือกรับพร 1 อย่างแลกกับบางสิ่ง หรือไม่รับก็ได้' },
+  { id: 'blackout', name: 'Blackout', icon: '🌑', color: '#9aa8ff', desc: 'ความมืดปกคลุม มองเห็นได้น้อยลง แต่ได้ EXP มากขึ้น' },
+  { id: 'bloodmoon', name: 'Blood Moon', icon: '🩸', color: '#ff4d5e', desc: 'มอนสเตอร์คลั่ง มาเยอะขึ้นและเร็วขึ้น แต่ดรอปไอเทมบ่อยขึ้น' },
+  { id: 'goldwisp', name: 'Golden Wisp', icon: '✨', color: '#ffd24a', desc: 'ดวงไฟทองวิ่งหนีอยู่ในแมพ ไล่จับให้ทันเพื่อรับการ์ดโบนัส' },
+];
 
 interface Supply { x: number; y: number; t: number; landed: boolean; open: number; life: number }
 interface Shrine { x: number; y: number; t: number; near: number; armed: boolean }
@@ -79,6 +90,7 @@ export class MapEvents {
     if (Math.hypot(c - p.x, c - p.y) < 1) a = Math.random() * Math.PI * 2;
     const x = clamp(p.x + Math.cos(a) * dist, 3, MAP_SIZE - 3), y = clamp(p.y + Math.sin(a) * dist, 3, MAP_SIZE - 3);
     this.shrine = { x, y, t: 0, near: 0, armed: true };
+    this.w.noteEvent('shrine');
     fxRing(this.w.fx, x, y, 3.5, SHRINE_JADE, 0.8, 0.25);
   }
 
@@ -122,6 +134,7 @@ export class MapEvents {
   private callSupply() {
     const at = this.spot(E.supply.dist[0], E.supply.dist[1]);
     this.supply = { ...at, t: 0, landed: false, open: 0, life: E.supply.life };
+    this.w.noteEvent('supply');
     this.supplyCd = rand(E.supply.every[0], E.supply.every[1]) * this.freq;
     audio.sfx('warning', 0.4);
   }
@@ -200,6 +213,7 @@ export class MapEvents {
     this.lastEvent = kind;
     const max = E.map[kind].time;
     this.event = { kind, t: max, max };
+    this.w.noteEvent(kind);
     this.eventCd = rand(E.map.every[0], E.map.every[1]) * this.freq;
     const st = EVENT_STYLE[kind];
     this.w.banner = { text: st.name, sub: st.sub, color: st.color, life: 2.6 };
@@ -474,6 +488,9 @@ const BLESSINGS: Bless[] = [
   { id: 'sh_rail', name: 'Rail Saint', desc: 'คูลดาวน์ Rail Cannon −30% · แลกกับความเร็ว −5%', ok: (p) => p.railMult > 0.5 && p.speed > 2.4,
     apply: (p) => { p.speed *= 0.95; p.railMult *= 0.7; return 'RAIL CD −30%'; } },
 ];
+
+/** Every blessing, for the Shrine list in Game Info. */
+export const BLESSING_INFO = BLESSINGS.map(({ id, name, desc }) => ({ id, name, desc }));
 
 /** Four blessings the player can take right now (as cards for the pick screen). */
 export function shrineChoices(p: Player, nightmare: boolean, onTaken: (what: string) => void): Card[] {
