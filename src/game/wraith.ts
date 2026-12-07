@@ -12,7 +12,7 @@
 import { audio } from '../audio';
 import { MAP_SIZE, WRAITH } from './config';
 import { bossAtk } from './boss';
-import { fxDecal, fxFlash, fxGhost, fxRing } from './bossfx';
+import { PAL, fxDecal, fxExplode, fxFlash, fxGather, fxGhost, fxLight, fxPunch, fxRing, fxV } from './bossfx';
 import type { Monster } from './monster';
 import { shotDmg } from './player';
 import { PR, World, clamp, rand } from './world';
@@ -132,6 +132,11 @@ export function updateWraith(w: World, m: Monster, dt: number) {
   m.atkCd -= dt; m.slamCd -= dt; m.novaCd -= dt; m.beamCd -= dt; m.rampCd -= dt; m.spiralT -= dt;
   m.snuffT -= dt; m.flareT -= dt; m.wobble += dt * 2;
   m.glideCd -= dt; m.sweepCd -= dt; m.soulCd -= dt;
+  { // soul-fire licking up out of the lantern; ectoplasm dripping off the shroud
+    const l = lantern(m), pal = m.enraged ? PAL.void : PAL.ice;
+    if (Math.random() < 0.6) fxV(w.fx, 'glow', l.x + rand(-0.12, 0.12), l.y - 0.1, { vx: rand(-0.3, 0.3), vy: -rand(1, 2), life: rand(0.3, 0.5), size: rand(0.15, 0.28), grow: -0.3, drag: 1, pal });
+    if (Math.random() < 0.25) fxV(w.fx, 'ember', m.x + rand(-def.radius, def.radius) * 0.8, m.y + def.radius * 0.6, { vx: rand(-0.2, 0.2), vy: rand(0.4, 1), life: rand(0.6, 1), size: 0.05, drag: 0.5, pal });
+  }
 
   // ---- track where you've been
   clock += dt;
@@ -148,6 +153,8 @@ export function updateWraith(w: World, m: Monster, dt: number) {
       const l = lantern(m);
       fxFlash(w.fx, PALE, 0.45);
       fxRing(w.fx, l.x, l.y, 10, PALE, 0.8, 0.3);
+      fxExplode(w.fx, l.x, l.y, 1.6, 'ice', { smoke: 0, sparks: 30, up: 0 });
+      fxLight(w.fx, l.x, l.y, 12, PALE, 1, 0.6);
       w.addText(m.x, m.y - def.radius - 0.6, 'LIGHT RESTORED', PALE);
       audio.sfx('pickup');
     }
@@ -172,10 +179,17 @@ export function updateWraith(w: World, m: Monster, dt: number) {
   }
   if (m.sweepWarn > 0) {
     m.sweepWarn -= dt;
-    if (m.sweepWarn <= 0) { m.sweepT = SW.time; fxFlash(w.fx, PALE, 0.25); audio.sfx('rail'); }
+    { const l = lantern(m); fxGather(w.fx, l.x, l.y, 3, 'ice', 3); }
+    if (m.sweepWarn <= 0) { m.sweepT = SW.time; fxFlash(w.fx, PALE, 0.25); fxPunch(w.fx, 0.35); audio.sfx('rail'); }
   } else if (m.sweepT > 0) {
     m.sweepT -= dt;
     m.sweepAng += SW.turn * m.sweepDir * dt;
+    for (let k = 0; k < 3; k++) { // motes burning off each beam, sparks where it ends
+      const a = m.sweepAng + (k * Math.PI * 2) / 3, c = Math.cos(a), s2 = Math.sin(a), d = rand(SW.inner, SW.outer);
+      if (Math.random() < 0.8) fxV(w.fx, 'ember', m.x + c * d, m.y + s2 * d, { vx: -s2 * m.sweepDir * 2, vy: c * m.sweepDir * 2 - 0.5, life: 0.5, size: 0.06, drag: 1, pal: PAL.ice });
+      if (Math.random() < 0.5) fxV(w.fx, 'streak', m.x + c * SW.outer, m.y + s2 * SW.outer, { vx: c * rand(3, 7) + rand(-2, 2), vy: s2 * rand(3, 7) + rand(-2, 2), life: 0.25, size: 0.05, drag: 3, pal: PAL.ice });
+      if (Math.random() < dt * 8) fxLight(w.fx, m.x + c * d, m.y + s2 * d, 2.5, PALE, 0.3, 0.35);
+    }
     for (let k = 0; k < 3; k++) {
       const a = m.sweepAng + (k * Math.PI * 2) / 3, cx = Math.cos(a), cy = Math.sin(a);
       const along = dx * cx + dy * cy, perp = Math.abs(-dx * cy + dy * cx);
@@ -209,6 +223,7 @@ export function updateWraith(w: World, m: Monster, dt: number) {
     if (gd > 0.01) { m.x += (gx / gd) * step; m.y += (gy / gd) * step; }
     if (gd < 0.3) m.glideT = 0;
     if (Math.random() < 0.7) fxGhost(w.fx, m.x, m.y, def.radius * 0.9, m.enraged ? VOID : SOUL, 0.3);
+    fxV(w.fx, 'glow', m.x + rand(-0.4, 0.4), m.y + rand(-0.4, 0.4), { vx: rand(-0.5, 0.5), vy: -rand(0.3, 1), life: 0.45, size: 0.45, grow: -0.6, drag: 1.5, pal: m.enraged ? PAL.void : PAL.ice });
     if (dist <= def.radius + PR + 0.1) w.hurtPlayer(Math.max(1, Math.round(atk * G.mult)), m.x, m.y, true);
   }
 
@@ -244,6 +259,7 @@ export function updateWraith(w: World, m: Monster, dt: number) {
       w.acids.push({ x: l.x, y: l.y, vx: Math.cos(a) * B.speed, vy: Math.sin(a) * B.speed, dist: 0, maxDist: B.maxDist, dmg: Math.max(1, Math.round(atk * B.mult)), radius: B.radius, color: m.enraged ? '#a99bff' : SOUL });
     }
     fxRing(w.fx, l.x, l.y, 1.4, PALE, 0.25, 0.12);
+    for (let i = 0; i < 6; i++) fxV(w.fx, 'glow', l.x, l.y, { vx: Math.cos(a0) * rand(2, 5) + rand(-1, 1), vy: Math.sin(a0) * rand(2, 5) + rand(-1, 1), life: 0.3, size: 0.3, grow: -0.6, drag: 4, pal: m.enraged ? PAL.void : PAL.ice });
     audio.sfx('spit', 0.1);
   }
 
@@ -254,6 +270,12 @@ export function updateWraith(w: World, m: Monster, dt: number) {
     fxFlash(w.fx, '#000000', 0.5);
     fxRing(w.fx, l.x, l.y, 9, VOID, 0.7, 0.35);
     fxRing(w.fx, p.x, p.y, 3, VOID, 0.5, 0.2);
+    for (let i = 0; i < 24; i++) { // darkness rolls in around you
+      const a = Math.random() * Math.PI * 2, d = rand(3, 6);
+      fxV(w.fx, 'smoke', p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, { vx: -Math.cos(a) * d * 0.9, vy: -Math.sin(a) * d * 0.9, life: rand(1, 1.6), size: rand(0.7, 1.1), grow: 0.6, drag: 1.5, pal: PAL.void });
+    }
+    for (let i = 0; i < 16; i++) { const a = Math.random() * Math.PI * 2, d = rand(4, 8); fxV(w.fx, 'streak', p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, { vx: (l.x - p.x - Math.cos(a) * d) * 2.5, vy: (l.y - p.y - Math.sin(a) * d) * 2.5, life: 0.4, size: 0.06, drag: 0, pal: PAL.ice }); } // the light is sucked back into the lantern
+    fxPunch(w.fx, 0.4);
     w.addText(p.x, p.y - 0.9, 'SNUFFED', '#c58bff');
     audio.sfx('vanish');
   }
@@ -288,7 +310,10 @@ export function updateWraith(w: World, m: Monster, dt: number) {
     }
     fxRing(w.fx, k.x, k.y, H.radius * 1.5, '#9a7bff', 0.4, 0.2);
     fxDecal(w.fx, k.x, k.y, H.radius, 'crack', '#8fd8ff', 3);
-    for (let i = 0; i < 10; i++) w.particles.push({ x: k.x + rand(-0.5, 0.5), y: k.y + rand(-0.5, 0.5), vx: rand(-0.6, 0.6), vy: rand(-3, -1), life: 0.45, max: 0.45, color: i % 2 ? '#d8d0ff' : '#5a4aa0', size: 0.12 });
+    for (let i = 0; i < 8; i++) fxV(w.fx, 'glow', k.x + rand(-0.5, 0.5), k.y + rand(-0.4, 0.4), { vx: rand(-0.5, 0.5), vy: -rand(2, 4), life: rand(0.35, 0.55), size: rand(0.2, 0.35), grow: -0.4, drag: 1.5, pal: PAL.void }); // grave-light pouring out of the hole
+    for (let i = 0; i < 4; i++) fxV(w.fx, 'debris', k.x, k.y, { vx: rand(-2, 2), vy: rand(-2, 2), vz: rand(3, 6), life: 1, size: rand(0.06, 0.12), pal: PAL.void });
+    fxV(w.fx, 'smoke', k.x, k.y, { vy: -0.6, life: 1.2, size: 0.5, grow: 0.6, pal: PAL.void });
+    fxLight(w.fx, k.x, k.y, 2.4, '#9a7bff', 0.35, 0.4);
     audio.sfx('slam', 0.15);
     return false;
   });
@@ -334,6 +359,8 @@ export function updateWraith(w: World, m: Monster, dt: number) {
         m.chainT = 0;
         w.hurtPlayer(Math.max(1, Math.round(atk * C.mult)), m.x, m.y, true);
         fxRing(w.fx, m.x, m.y, 3, VOID, 0.4, 0.25);
+        fxExplode(w.fx, p.x, p.y, 0.9, 'void', { smoke: 3, up: 0 });
+        fxPunch(w.fx, 0.4);
       } else if (m.chainT <= 0) {
         w.addText(p.x, p.y - 0.9, 'SNAP', PALE);
       }
