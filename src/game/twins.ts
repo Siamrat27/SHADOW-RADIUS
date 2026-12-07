@@ -208,7 +208,7 @@ function startGather(w: World, sol: Monster) {
   sol.ward = 0; sol.wardT = 1.5;
   sol.state = 'gather'; sol.t = E.gatherMax;
   if (luna) { luna.state = 'gather'; luna.marks.length = 0; }
-  w.banner = { text: '⚠ TOTAL ECLIPSE ⚠', sub: 'ยิงแกนให้โดนครบก่อนระเบิด!', color: '#ffc24a', life: 2.5 };
+  w.banner = { text: '⚠ TOTAL ECLIPSE ⚠', sub: '', color: '#ffc24a', life: 2.5 };
   w.shake = 0.6;
   const mx = luna ? (sol.x + luna.x) / 2 : sol.x, my = luna ? (sol.y + luna.y) / 2 : sol.y;
   fxRing(w.fx, mx, my, 7, GOLD, 0.9, 0.3);
@@ -275,7 +275,7 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
     }
     if (sol.coreLeft <= 0) {
       // broken in time
-      w.banner = { text: 'ECLIPSE BROKEN', sub: `มึน ${E.stun} วินาที · รับดาเมจ +${Math.round((E.vulnMult - 1) * 100)}%`, color: '#7dffb0', life: 2 };
+      w.banner = { text: 'ECLIPSE BROKEN', sub: '', color: '#7dffb0', life: 2 };
       for (let i = 0; i < 60; i++) w.burst(sol.x, sol.y, i % 2 ? GOLD : '#fff', 1);
       w.shake = 0.6;
       fxFlash(w.fx, '#ffffff', 0.55);

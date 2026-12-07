@@ -127,8 +127,8 @@ export function onBossKilled(w: World, m: Monster) {
   for (let i = 0; i < 80; i++) w.burst(m.x, m.y, i % 2 ? m.def.color : '#ffd27a', 1);
   w.banner = w.rush
     ? (w.stage > RUSH_ROSTER.length
-      ? { text: 'BOSS RUSH CLEARED', sub: 'ล้มบอสครบทุกตัวแล้ว!', color: '#ffd27a', life: 4 }
-      : { text: `BOSS ${w.stage - 1} / ${RUSH_ROSTER.length}`, sub: 'BOSS DEFEATED · บอสตัวต่อไปกำลังมา…', color: '#ffd27a', life: 3 })
+      ? { text: 'BOSS RUSH CLEARED', sub: '', color: '#ffd27a', life: 4 }
+      : { text: `BOSS ${w.stage - 1} / ${RUSH_ROSTER.length}`, sub: 'BOSS DEFEATED', color: '#ffd27a', life: 3 })
     : { text: `STAGE ${w.stage}`, sub: `BOSS DEFEATED · +${m.expValue} EXP${w.nightmare ? '' : ' · HP FULL'}`, color: '#ffd27a', life: 3 };
   w.shake = 0.5;
   audio.sfx('bossdown');
@@ -147,7 +147,7 @@ export function updateBoss(w: World, m: Monster, dt: number) {
   if (m.kind !== 'mirth' && !m.link && !m.enraged && m.hp < m.maxHp * (w.nightmare ? NIGHTMARE.bloodlustHp : enrageAt)) {
     m.enraged = true;
     w.banner = m.kind === 'wraith'
-      ? { text: 'LAST LIGHT', sub: 'แสงดับลง… ยิงมันให้หนักเพื่อจุดตะเกียงชั่วคราว', color: '#8fd8ff', life: 3 }
+      ? { text: 'LAST LIGHT', sub: '', color: '#8fd8ff', life: 3 }
       : m.kind === 'pyre'
       ? { text: 'INFERNO', sub: '', color: '#ff7a1a', life: 3 }
       : m.kind === 'sol'

@@ -1007,11 +1007,11 @@ export class Game implements World {
       drawBossBar(ctx, b, this.stage, this.bossTrail, w / 2, gy, gw, marks);
       ctx.font = 'bold 12px system-ui, sans-serif';
       // shield panel under the bar: Reaper's Veil / Eclipse core
-      const shield = b.veiled ? { text: 'VEILED · ยิงโดนเพื่อเปิดเผยตัว', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
-        : b.state === 'core' ? { text: `ECLIPSE · ยิงโดนแกนอีก ${Math.max(0, b.coreLeft)} ครั้ง · ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / b.coreMax, color: '#7dffb0' }
+      const shield = b.veiled ? { text: 'VEILED', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
+        : b.state === 'core' ? { text: `TOTAL ECLIPSE · ${Math.max(0, b.coreLeft)} · ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / b.coreMax, color: '#7dffb0' }
         : b.kind === 'pyre' && b.hidden ? { text: 'RAIN OF RUIN', f: 1, color: '#ff7a2a' }
         : b.kind === 'mirth' ? mirthStatus(b)
-        : b.vuln > 0 ? { text: `BROKEN · รับดาเมจ +${Math.round((TWINS.eclipse.vulnMult - 1) * 100)}%`, f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
+        : b.vuln > 0 ? { text: 'ECLIPSE BROKEN', f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
         : b.kind === 'sol' && b.nova ? { text: `SUPERNOVA · SURVIVE ${Math.max(0, b.nova.t).toFixed(1)}s`, f: b.nova.t / (TWINS.supernova.gather + TWINS.supernova.time), color: '#fff3c0' }
         : b.kind === 'sol' && b.ward ? { text: `TWIN WARD · SHOOT ${b.ward === 1 ? 'LUNA' : 'SOL'}`, f: b.wardT / b.wardMax, color: '#8ff4ff' }
         : null;
@@ -1033,7 +1033,7 @@ export class Game implements World {
       ctx.fillText(done ? '⚔ BOSS RUSH CLEARED ⚔' : `⚔ BOSS RUSH · ${this.stage - 1} / ${RUSH_ROSTER.length}`, w / 2, gy + 4);
       bar(ctx, gx, gy + 13, gw, 16, (this.stage - 1) / RUSH_ROSTER.length, '#e0a020', '#2a1e08');
       ctx.fillStyle = '#fff';
-      ctx.fillText(done ? 'ชนะแล้ว!' : `บอสตัวต่อไปใน ${Math.max(0, this.rushBreak).toFixed(1)}s`, w / 2, gy + 21);
+      ctx.fillText(done ? 'CLEARED!' : `NEXT BOSS ${Math.max(0, this.rushBreak).toFixed(1)}s`, w / 2, gy + 21);
     } else {
       const f = this.gauge / gaugeNeed(this.stage);
       ctx.fillStyle = '#ffd27a';
