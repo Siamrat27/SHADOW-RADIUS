@@ -18,6 +18,7 @@ import {
   MONSTER_EXP, AURAEL, BOSS, CASUAL, CLASSES, ClassId, classStats, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
+import { getDevice } from './device';
 import { Monster, createMonster, drawMonster, pickKind, separate, shieldBlocks, silence, updateMonster } from './monster';
 import { Bullet, Player, createPlayer, critChance, damagePlayer, drawPlayer, shotDmg, updatePlayer } from './player';
 import { Acid, Banner, Flame, FloatText, Particle, Point, Summon, clamp, rand } from './world';
@@ -63,6 +64,10 @@ export class Game implements EventHost, SkillHost {
   private destroyed = false;
   private w = 0; private h = 0; private dpr = 1;
   private zoom = 1;
+  /** Touch controls (mobile): analog stick, Dash / Skill buttons, auto-aim and auto-fire. */
+  mobile = false;
+  /** Mobile auto-aim: what it's shooting at. */
+  private aimTarget: Monster | null = null;
 
   state: GameState = 'running';
   // --- World (shared with player/monster/boss modules)
@@ -137,6 +142,7 @@ export class Game implements EventHost, SkillHost {
     this.rush = mode === 'bossrush';
     this.ctx = canvas.getContext('2d')!;
     this.input = new Input(canvas);
+    this.setMobile(getDevice() === 'mobile');
     window.addEventListener('resize', this.resize);
     window.addEventListener('blur', this.onBlur);
     this.resize();
@@ -427,6 +433,105 @@ export class Game implements EventHost, SkillHost {
     this.canvas.height = Math.round(this.h * this.dpr);
   };
 
+  /** Switches between keyboard + mouse and touch controls (also from Settings mid-run). */
+  setMobile(on: boolean) {
+    this.mobile = on;
+    this.input.setTouch(on);
+    this.aimTarget = null;
+  }
+
+  /**
+   * Mobile aim, in tiles from the player: the right thumb's drag when there is one, else the nearest monster
+   * in range (fires at it); with nothing in range it holds fire.
+   */
+  private touchAim(): { x: number; y: number } {
+    const p = this.p, input = this.input, v = input.aimVec();
+    if (v) { this.aimTarget = null; input.mouseDown = true; return { x: v.x * 6, y: v.y * 6 }; }
+    const range = Math.min(p.bulletRange, this.light + 2.5);
+    const cur = this.aimTarget;
+    let best: Monster | null = null, bd = Infinity;
+    for (const m of this.monsters) {
+      if (m.hp <= 0 || m.hidden || m.veiled || m.kind === 'wisp') continue;
+      let d = Math.hypot(m.x - p.x, m.y - p.y) - m.def.radius;
+      if (d > range) continue;
+      if (m === cur) d -= 1.5; // stick to the current target a little (no flicking between two)
+      if (d < bd) { bd = d; best = m; }
+    }
+    this.aimTarget = best;
+    input.mouseDown = !!best;
+    return best ? { x: best.x - p.x, y: best.y - p.y } : { x: p.aimX * Math.max(1, p.aimDist), y: p.aimY * Math.max(1, p.aimDist) };
+  }
+
+  /** Where the on-screen buttons go (bottom right, thumb-sized for the screen). */
+  private layoutTouch() {
+    const { w, h } = this, u = clamp(Math.min(w, h) / 9, 40, 62);
+    this.input.buttons = [
+      { code: 'ShiftLeft', x: w - u * 1.35, y: h - u * 1.35, r: u * 0.95 },
+      { code: 'KeyE', x: w - u * 3.25, y: h - u * 0.95, r: u * 0.72 },
+      { code: 'Escape', x: w - 16 - Math.min(140, w * 0.2) / 2, y: 16 + Math.min(140, w * 0.2) + u * 0.7, r: u * 0.55 }, // under the minimap
+    ];
+  }
+
+  /** Mobile: the stick, the buttons (with cooldowns) and the auto-aim reticle. */
+  private drawTouch(toSX: (x: number) => number, toSY: (y: number) => number) {
+    const { ctx, p, input } = this, R = Input.STICK_R, now = performance.now();
+    ctx.save();
+    // auto-aim reticle
+    const t = this.aimTarget;
+    if (t && t.hp > 0 && this.state === 'running') {
+      const x = toSX(t.x), y = toSY(t.y), r = t.def.radius * TILE * this.zoom + 8;
+      ctx.strokeStyle = 'rgba(255,90,90,0.85)'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) { const a = now / 600 + (i * Math.PI) / 2; ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.arc(x, y, r, a, a + 0.6); }
+      ctx.stroke();
+    }
+    // analog stick (a faint one where it usually sits when not touched)
+    const s = input.stick;
+    const ox = s ? s.ox : 30 + R * 1.3, oy = s ? s.oy : this.h - 30 - R * 1.3;
+    let kx = 0, ky = 0;
+    if (s) { kx = s.x - s.ox; ky = s.y - s.oy; const l = Math.hypot(kx, ky); if (l > R) { kx *= R / l; ky *= R / l; } }
+    ctx.globalAlpha = s ? 0.9 : 0.35;
+    ctx.fillStyle = 'rgba(20,24,32,0.45)'; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(ox, oy, R, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(220,230,255,0.55)';
+    ctx.beginPath(); ctx.arc(ox + kx, oy + ky, R * 0.42, 0, 7); ctx.fill();
+    // right thumb aiming by hand
+    const a = input.aimDrag;
+    if (a) {
+      ctx.globalAlpha = 0.6; ctx.strokeStyle = 'rgba(255,120,120,0.7)';
+      ctx.beginPath(); ctx.arc(a.ox, a.oy, 30, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(a.ox, a.oy); ctx.lineTo(a.x, a.y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // buttons
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const b of input.buttons) {
+      const held = input.held.has(b.code);
+      let fill = 'rgba(20,24,32,0.55)', f = 1, label = '', sub = '', locked = false, glow = '';
+      if (b.code === 'ShiftLeft') {
+        const ready = p.dashCd <= 0; f = ready ? 1 : 1 - p.dashCd / p.dashCdMax;
+        fill = ready ? 'rgba(42,111,176,0.75)' : 'rgba(27,38,51,0.7)'; label = 'DASH'; sub = ready ? (p.dashStock > 1 ? `×${p.dashStock}` : '') : p.dashCd.toFixed(1);
+        locked = p.curseT > 0 || p.rootT > 0;
+      } else if (b.code === 'KeyE') {
+        const ready = p.skillCd <= 0; f = ready ? 1 : 1 - p.skillCd / p.skillMax;
+        fill = ready ? 'rgba(19,112,122,0.75)' : 'rgba(20,38,42,0.7)'; label = SKILL_LABEL[CLASSES[p.cls].skill.id]; sub = ready ? '' : Math.ceil(p.skillCd).toString();
+        locked = p.curseT > 0; if (ready) glow = `rgba(140,245,255,${0.5 + 0.5 * Math.sin(now / 200)})`;
+      } else { label = 'II'; }
+      ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (held ? 0.92 : 1), 0, 7); ctx.fill();
+      if (f < 1) { // cooldown sweep
+        ctx.strokeStyle = 'rgba(140,200,255,0.8)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r - 3, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke();
+      }
+      ctx.strokeStyle = glow || 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (held ? 0.92 : 1), 0, 7); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(b.r * (b.code === 'Escape' ? 0.6 : 0.36))}px system-ui, sans-serif`;
+      ctx.fillText(label, b.x, b.y - (sub ? b.r * 0.18 : 0));
+      if (sub) { ctx.font = `bold ${Math.round(b.r * 0.3)}px system-ui, sans-serif`; ctx.fillText(sub, b.x, b.y + b.r * 0.28); }
+      if (locked) { ctx.fillStyle = 'rgba(60,20,90,0.75)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); ctx.fillStyle = '#e8d8ff'; ctx.font = `bold ${Math.round(b.r * 0.6)}px system-ui, sans-serif`; ctx.fillText('☠', b.x, b.y); }
+    }
+    ctx.restore();
+  }
+
   private targetZoom() {
     return clamp(Math.min(this.w, this.h) / 2 / ((this.p.vision + 1.5) * TILE), 0.45, 1.6);
   }
@@ -465,7 +570,8 @@ export class Game implements EventHost, SkillHost {
     this.elapsed += dt;
 
     const S = TILE * this.zoom;
-    updatePlayer(this, this.input, (this.input.mouseX - this.w / 2) / S, (this.input.mouseY - this.h / 2) / S, dt, this.bullets);
+    const aim = this.mobile ? this.touchAim() : { x: (this.input.mouseX - this.w / 2) / S, y: (this.input.mouseY - this.h / 2) / S };
+    updatePlayer(this, this.input, aim.x, aim.y, dt, this.bullets);
 
     const frozen = this.freeze > 0;
     if (frozen) this.freeze -= dt;
@@ -1366,8 +1472,9 @@ export class Game implements EventHost, SkillHost {
       ctx.globalAlpha = 1;
     }
 
+    if (this.mobile) { this.layoutTouch(); if (this.state === 'running') this.drawTouch(toSX, toSY); }
     // crosshair
-    if (this.state === 'running') {
+    if (this.state === 'running' && !this.mobile) {
       const cx = this.input.mouseX, cy = this.input.mouseY;
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2);
@@ -1642,7 +1749,18 @@ export class Game implements EventHost, SkillHost {
       ctx.globalAlpha = 1;
     }
 
-    // bottom-left: dash + skill + info
+    // bottom-left: dash + skill + info (mobile: the buttons are on the right; just the info, above the stick)
+    if (this.mobile) {
+      const iy = h - Input.STICK_R * 2.6 - 70;
+      panel(ctx, pad - 8, iy - 8, 150, 50);
+      ctx.textAlign = 'left'; ctx.font = '13px system-ui, sans-serif'; ctx.fillStyle = '#ddd';
+      const threat = Math.floor(this.difficulty() * 2) + 1;
+      ctx.fillText(`☠ Kills ${this.kills}`, pad, iy + 10);
+      ctx.fillStyle = threat >= 6 ? '#ff6b6b' : threat >= 3 ? '#ffc46b' : '#9fe0a0';
+      ctx.fillText(`⚠ Threat Lv ${threat}`, pad, iy + 30);
+      if (this.dev) this.drawDevHud();
+      return;
+    }
     const by = h - pad - 52;
     panel(ctx, pad - 8, by - 8, 302, 60);
     const ready = p.dashCd <= 0;

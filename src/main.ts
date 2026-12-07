@@ -10,6 +10,7 @@ import { CARD_INFO, CARD_KIND, CardKind, PERK_NAMES, STAT_CAPS } from './game/ca
 import { isCardPicked, isEventSeen } from './game/seen';
 import { BLESSING_INFO, EVENT_INFO } from './game/events';
 import { KIND_THEME, cardArt } from './cardart';
+import { Device, getDevice, setDevice } from './game/device';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -69,15 +70,30 @@ window.addEventListener('keydown', (e) => {
 ui.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button, a')) audio.sfx('click'); });
 
 // ------------------------------------------------------------------ menu
-const CONTROLS = `
+/** How to play, for the chosen device. */
+const controls = (d: Device = getDevice()) => d === 'pc' ? `
   <div class="controls">
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> เดิน</span>
     <span><kbd>คลิกค้าง</kbd> ยิง</span>
     <span><kbd>Shift</kbd> / <kbd>คลิกขวา</kbd> Dash</span>
-    <span><kbd>E</kbd> Rail Cannon</span>
+    <span><kbd>E</kbd> สกิล</span>
     <span><kbd>Esc</kbd> พัก</span>
     <span><kbd>M</kbd> เสียง</span>
+  </div>` : `
+  <div class="controls">
+    <span><kbd>จอซ้าย</kbd> analog เดิน</span>
+    <span><kbd>DASH</kbd> <kbd>สกิล</kbd> ปุ่มขวาล่าง</span>
+    <span>เล็ง + ยิงอัตโนมัติใส่ตัวที่ใกล้สุด</span>
+    <span><kbd>ลากจอขวา</kbd> เล็งเอง</span>
+    <span><kbd>II</kbd> พัก</span>
   </div>`;
+/** The body gets `mobile` for touch controls (CSS hides what's in the way). */
+const applyDevice = () => document.body.classList.toggle('mobile', getDevice() === 'mobile');
+applyDevice();
+// a phone turned upright mid-run: pause (the rotate hint covers the screen)
+window.addEventListener('resize', () => {
+  if (game && document.body.classList.contains('mobile') && window.innerHeight > window.innerWidth && window.innerWidth <= 700) game.setPaused(true);
+});
 
 /** The card list in Game Info: every card grouped by kind; ones never picked show as "?". */
 const CARD_ORDER: CardKind[] = ['offense', 'rail', 'fire', 'poison', 'frost', 'lightning', 'mobility', 'survival', 'vision', 'summon', 'legendary'];
@@ -214,8 +230,10 @@ function menu() {
       <button class="play" data-act="play" autofocus><span>▶</span> PLAY</button>
       ${who}
       ${account}
-      <button class="ghost wide" data-act="bestiary">📖 ข้อมูลเกม</button>
-      ${CONTROLS}
+      <div class="row">
+        <button class="ghost" data-act="bestiary">📖 ข้อมูลเกม</button>
+        <button class="ghost" data-act="settings">⚙ ตั้งค่า</button>
+      </div>
     </div>`);
   ui.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => b.addEventListener('click', () => onMenu(b.dataset.act!)));
 }
@@ -228,6 +246,7 @@ async function onMenu(act: string) {
     case 'dev': return isAdmin() ? devMenu() : menu();
     case 'board': return leaderboard();
     case 'bestiary': return bestiary();
+    case 'settings': return settingsMenu(menu);
     case 'login': return authForm('login');
     case 'register': return authForm('register');
     case 'logout': await api.logout(); session = null; return menu();
@@ -601,14 +620,14 @@ function pauseMenu() {
     <div class="card pause">
       <h2>⏸ พักเกม</h2>
       <div class="stack">
-        <button class="primary" data-act="resume">เล่นต่อ (Esc)</button>
+        <button class="primary" data-act="resume">เล่นต่อ${getDevice() === 'pc' ? ' (Esc)' : ''}</button>
         <button class="ghost" data-act="settings">⚙ ตั้งค่า</button>
         <button class="ghost" data-act="quit">${currentDev ? '🛠 กลับ DEV MENU' : '🏳 ยอมแพ้ (บันทึกคะแนน)'}</button>
       </div>
-      ${CONTROLS}
+      ${controls()}
     </div>`, 'dim');
   $('[data-act=resume]').addEventListener('click', () => game?.setPaused(false));
-  $('[data-act=settings]').addEventListener('click', () => settingsMenu());
+  $('[data-act=settings]').addEventListener('click', () => settingsMenu(pauseMenu));
   $('[data-act=quit]').addEventListener('click', () => {
     if (currentDev || !game) { if (currentDev) devMenu(); else menu(); return; }
     hide();
@@ -616,8 +635,9 @@ function pauseMenu() {
   });
 }
 
-function settingsMenu() {
-  const v = audio.volume;
+/** Settings: volume, and PC or mobile controls (with how to play for that one). `back` returns where it came from. */
+function settingsMenu(back: () => void) {
+  const v = audio.volume, dev = getDevice(), inGame = back === pauseMenu;
   const row = (id: string, label: string, val: number) => `
     <label class="vol-row">
       <span>${label}</span>
@@ -631,10 +651,22 @@ function settingsMenu() {
         ${row('music', '🎵 เพลง', v.music)}
         ${row('sfx', '💥 เสียงเอฟเฟกต์', v.sfx)}
       </div>
-      <label class="vol-row check"><input type="checkbox" data-act="mute" ${audio.isMuted ? 'checked' : ''}> ปิดเสียงทั้งหมด (M)</label>
+      <label class="vol-row check"><input type="checkbox" data-act="mute" ${audio.isMuted ? 'checked' : ''}> ปิดเสียงทั้งหมด${dev === 'pc' ? ' (M)' : ''}</label>
+      <div class="device-pick">
+        <span>อุปกรณ์</span>
+        <button class="${dev === 'pc' ? 'sel' : ''}" data-device="pc">🖥 PC</button>
+        <button class="${dev === 'mobile' ? 'sel' : ''}" data-device="mobile">📱 Mobile</button>
+      </div>
+      ${controls(dev)}
       <p class="muted small">บันทึกไว้ในเครื่องนี้อัตโนมัติ</p>
       <div class="stack"><button class="primary" data-act="back">← กลับ</button></div>
-    </div>`, 'dim');
+    </div>`, inGame ? 'dim' : undefined);
+  ui.querySelectorAll<HTMLButtonElement>('[data-device]').forEach((b) => b.addEventListener('click', () => {
+    setDevice(b.dataset.device as Device);
+    applyDevice();
+    game?.setMobile(getDevice() === 'mobile');
+    settingsMenu(back);
+  }));
   for (const el of Array.from(document.querySelectorAll<HTMLInputElement>('[data-vol]'))) {
     const kind = el.dataset.vol as 'music' | 'sfx';
     el.addEventListener('input', () => {
@@ -644,7 +676,7 @@ function settingsMenu() {
     if (kind === 'sfx') el.addEventListener('change', () => audio.sfx('pickup'));
   }
   $<HTMLInputElement>('[data-act=mute]').addEventListener('change', () => { audio.toggleMute(); refreshSoundBtn(); });
-  $('[data-act=back]').addEventListener('click', () => pauseMenu());
+  $('[data-act=back]').addEventListener('click', () => back());
 }
 
 function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
@@ -669,10 +701,11 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
   game = new Game(canvas, {
     onLevelUp(choices, level, player, canReroll, kind) {
       const keys = choices.map((_, i) => i + 1).join(' / ');
-      const head = kind === 'shrine' ? `<h2 class="shrine-title">SHRINE</h2><p class="muted">รับพรได้ 1 อย่าง แต่ทุกพรมีราคาที่ต้องจ่าย (กด ${keys}) · หรือเดินจากไปก็ได้</p>`
-        : kind === 'supply' ? `<h2 class="supply-title">SUPPLY DROP</h2><p class="muted">การ์ดโบนัส เลือก 1 ใบ (กด ${keys})</p>`
-        : kind === 'wisp' ? `<h2 class="supply-title">GOLDEN WISP</h2><p class="muted">จับได้แล้ว! การ์ดโบนัส เลือก 1 ใบ (กด ${keys})</p>`
-        : `<h2>LEVEL UP! <span>Lv ${level}</span></h2><p class="muted">เลือกอัปเกรด 1 อย่าง (กด ${keys})</p>`;
+      const touch = getDevice() === 'mobile';
+      const head = kind === 'shrine' ? `<h2 class="shrine-title">SHRINE</h2><p class="muted">รับพรได้ 1 อย่าง แต่ทุกพรมีราคาที่ต้องจ่าย (${touch ? 'แตะการ์ด' : `กด ${keys}`}) · หรือเดินจากไปก็ได้</p>`
+        : kind === 'supply' ? `<h2 class="supply-title">SUPPLY DROP</h2><p class="muted">การ์ดโบนัส เลือก 1 ใบ (${touch ? 'แตะการ์ด' : `กด ${keys}`})</p>`
+        : kind === 'wisp' ? `<h2 class="supply-title">GOLDEN WISP</h2><p class="muted">จับได้แล้ว! การ์ดโบนัส เลือก 1 ใบ (${touch ? 'แตะการ์ด' : `กด ${keys}`})</p>`
+        : `<h2>LEVEL UP! <span>Lv ${level}</span></h2><p class="muted">เลือกอัปเกรด 1 อย่าง (${touch ? 'แตะการ์ด' : `กด ${keys}`})</p>`;
       const side = kind === 'shrine' ? `<button class="reroll skip">✕ ไม่รับพร <kbd>Esc</kbd></button>`
         : kind === 'level' ? `<button class="reroll" ${canReroll ? '' : 'disabled'} title="สุ่มการ์ดใหม่ทั้ง 4 ใบ (1 ครั้งต่อการเลเวลอัป)">↻ สุ่มใหม่ <kbd>R</kbd><small>${canReroll ? 'เหลือ 1 ครั้ง' : 'ใช้แล้ว'}</small></button>` : '';
       show(`

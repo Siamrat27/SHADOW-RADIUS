@@ -410,3 +410,44 @@ button.class-card:hover .class-icon { transform: scale(1.12) rotate(-6deg); }
 .class-lock .lock-best { display: block; }
 .class-lock > span:first-child { font-size: 28px; }
 .class-lock p { margin: 4px 0 10px; font-size: 13px; }
+
+/* ---------- settings: device ---------- */
+.device-pick { display: grid; grid-template-columns: 150px 1fr 1fr; align-items: center; gap: 10px; margin: 14px 0 4px; text-align: left; }
+.device-pick button { padding: 9px 10px; font-size: 14px; background: rgba(255,255,255,.04); border: 1px solid #3d363b; }
+.device-pick button.sel { border-color: #ff4d5e; background: rgba(255,77,94,.16); color: #fff; }
+
+/* ---------- mobile (touch controls) ---------- */
+canvas#game { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.mobile.playing .sound { display: none; } /* the Dash button sits there; mute is in Settings */
+
+/* short screens (a phone held sideways): things scroll instead of being cut off, and the level-up cards shrink */
+@media (max-height: 560px) {
+  .overlay { align-items: flex-start; padding: 10px; }
+  .overlay > * { margin-block: auto; }
+  .card { padding: 18px 22px; }
+  .logo .l1 { font-size: 40px; } .logo .l2 { font-size: 30px; }
+  button.play { padding: 10px; font-size: 24px; }
+  .levelup h2 { font-size: 26px; } .levelup h2 span { font-size: 16px; }
+  .levelup > p { font-size: 12px; margin: 0; }
+  .choices { gap: 10px; margin-top: 10px; flex-wrap: nowrap; }
+  .choice { width: 168px; min-height: 0; padding: 8px 8px 10px; gap: 4px; }
+  .choice .art { height: 92px; }
+  .choice .art svg { width: 68px; height: 68px; }
+  .choice .rarity { top: 76px; }
+  .choice b { font-size: 14px; }
+  .choice small { font-size: 11px; }
+  .choice .preview { font-size: 10px; padding: 4px; }
+  .hotkeys { display: none; }
+  .reroll { right: 10px; bottom: 10px; padding: 8px 12px; font-size: 14px; }
+}
+/* touch: no hover lift on the cards (a tap would leave them raised), and no keyboard hints on them */
+body.mobile .choice:hover { transform: none; }
+body.mobile .choice kbd, body.mobile .reroll kbd { display: none; }
+
+/* a phone held upright: ask to turn it (the game needs the width) */
+.rotate-hint { display: none; }
+@media (orientation: portrait) and (max-width: 700px) {
+  body.mobile.playing .rotate-hint { display: grid; position: fixed; inset: 0; z-index: 50; place-items: center; text-align: center;
+    background: rgba(3,4,7,.92); color: #f1ebe2; font-size: 18px; padding: 24px; }
+  .rotate-hint b { display: block; font-size: 48px; margin-bottom: 10px; }
+}
