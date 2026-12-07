@@ -368,7 +368,7 @@ export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; minSta
  * you at `turn` rad/s (slower while frozen, not at all while slamming), and any bullet that meets it breaks —
  * also bullets aimed at monsters behind it. Rail Cannon shots go through. Poison, Burn and Chain Lightning ignore it.
  */
-export const AEGIS = { arc: 1.05, shieldR: 0.95, band: 0.45, turn: 1.1 };
+export const AEGIS = { arc: 1.05, shieldR: 0.95, band: 0.45, turn: 0.55 };
 
 /** After picking a level-up card, monsters, projectiles and the boss stay frozen this long (s). */
 export const LEVELUP_GRACE = 1;
