@@ -97,12 +97,15 @@ function updateNova(w: World, sol: Monster, dt: number) {
       w.shake = 0.6; audio.sfx('boom');
     } else { luna.x += (dx / d) * step; luna.y += (dy / d) * step; }
   }
-  // ray volleys, each one turned to sit in the last one's gaps
+  // rapid-fire rays in random directions; now and then one is aimed straight at you
   nv.next -= dt;
-  if (nv.next <= 0 && nv.t > N.warn + N.fire) {
+  while (nv.next <= 0 && nv.t > N.warn + N.fire) {
     nv.next += N.every;
-    const off = nv.base + (nv.vol % 2) * (Math.PI / N.rays) + nv.vol * N.turn;
-    for (let i = 0; i < N.rays; i++) nv.rays.push({ a: off + (i / N.rays) * Math.PI * 2, t: N.warn + N.fire, hit: false });
+    const aimed = Math.random() < N.aimChance ? 0 : -1;
+    for (let i = 0; i < N.per; i++) {
+      const a = i === aimed ? Math.atan2(p.y - sol.y, p.x - sol.x) : Math.random() * Math.PI * 2;
+      nv.rays.push({ a, t: N.warn + N.fire, hit: false });
+    }
     nv.vol++;
     audio.sfx('warning', 0.3);
   }
