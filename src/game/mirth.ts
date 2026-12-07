@@ -271,8 +271,8 @@ function updateDance(w: World, m: Monster, st: MirthState, dt: number, sp: numbe
   D.el += dt;
   if (!D.light) D.t += dt;
   const f = D.final ? clamp(0.65 + 0.35 * D.t / D.goal, 0, 1) : D.light ? clamp(D.el / 40, 0.2, 0.7) : clamp(D.t / D.goal, 0, 1);
-  // All In's cheat (rush) doesn't bring the next pattern any sooner, and All In's dances come a little further apart
-  if ((D.next -= dt * (st.rushT > 0 ? sp / MIRTH.allin.rushMult : sp)) <= 0) {
+  // All In's cheat (rush) brings new patterns only a little sooner (C.rush, not the full rushMult), and All In's dances come a little further apart
+  if ((D.next -= dt * (st.rushT > 0 ? sp / MIRTH.allin.rushMult * C.rush : sp)) <= 0) {
     D.next = lerp(C.every[0], C.every[1], f) * (D.light ? C.light : 1) * (D.final ? 0.85 : 1) * (st.allin >= 0 ? C.allin : 1);
     const warn = lerp(C.warn[0], C.warn[1], f);
     const color = TILE_COLORS[Math.floor(Math.random() * TILE_COLORS.length)];
