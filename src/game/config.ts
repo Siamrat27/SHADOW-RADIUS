@@ -386,7 +386,7 @@ export const MIRTH = {
   card: { speed: 7, mult: 0.5, count: 3, spread: 0.32, radius: 0.22 },
   // Game 1: tiles light up, then blow `warn` s later. Survive `time` s (a hit only hurts; the clock keeps going).
   // Moves come every `every` s; both shrink from [start, end] over the game. Combined games (All In) use `light`× gaps.
-  dance: { time: 30, mult: 0.8, every: [1.6, 0.95], warn: [1.32, 0.9], boom: 0.3, light: 1.7, final: 15 },
+  dance: { time: 30, mult: 0.56, every: [1.6, 0.95], warn: [1.32, 0.9], boom: 0.3, light: 1.7, final: 15, allin: 1.3 }, // allin: patterns this much further apart during All In
   // Game 2: shuffle hats, shoot the one hiding the card. One entry per round.
   shell: {
     rounds: [{ hats: 3, swaps: 6, time: 0.55 }, { hats: 4, swaps: 8, time: 0.45 }, { hats: 5, swaps: 10, time: 0.46, fake: true }],
