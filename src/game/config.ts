@@ -233,6 +233,8 @@ export const SPAWN = {
   interval: (d: number) => Math.max(0.45, 2.8 / (1 + 0.4 * d)),
   maxAlive: (d: number) => Math.min(110, 8 + 9 * d),
   batch: (d: number) => 1 + Math.floor(d / 2),
+  // from this stage on, spawns come `late` as often and the alive cap is `late` as high (a little calmer)
+  lateFrom: 4, late: 0.85,
 };
 
 /** Sprinter skill: telegraphs (delay) before dashing so the player can react. */

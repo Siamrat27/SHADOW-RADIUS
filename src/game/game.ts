@@ -346,8 +346,9 @@ export class Game implements World {
       const bossPhase = !!(this.boss || this.summon);
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && !bossPhase && !this.rush) {
-        this.spawnTimer = SPAWN.interval(d);
-        const maxAlive = SPAWN.maxAlive(d);
+        const calm = this.stage >= SPAWN.lateFrom ? SPAWN.late : 1; // a little fewer monsters from stage 4 on
+        this.spawnTimer = SPAWN.interval(d) / calm;
+        const maxAlive = Math.round(SPAWN.maxAlive(d) * calm);
         const batch = SPAWN.batch(d);
         for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(pickKind(this.elapsed, d, this.stage));
       }
