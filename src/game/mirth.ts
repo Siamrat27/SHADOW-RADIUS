@@ -207,7 +207,7 @@ function play(w: World, m: Monster, st: MirthState, dt: number, sp: number) {
 function winGame(w: World, m: Monster, st: MirthState) {
   const p = w.p, perfect = !st.hit;
   st.dance = st.shell = st.potato = null;
-  st.allin = -1; st.rushT = 0; st.darkT = 0; p.flipT = 0;
+  st.allin = -1; st.rushT = 0; st.darkT = 0;
   for (const a of w.acids) w.burst(a.x, a.y, a.color, 3);
   w.acids.length = 0;
   // the last card leaves a sliver of HP so it stays on the board for its CHECKMATE moment (slain after)
@@ -232,13 +232,12 @@ function winGame(w: World, m: Monster, st: MirthState) {
 function cheat(w: World, st: MirthState) {
   const A = MIRTH.allin;
   st.cheatT = A.cheat;
-  const kind = ['flip', 'dark', 'rush'][Math.floor(Math.random() * 3)];
-  if (kind === 'flip') w.p.flipT = A.flip;
-  else if (kind === 'dark') st.darkT = A.dark;
+  const dark = Math.random() < 0.5;
+  if (dark) st.darkT = A.dark;
   else st.rushT = A.rush;
-  w.banner = { text: 'CHEAT!', sub: kind === 'flip' ? 'REVERSED' : kind === 'dark' ? 'LIGHTS OUT' : 'FAST FORWARD', color: '#ff5ad8', life: 1.4 };
+  w.banner = { text: 'CHEAT!', sub: dark ? 'LIGHTS OUT' : 'FAST FORWARD', color: '#ff5ad8', life: 1.4 };
   setMood(st, 'smirk', 1.5);
-  w.addText(w.p.x, w.p.y - 1, kind === 'flip' ? '⇄' : kind === 'dark' ? '●' : '»', '#ff5ad8');
+  w.addText(w.p.x, w.p.y - 1, dark ? '●' : '»', '#ff5ad8');
   audio.sfx('vanish');
 }
 
@@ -340,9 +339,10 @@ function patternTiles(pick: string, grid: (fn: (i: number, j: number, u: number,
       const t = (q: number) => grid((i, j) => (Math.floor((i + o) / 3) + Math.floor((j + o) / 3)) % 2 === q);
       return [{ tiles: t(par), delay: 0 }, { tiles: t(1 - par), delay: 0.8 }];
     }
-    case 'checker1': {
-      const par = ri(2);
-      return [{ tiles: grid((i, j) => (i + j) % 2 === par), delay: 0 }, { tiles: grid((i, j) => (i + j) % 2 !== par), delay: 0.7 }];
+    case 'checker1': { // 2×2 blocks, then the other colour
+      const o = ri(2), par = ri(2);
+      const t = (q: number) => grid((i, j) => (Math.floor((i + o) / 2) + Math.floor((j + o) / 2)) % 2 === q);
+      return [{ tiles: t(par), delay: 0 }, { tiles: t(1 - par), delay: 0.7 }];
     }
     case 'ripple': // rings rolling outward from the middle
       return [0, 1, 2, 3].map((k) => ({ tiles: grid((_i, _j, u, v) => Math.floor(Math.hypot(u, v)) % 4 === k), delay: k * 0.3 }));

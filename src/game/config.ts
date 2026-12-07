@@ -317,7 +317,7 @@ export const MIRTH = {
     fanAt: 4, fanArc: 0.8, fanR: 1.7, fanSpin: 2.2, cardEvery: 3.2,
   },
   // Last card: dance + potato (`passes`), dance + shell (`hats` × `rounds`), then the final dance. Cheats every `cheat` s.
-  allin: { passes: 4, hats: 4, rounds: 2, swaps: 7, swapTime: 0.42, gap: 2, cheat: 12, flip: 3, dark: 2.2, darkR: 2.6, rush: 3, rushMult: 1.6 },
+  allin: { passes: 4, hats: 4, rounds: 2, swaps: 7, swapTime: 0.42, gap: 2, cheat: 12, dark: 2.2, darkR: 2.6, rush: 3, rushMult: 1.6 },
 };
 
 export const SPRINTER_DASH = { triggerRange: 3, telegraph: 0.6, speed: 11, duration: 0.3, recover: 0.5, cooldown: 3 };
