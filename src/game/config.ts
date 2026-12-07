@@ -184,8 +184,8 @@ export const TWINS = {
   // Off while the twins merge for Total Eclipse and while they're stunned after it breaks.
   ward: { first: 3, min: 7, max: 9.5, warn: 1.2 },
   // Solar Flare (HP < 30%, replaces Bloodlust; no Total Eclipse in this phase):
-  // Sol does nothing but Solar Lunge (6 tiles), one after another; Luna moves 50% faster.
-  bloodlust: { hpFrac: 0.3, speedMult: 1.5, telegraph: 0.8, lock: 0.35, recover: 0.5 },
+  // Sol does nothing but Solar Lunge (6 tiles), one after another; Luna moves 50% faster and fires Moon Bolt 30% more often.
+  bloodlust: { hpFrac: 0.3, speedMult: 1.5, boltRate: 1.3, telegraph: 0.8, lock: 0.35, recover: 0.5 },
 };
 
 /** Game modes. Nightmare unlocks after clearing Stage 5 in Normal once (checked on the server). */

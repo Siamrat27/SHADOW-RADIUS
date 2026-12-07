@@ -308,7 +308,7 @@ export function updateLuna(w: World, m: Monster, dt: number) {
       audio.sfx('spit', 0.1);
     }
   } else if (m.novaCd <= 0 && dist < L.bolt.maxDist) {
-    m.novaWarn = L.bolt.windup; m.novaCd = L.bolt.cooldown;
+    m.novaWarn = L.bolt.windup; m.novaCd = L.bolt.cooldown / (m.enraged ? F.boltRate : 1); // Solar Flare: 30% more often
   }
   // Crescent Rain: one mark on you, the rest around you
   if (m.beamCd <= 0 && dist < 16) {
