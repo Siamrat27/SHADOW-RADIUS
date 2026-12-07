@@ -84,7 +84,7 @@ export const EVENTS = {
     first: 45, every: [60, 90] as [number, number], // s between drops (×1.25 Nightmare, ×0.75 Casual)
     dist: [8, 15] as [number, number], // tiles from the player
     fall: 1.6, // s of beam before it lands
-    open: 2, // s standing on it to open (a hit resets it)
+    open: 1, // s standing on it to open (a hit resets it)
     radius: 1.4, life: 30, // s it stays after landing
     guards: 3, // monsters that come for it when it lands (+2 in Nightmare)
     /** Reward weights. */
@@ -302,7 +302,7 @@ export const SPAWN = {
   maxAlive: (d: number) => Math.min(110, 8 + 9 * d),
   batch: (d: number) => 1 + Math.floor(d / 2),
   // from this stage on, spawns come `late` as often and the alive cap is `late` as high (a little calmer)
-  lateFrom: 4, late: 0.85,
+  lateFrom: 4, late: 0.72,
 };
 
 /** Sprinter skill: telegraphs (delay) before dashing so the player can react. */
