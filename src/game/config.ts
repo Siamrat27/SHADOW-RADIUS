@@ -430,7 +430,7 @@ export const PYRE = {
   // Bloodlust "Inferno": body ablaze (standing next to it burns), double breath, longer fires, and instead of the
   // usual Rain of Ruin it stays on the field while meteors keep falling: `count` every `every` s, `aimed` of them on you
   inferno: { every: 1.6, count: 2, aimed: 1 },
-  bloodlust: { hpFrac: 0.3, aura: 2.2, speedMult: 1.25, breathSpread: 0.52, breathDelay: 0.45 },
+  bloodlust: { hpFrac: 0.3, aura: 2.2, speedMult: 1.25, breathSpread: 0.52, breathDelay: 0.75 }, // breathDelay: warning time before the second jet (was 0.45)
 };
 
 /**
