@@ -63,11 +63,11 @@ export const BOSSES: Entry[] = [
     { name: 'Bloodlust', desc: 'ใช้ Shadow Step ถี่ขึ้นมาก และเคลื่อนที่เร็วขึ้น' },
   ]),
   mk('sol', [
-    { name: 'HP ร่วม', desc: 'Sol (ประชิด) กับ Luna (ระยะไกล) ใช้หลอด HP เดียวกัน ยิงตัวไหนก็ได้' },
+    { name: 'HP ร่วม · Twin Ward', desc: 'Sol (ประชิด) กับ Luna (ระยะไกล) ใช้หลอด HP เดียวกัน แต่จะมีโล่อยู่บนตัวใดตัวหนึ่งเสมอ ต้องยิงอีกตัว โล่สลับไปมาทุก 7–9 วิ' },
     { name: 'Twin Fang · Solar Lunge', desc: 'Sol ฟันรูปพัด 2 ครั้งติด และพุ่งตรงไกล 6 ช่อง' },
     { name: 'Moon Bolt · Crescent Rain', desc: 'Luna ยิง 3 นัดกระจาย และเรียกเศษจันทร์ตกใส่จุดที่คุณยืน' },
-    { name: 'Total Eclipse', desc: 'ที่ HP 70 / 40 / 15% รวมร่างเป็นแกน ยิงให้โดนครบก่อนหมดเวลา ไม่งั้นโดน Eclipse Burst 80% HP' },
-    { name: 'Bloodlust', desc: 'ทั้งคู่เคลื่อนที่เร็วขึ้น 50%' },
+    { name: 'Total Eclipse', desc: 'ที่ HP 70 / 40% รวมร่างเป็นแกน ยิงให้โดนครบก่อนหมดเวลา ไม่งั้นโดน Eclipse Burst 80% HP' },
+    { name: 'Solar Flare', desc: 'HP ต่ำกว่า 30% Sol ใช้ Solar Lunge พุ่งตรงไกล 6 ช่องต่อกันไม่หยุด Luna เร็วขึ้น 50% และจะไม่มี Total Eclipse อีก' },
   ], {
     name: 'Sol & Luna', also: ['luna'],
     atkText: `${MONSTERS.sol.dmg} / ${MONSTERS.luna.dmg}`, speedText: `${MONSTERS.sol.speed} / ${MONSTERS.luna.speed}`,

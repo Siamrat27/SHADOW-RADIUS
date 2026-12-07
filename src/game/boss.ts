@@ -150,6 +150,8 @@ export function updateBoss(w: World, m: Monster, dt: number) {
       ? { text: 'LAST LIGHT', sub: 'แสงดับลง… ยิงมันให้หนักเพื่อจุดตะเกียงชั่วคราว', color: '#8fd8ff', life: 3 }
       : m.kind === 'pyre'
       ? { text: 'INFERNO', sub: '', color: '#ff7a1a', life: 3 }
+      : m.kind === 'sol'
+      ? { text: 'SOLAR FLARE', sub: '', color: '#ffb02a', life: 3 }
       : { text: 'BLOODLUST!', sub: '', color: '#ff2a2a', life: 2 };
     w.shake = 0.6;
     audio.sfx('roar');

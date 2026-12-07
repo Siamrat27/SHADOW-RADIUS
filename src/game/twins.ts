@@ -1,9 +1,10 @@
 // Stage 4 boss — Eclipse Twins (Sol & Luna). One shared HP pool, stored on Sol; Luna.link = Sol.
 //   Sol  (melee):  Twin Fang (two-hit cone), Solar Lunge (telegraphed charge)
 //   Luna (ranged): keeps 7–9 tiles away, Moon Bolt (3-shot fan), Crescent Rain (delayed ground blasts)
-//   Total Eclipse at 70% / 40% / 15% HP: the twins merge into a core that fires bullets while it charges.
+//   Twin Ward: one twin at a time is shielded and shrugs off every hit; the shield swaps between them.
+//   Total Eclipse at 70% / 40% HP: the twins merge into a core that fires bullets while it charges.
 //     Break its shield in time → both stunned and take +50% damage. Fail → Eclipse Burst (80% max HP, non-lethal).
-//   Bloodlust (30%): both move 50% faster.
+//   Solar Flare (30%, their Bloodlust): Sol lunges 6 tiles again and again; Luna moves 50% faster. No more eclipses.
 import { audio } from '../audio';
 import { MAP_SIZE, TWINS } from './config';
 import { bossAtk } from './boss';
@@ -11,8 +12,8 @@ import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
 import { fxDecal, fxFlash, fxGhost, fxRing, fxSlash } from './bossfx';
 
-const E = TWINS.eclipse;
-const GOLD = '#ffc24a', SILVER = '#cfc8ff';
+const E = TWINS.eclipse, W = TWINS.ward, F = TWINS.bloodlust;
+const GOLD = '#ffc24a', SILVER = '#cfc8ff', WARD = '#8ff4ff';
 const i2c = (a: number) => (Math.floor(a * 10) % 2 ? GOLD : SILVER);
 
 /** Called right after Sol spawns: brings Luna in beside it and links the pair. */
@@ -24,6 +25,7 @@ export function spawnLuna(w: World, sol: Monster) {
   luna.link = sol; sol.partner = luna;
   luna.novaCd = 1.5; luna.beamCd = 3.5;
   sol.atkCd = 1; sol.rampCd = 3;
+  sol.ward = 0; sol.wardT = W.first;
   for (let i = 0; i < 40; i++) w.burst(luna.x, luna.y, i % 2 ? SILVER : '#5b4fa0', 1);
 }
 
@@ -36,9 +38,37 @@ function shoot(w: World, x: number, y: number, a: number, speed: number, dmg: nu
   w.acids.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dist: 0, maxDist, dmg, radius, color });
 }
 
+// ------------------------------------------------------------------ Twin Ward
+/** True if this twin is behind the Twin Ward right now (hits on it do nothing). */
+export function twinWarded(m: Monster): boolean {
+  const sol = m.link ?? m;
+  if (sol.kind !== 'sol' || !sol.ward) return false;
+  return sol.ward === 1 ? m === sol : m !== sol;
+}
+
+function updateWard(w: World, sol: Monster, dt: number) {
+  // off while merging / merged and while stunned after a broken eclipse
+  if (sol.state === 'gather' || sol.state === 'core' || sol.vuln > 0) {
+    if (sol.ward) { sol.ward = 0; sol.wardT = 1.5; }
+    return;
+  }
+  sol.wardT -= dt;
+  if (sol.wardT > 0) return;
+  sol.ward = sol.ward === 0 ? (Math.random() < 0.5 ? 1 : 2) : 3 - sol.ward;
+  sol.wardT = sol.wardMax = rand(W.min, W.max);
+  const who = sol.ward === 1 ? sol : sol.partner;
+  if (who) {
+    fxRing(w.fx, who.x, who.y, who.def.radius * 2.4, WARD, 0.45, 0.25);
+    fxRing(w.fx, who.x, who.y, who.def.radius * 1.5, '#ffffff', 0.3, 0.15);
+    for (let i = 0; i < 16; i++) w.burst(who.x, who.y, i % 2 ? WARD : '#ffffff', 1);
+  }
+  audio.sfx('block');
+}
+
 // ------------------------------------------------------------------ Total Eclipse
 function startGather(w: World, sol: Monster) {
   const luna = sol.partner;
+  sol.ward = 0; sol.wardT = 1.5;
   sol.state = 'gather'; sol.t = E.gatherMax;
   if (luna) { luna.state = 'gather'; luna.marks.length = 0; }
   w.banner = { text: '⚠ TOTAL ECLIPSE ⚠', sub: 'ยิงแกนให้โดนครบก่อนระเบิด!', color: '#ffc24a', life: 2.5 };
@@ -143,10 +173,12 @@ function updateEclipse(w: World, sol: Monster, dt: number): boolean {
 export function updateSol(w: World, m: Monster, dt: number) {
   const p = w.p, def = m.def, S = TWINS.sol;
   m.atkCd -= dt; m.rampCd -= dt; m.vuln -= dt; m.wobble += dt * 3;
+  updateWard(w, m, dt);
   if (updateEclipse(w, m, dt)) return;
 
+  // Total Eclipse — never once Solar Flare has started
   const next = E.at[m.eclipseIdx];
-  if (next !== undefined && m.hp < m.maxHp * next && m.state !== 'dash' && m.state !== 'stun') { startGather(w, m); return; }
+  if (next !== undefined && !m.enraged && m.hp < m.maxHp * next && m.state !== 'dash' && m.state !== 'stun') { startGather(w, m); return; }
 
   const dx = p.x - m.x, dy = p.y - m.y;
   const dist = Math.hypot(dx, dy) || 0.0001;
@@ -157,7 +189,9 @@ export function updateSol(w: World, m: Monster, dt: number) {
     case 'chase': {
       m.faceX = nx; m.faceY = ny;
       const gap = dist - def.radius - PR;
-      if (m.rampCd <= 0 && dist > S.lunge.minDist && dist < S.lunge.maxDist) {
+      if (m.enraged) { // Solar Flare: nothing but Solar Lunge, back to back, from any range
+        m.state = 'telegraph'; m.t = m.castT = F.telegraph; m.lockX = nx; m.lockY = ny;
+      } else if (m.rampCd <= 0 && dist > S.lunge.minDist && dist < S.lunge.maxDist) {
         m.state = 'telegraph'; m.t = m.castT = S.lunge.telegraph; m.lockX = nx; m.lockY = ny;
       } else if (gap <= S.fang.triggerGap && m.atkCd <= 0) {
         m.state = 'windup'; m.t = m.castT = S.fang.windup; m.dashLeft = 2; m.lockX = nx; m.lockY = ny;
@@ -189,7 +223,7 @@ export function updateSol(w: World, m: Monster, dt: number) {
     }
     case 'telegraph': { // Solar Lunge aim
       m.t -= dt;
-      if (m.t > 0.25) { m.lockX = nx; m.lockY = ny; }
+      if (m.t > (m.enraged ? F.lock : 0.25)) { m.lockX = nx; m.lockY = ny; }
       m.faceX = m.lockX; m.faceY = m.lockY;
       if (m.t <= 0) {
         m.state = 'dash'; m.dashLen = 0; m.dashHit = false; audio.sfx('dash');
@@ -210,7 +244,7 @@ export function updateSol(w: World, m: Monster, dt: number) {
       if (Math.random() < 0.25) fxDecal(w.fx, m.x + rand(-0.4, 0.4), m.y + rand(-0.4, 0.4), 1.1, 'scorch', 'rgba(40,14,0,0.7)', 3);
       const r = def.radius;
       if (m.dashLen >= S.lunge.dist || m.x <= r || m.y <= r || m.x >= MAP_SIZE - r || m.y >= MAP_SIZE - r) {
-        m.state = 'recover'; m.t = S.lunge.recover; m.rampCd = S.lunge.cooldown;
+        m.state = 'recover'; m.t = m.enraged ? F.recover : S.lunge.recover; m.rampCd = S.lunge.cooldown;
         fxRing(w.fx, m.x, m.y, 3.5, GOLD, 0.45, 0.3);
       }
       break;
@@ -372,6 +406,7 @@ export function drawSol(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.restore();
   }
   drawTwinBody(ctx, m, GOLD, '#7a4a0e', now);
+  drawWard(ctx, m, now);
   // twin blades
   const fx = m.faceX, fy = m.faceY, px = -fy, py = fx;
   ctx.save();
@@ -428,6 +463,7 @@ export function drawLuna(ctx: CanvasRenderingContext2D, m: Monster) {
   }
   ctx.restore();
   drawTwinBody(ctx, m, SILVER, '#3a3170', now);
+  drawWard(ctx, m, now);
   // orbiting crescent + bolt charge
   const a = now / 500;
   ctx.fillStyle = m.enraged ? '#ff8aa8' : '#e6e0ff';
@@ -444,6 +480,34 @@ export function drawLuna(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.beginPath(); ctx.arc(m.x + m.faceX * r, m.y + m.faceY * r, 0.9 * (1 - k) + 0.3, 0, 7); ctx.stroke();
     ctx.restore();
   }
+}
+
+/** Twin Ward bubble on the shielded twin; just before a swap it flickers and a ring closes in on the other twin. */
+function drawWard(ctx: CanvasRenderingContext2D, m: Monster, now: number) {
+  const sol = m.link ?? m;
+  if (!sol.ward || m.hidden) return;
+  const R = m.def.radius * 1.5, warn = sol.wardT < W.warn;
+  ctx.save();
+  if (twinWarded(m)) {
+    ctx.globalAlpha = warn ? (Math.sin(now / 50) > 0 ? 0.9 : 0.25) : 0.75 + 0.15 * Math.sin(now / 240);
+    const g = ctx.createRadialGradient(m.x, m.y, R * 0.55, m.x, m.y, R);
+    g.addColorStop(0, 'rgba(140,240,255,0)'); g.addColorStop(1, 'rgba(140,240,255,0.32)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x, m.y, R, 0, 7); ctx.fill();
+    ctx.shadowColor = WARD; ctx.shadowBlur = 14; ctx.strokeStyle = WARD; ctx.lineJoin = 'round';
+    for (const [rad, spin, lw] of [[R, now / 1600, 0.08], [R * 0.86, -now / 1100, 0.035]] as [number, number, number][]) {
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (let i = 0; i <= 6; i++) { const a = spin + (i / 6) * Math.PI * 2; ctx.lineTo(m.x + Math.cos(a) * rad, m.y + Math.sin(a) * rad); }
+      ctx.stroke();
+    }
+  } else if (warn) {
+    const k = 1 - sol.wardT / W.warn;
+    ctx.strokeStyle = `rgba(140,240,255,${0.25 + 0.6 * k})`; ctx.lineWidth = 0.07;
+    ctx.setLineDash([0.3, 0.2]);
+    ctx.beginPath(); ctx.arc(m.x, m.y, R * (2.3 - 1.3 * k), now / 300, now / 300 + 7); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
 }
 
 function drawTwinBody(ctx: CanvasRenderingContext2D, m: Monster, glow: string, dark: string, now: number) {

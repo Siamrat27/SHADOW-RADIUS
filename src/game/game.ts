@@ -4,7 +4,7 @@ import { drawSoul, drawWisp, drawWraithGlow } from './wraith';
 import { drawPyreAir, drawPyreGround } from './pyre';
 import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
 import { audio } from '../audio';
-import { forceEclipse } from './twins';
+import { forceEclipse, twinWarded } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, updateFx } from './bossfx';
 import { markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
@@ -437,6 +437,14 @@ export class Game implements World {
         if (Math.abs(m.x - b.x) > r || Math.abs(m.y - b.y) > r) continue;
         if (Math.hypot(m.x - b.x, m.y - b.y) > r) continue;
         b.hit.add(m.id);
+        // Twin Ward: the shielded twin shrugs it off (a Rail shot carries on through)
+        if (twinWarded(m)) {
+          for (let i = 0; i < 5; i++) this.burst(b.x, b.y, i % 2 ? '#8ff4ff' : '#ffffff', 1);
+          m.flash = 0.05;
+          audio.sfx('block', 0.05);
+          if (b.rail) continue;
+          alive = false; break;
+        }
         // twins share one HP pool (on Sol); a stunned pair after a broken eclipse takes extra damage
         const owner = m.link ?? m;
         let dmg = owner.vuln > 0 ? Math.round(b.dmg * TWINS.eclipse.vulnMult * 10) / 10 : b.dmg;
@@ -526,7 +534,7 @@ export class Game implements World {
   private chainLightning(from: Monster, dmg: number) {
     const C = STATUS.chain, src = from.link ?? from;
     const near = this.monsters
-      .filter((o) => o.hp > 0 && !o.hidden && o.kind !== 'mirth' && (o.link ?? o) !== src && Math.hypot(o.x - from.x, o.y - from.y) <= C.range + o.def.radius)
+      .filter((o) => o.hp > 0 && !o.hidden && o.kind !== 'mirth' && !twinWarded(o) && (o.link ?? o) !== src && Math.hypot(o.x - from.x, o.y - from.y) <= C.range + o.def.radius)
       .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))
       .slice(0, C.targets);
     if (!near.length) return;
@@ -551,7 +559,7 @@ export class Game implements World {
     const p = this.p, S = STATUS;
     const tick = (m: Monster, frac: number, color: string) => {
       const owner = m.link ?? m;
-      if (owner.hp <= 0 || owner.veiled || owner.state === 'core' || m.hidden) return; // shields block it
+      if (owner.hp <= 0 || owner.veiled || owner.state === 'core' || m.hidden || twinWarded(m)) return; // shields block it
       const d = Math.max(0.1, Math.round(p.dmg * frac * 10) / 10);
       owner.hp -= d;
       this.addText(m.x + rand(-0.3, 0.3), m.y - m.def.radius - 0.2, String(d), color);
@@ -931,7 +939,7 @@ export class Game implements World {
       const b = this.boss;
       // phase marks on the bar: Bloodlust threshold (+ Eclipse thresholds for the twins)
       const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : b.kind === 'wraith' ? WRAITH.bloodlust.hpFrac : b.kind === 'pyre' ? PYRE.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
-      if (b.kind === 'sol') marks.push(...TWINS.eclipse.at);
+      if (b.kind === 'sol') marks.push(...TWINS.eclipse.at.filter((f) => f > marks[0])); // no eclipse once Solar Flare starts
       if (b.kind === 'mirth') marks.splice(0, 1, 0.25, 0.5, 0.75); // one notch per card
       drawBossBar(ctx, b, this.stage, this.bossTrail, w / 2, gy, gw, marks);
       ctx.font = 'bold 12px system-ui, sans-serif';
@@ -941,6 +949,7 @@ export class Game implements World {
         : b.kind === 'pyre' && b.hidden ? { text: 'RAIN OF RUIN', f: 1, color: '#ff7a2a' }
         : b.kind === 'mirth' ? mirthStatus(b)
         : b.vuln > 0 ? { text: `BROKEN · รับดาเมจ +${Math.round((TWINS.eclipse.vulnMult - 1) * 100)}%`, f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
+        : b.kind === 'sol' && b.ward ? { text: `TWIN WARD · SHOOT ${b.ward === 1 ? 'LUNA' : 'SOL'}`, f: b.wardT / b.wardMax, color: '#8ff4ff' }
         : null;
       if (shield) {
         panel(ctx, gx + gw * 0.15, gy + 84, gw * 0.7, 34);

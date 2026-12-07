@@ -170,7 +170,7 @@ export const TWINS = {
   },
   // Total Eclipse — the twins merge into a core; break its shield in time or eat Eclipse Burst
   eclipse: {
-    at: [0.7, 0.4, 0.15], // HP fractions (the last one only comes after Bloodlust at 30%)
+    at: [0.7, 0.4], // HP fractions (never during Solar Flare)
     gatherSpeed: 8, gatherMax: 2,
     // core shield = number of HITS: ~70% of the shots you can fire in the channel time (set from your fire rate),
     // so steady fire breaks it just in time whatever your ATK, with a little slack for dodging
@@ -179,7 +179,13 @@ export const TWINS = {
     burstFrac: 0.8, // Eclipse Burst: 80% of your max HP, ignores dash, never kills outright (leaves 1 HP)
     stun: 5, vulnMult: 1.5, // broken core: both stunned and take +50% damage
   },
-  bloodlust: { hpFrac: 0.3, speedMult: 1.5 },
+  // Twin Ward: one twin at a time is shielded (bullets do nothing to it), so you have to hit the other one.
+  // Starts on a random twin, then swaps back and forth; `warn` s before a swap both shields flicker.
+  // Off while the twins merge for Total Eclipse and while they're stunned after it breaks.
+  ward: { first: 3, min: 7, max: 9.5, warn: 1.2 },
+  // Solar Flare (HP < 30%, replaces Bloodlust; no Total Eclipse in this phase):
+  // Sol does nothing but Solar Lunge (6 tiles), one after another; Luna moves 50% faster.
+  bloodlust: { hpFrac: 0.3, speedMult: 1.5, telegraph: 0.8, lock: 0.35, recover: 0.5 },
 };
 
 /** Game modes. Nightmare unlocks after clearing Stage 5 in Normal once (checked on the server). */
