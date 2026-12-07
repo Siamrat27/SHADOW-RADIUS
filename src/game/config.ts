@@ -226,7 +226,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Stage 7 boss — can't be hurt at all: its 4 HP are 4 games, and you win a game to break one (see MIRTH, mirth.ts)
   mirth: { name: 'Mirthmaker', speed: 0, dmg: 10, hp: 4, exp: 350, gauge: 0, skill: 'House Rules / Floor Dance / Shell Game / Hot Potato / All In', radius: 1.1, color: '#5a2a6e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ราชาแห่งเกม ผู้ไม่เคยแพ้ใครสักเกม' },
   // Stage 8 boss, the end of the first chapter — two forms, one bar shown (see AURAEL, aurael.ts). HP is per form.
-  aurael: { name: 'Aurael', title: 'Aurael, the Last Seraph', speed: 1.6, dmg: 11, hp: 2400, exp: 450, gauge: 0, skill: 'Judgment Lances / Halo Rings / Feather Volley / Cross of Heaven / Absolution / Choir of Heaven · Fallen: Fallen Dive / Inverted Judgment / Broken Halo / Black Feather Storm / Mark of Sin / Paradise Lost', radius: 1.3, color: '#f4e6c0', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'แสงสุดท้ายแห่งสวรรค์' },
+  aurael: { name: 'Aurael', title: 'Aurael, the Last Seraph', speed: 1.6, dmg: 11, hp: 2400, exp: 450, gauge: 0, skill: 'Judgment Lances / Halo Rings / Feather Volley / Cross of Heaven / Absolution / Choir of Heaven · Fallen: Fallen Dive / Inverted Judgment / Broken Halo / Black Feather Storm / Mark of Sin / Paradise Lost', radius: 1.8, color: '#f4e6c0', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'แสงสุดท้ายแห่งสวรรค์' },
   // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
   soul: { name: 'Lost Soul', speed: 0, dmg: 0, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.4, color: '#d0b8ff', attackRange: 0, windup: 0, cooldown: 0 },
   wisp: { name: 'Wisp', speed: 2.4, dmg: 4, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.3, color: '#bfe8ff', attackRange: 0, windup: 0, cooldown: 0 },
@@ -474,7 +474,7 @@ export const AURAEL = {
   /** Absolution: the whole field around it goes white; only the shade under the falling feathers is safe. */
   absolution: { first: 16, cooldown: 24, charge: 3.0, blast: 0.45, r: 15, shades: 4, shadesBloodlust: 3, shadeR: 1.35, shadeRBloodlust: 1.15, minD: 3.5, maxD: 9, mult: 2.0 },
   /** Choir of Heaven: two mirror images orbit it and cast with it. */
-  choir: { dist: 5, spin: 0.35 },
+  choir: { dist: 6.5, spin: 0.35 },
   /** The fake death and the fall. */
   fall: { slain: 1.4, crack: 1.2, crash: 0.1, rise: 1.6 },
   // ---- form 2

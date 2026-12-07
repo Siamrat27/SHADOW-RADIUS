@@ -3,7 +3,7 @@
 import { drawSoul, drawWisp, drawWraithGlow } from './wraith';
 import { drawPyreAir, drawPyreGround } from './pyre';
 import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
-import { auraelStatus, drawAuraelAir, drawAuraelGround, startFall } from './aurael';
+import { auraelStatus, drawAuraelAir, drawAuraelGlow, drawAuraelGround, startFall } from './aurael';
 import { audio } from '../audio';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawLightFx, drawScreenFx, fxFlash, fxRing, fxV, tint, updateFx } from './bossfx';
@@ -1319,6 +1319,7 @@ export class Game implements EventHost, SkillHost {
         if (m.kind === 'wisp') drawWisp(ctx, m, true);
         else if (m.kind === 'soul') drawSoul(ctx, m);
         else if (m.kind === 'wraith') drawWraithGlow(ctx, m);
+        else if (m.kind === 'aurael') drawAuraelGlow(ctx, m);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }

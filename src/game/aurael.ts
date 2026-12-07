@@ -149,7 +149,8 @@ export function updateAurael(w: World, m: Monster, dt: number) {
   // ambient: motes of light (form 1) / black feathers drifting off it (form 2)
   if (!m.hidden && st.act !== 'fall') {
     const r = def.radius;
-    if (st.phase === 1 && Math.random() < dt * 16) fxV(w.fx, 'ember', m.x + rand(-r * 1.6, r * 1.6), m.y + rand(-r, r * 0.6), { vx: rand(-0.3, 0.3), vy: -rand(0.6, 1.6), life: rand(0.8, 1.4), size: rand(0.03, 0.06), drag: 0.3, pal: PAL.holy });
+    if (st.phase === 1 && Math.random() < dt * 3) fxV(w.fx, 'shard', m.x + rand(-r * 2.5, r * 2.5), m.y - rand(r, r * 2.5), { vx: rand(-0.4, 0.4), vy: rand(0.3, 0.9), life: rand(1.6, 2.4), size: rand(0.14, 0.22), drag: 0.5, pal: ['#fffaf0', '#ffe9a0', '#ffd96a'] });
+    if (st.phase === 1 && Math.random() < dt * 24) fxV(w.fx, 'ember', m.x + rand(-r * 1.6, r * 1.6), m.y + rand(-r, r * 0.6), { vx: rand(-0.3, 0.3), vy: -rand(0.6, 1.6), life: rand(0.8, 1.4), size: rand(0.03, 0.06), drag: 0.3, pal: PAL.holy });
     if (st.phase === 2 && Math.random() < dt * 6) fxV(w.fx, 'shard', m.x + rand(-r * 1.5, r * 1.5), m.y + rand(-r, r * 0.5), { vx: rand(-0.6, 0.6), vy: rand(-0.2, 0.8), life: rand(1, 1.6), size: rand(0.12, 0.2), drag: 0.6, pal: ['#3a1020', '#2a0a18', '#120408'] });
     if (st.phase === 2 && Math.random() < dt * 8) fxV(w.fx, 'ember', m.x + rand(-r, r), m.y + rand(-r, r * 0.4), { vx: rand(-0.4, 0.4), vy: -rand(1, 2), life: rand(0.6, 1), size: rand(0.03, 0.05), drag: 0.4, pal: PAL.blood });
   }
@@ -1022,28 +1023,34 @@ function drawBody(ctx: CanvasRenderingContext2D, m: Monster, x: number, y: numbe
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const aura = ctx.createRadialGradient(x, y - r * 0.3, r * 0.3, x, y - r * 0.3, r * 3.2);
     if (fallen) { aura.addColorStop(0, `rgba(160,20,60,${hot ? 0.35 : 0.22})`); aura.addColorStop(1, 'rgba(60,0,30,0)'); }
-    else { aura.addColorStop(0, `rgba(255,230,160,${0.3 + 0.1 * Math.sin(now * 3)})`); aura.addColorStop(1, 'rgba(255,200,100,0)'); }
+    else { aura.addColorStop(0, `rgba(255,230,160,${0.14 + 0.05 * Math.sin(now * 3)})`); aura.addColorStop(1, 'rgba(255,200,100,0)'); }
     ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(x, y - r * 0.3, r * 3.2, 0, 7); ctx.fill();
     ctx.restore();
   }
+  if (!ghost) backdrop(ctx, x, y, r, fallen, hot, now, crack);
+  orbiters(ctx, x, y, r, fallen, hot, now, true);
   // six wings in three pairs (the lowest wraps the body); the Fallen's are black and torn
   const beat = Math.sin(now * (fallen ? 3.4 : 2.2)) * 0.12 + raise * 0.18;
-  const pairs: [number, number, number][] = [[-1.05, 2.5, 9], [-0.35, 2.9, 10], [0.45, 2.0, 8]]; // base angle (up = -), length, feathers
+  const pairs: [number, number, number][] = [[-1.05, 2.4, 8], [-0.35, 2.75, 9], [0.45, 1.9, 7]]; // base angle (up = -), length, feathers
   pairs.forEach(([base, len, n], pi) => {
     for (const s of [-1, 1]) {
       const sx = x + s * r * 0.35, sy = y - r * 0.55;
       const a0 = base - beat * (pi === 0 ? 1.2 : 0.8);
       for (let i = 0; i < n; i++) {
         if (fallen && hash(pi * 31 + i * 7 + (s > 0 ? 3 : 0)) < 0.28) continue; // torn gaps
-        const t = i / (n - 1), a = a0 + (t - 0.5) * 0.9, fl = len * r * (0.55 + 0.45 * Math.sin(t * Math.PI * 0.9 + 0.3)) * (fallen && pi === 2 ? 0.7 : 1);
+        const t = i / (n - 1), a = a0 + (t - 0.5) * 1.0, fl = len * r * (0.55 + 0.45 * Math.sin(t * Math.PI * 0.9 + 0.3)) * (fallen && pi === 2 ? 0.7 : 1);
         const ang = s > 0 ? a : Math.PI - a;
         const fx = sx + Math.cos(ang) * fl * 0.5, fy = sy + Math.sin(ang) * fl * 0.5;
         const fill = flash ? '#ffffff' : fallen ? (crack > 0 ? '#2a0a18' : i % 2 ? '#1c0a12' : '#2a0e1a') : i % 2 ? '#fffaf0' : '#f6ecd0';
         const edge = fallen ? (hot ? '#ff2a4a' : '#7a1430') : '#e8b84a';
         ctx.save(); ctx.translate(fx, fy); ctx.rotate(ang);
         ctx.fillStyle = fill;
-        ctx.beginPath(); ctx.moveTo(fl * 0.5, 0); ctx.quadraticCurveTo(0, -r * 0.2, -fl * 0.5, -r * 0.05); ctx.lineTo(-fl * 0.5, r * 0.05); ctx.quadraticCurveTo(0, r * 0.2, fl * 0.5, 0); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(fl * 0.5, 0); ctx.quadraticCurveTo(fl * 0.1, -r * 0.3, -fl * 0.5, -r * 0.07); ctx.lineTo(-fl * 0.5, r * 0.07); ctx.quadraticCurveTo(fl * 0.1, r * 0.3, fl * 0.5, 0); ctx.fill();
         ctx.strokeStyle = edge; ctx.lineWidth = 0.03; ctx.stroke();
+        if (!flash) { // glowing tips: gold on the Seraph, embers on the Fallen
+          ctx.fillStyle = fallen ? (hot ? 'rgba(255,60,90,0.9)' : 'rgba(200,30,60,0.75)') : 'rgba(255,214,110,0.85)';
+          ctx.beginPath(); ctx.moveTo(fl * 0.5, 0); ctx.quadraticCurveTo(fl * 0.32, -r * 0.1, fl * 0.2, -r * 0.03); ctx.lineTo(fl * 0.2, r * 0.03); ctx.quadraticCurveTo(fl * 0.32, r * 0.1, fl * 0.5, 0); ctx.fill();
+        }
         ctx.restore();
       }
       // a bright (or bloody) bone along the top of the wing
@@ -1142,4 +1149,99 @@ function drawBody(ctx: CanvasRenderingContext2D, m: Monster, x: number, y: numbe
     }
   }
   ctx.restore();
+  orbiters(ctx, x, y, r, fallen, hot, now, false);
+}
+
+/** Behind the body: the Seraph's sun, god rays, a pillar of light and a turning seal; the Fallen's black sun,
+ * a crimson corona, a mantle of dark flame and an inverted seal. */
+function backdrop(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fallen: boolean, hot: boolean, now: number, crack: number) {
+  const cx = x, cy = y - r * 0.85;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  if (!fallen) {
+    const fade = 1 - crack;
+    // a pillar of light from the sky
+    const pg = ctx.createLinearGradient(cx, cy - 18, cx, y + r);
+    pg.addColorStop(0, 'rgba(255,240,190,0)'); pg.addColorStop(0.7, `rgba(255,236,170,${0.16 * fade})`); pg.addColorStop(1, `rgba(255,236,170,${0.05 * fade})`);
+    ctx.fillStyle = pg; ctx.fillRect(cx - r * 0.8, cy - 18, r * 1.6, 18 + r * 1.85);
+    // god rays turning slowly
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + now * 0.12, len = r * (3.4 + 1.3 * Math.sin(now * 1.3 + i * 2.1)) * (hot ? 1.2 : 1), w = 0.07 + 0.05 * (i % 3);
+      const g = ctx.createRadialGradient(cx, cy, r * 0.3, cx, cy, len);
+      g.addColorStop(0, `rgba(255,240,190,${0.13 * fade})`); g.addColorStop(1, 'rgba(255,200,100,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, len, a - w, a + w); ctx.closePath(); ctx.fill();
+    }
+    // the sun behind it
+    const sg = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 2.3);
+    sg.addColorStop(0, `rgba(255,250,225,${0.3 * fade})`); sg.addColorStop(0.35, `rgba(255,224,140,${0.16 * fade})`); sg.addColorStop(1, 'rgba(255,190,80,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(cx, cy, r * 2.3, 0, 7); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    seal(ctx, cx, cy, r * 1.75, now * 0.25, `rgba(255,220,130,${0.55 * fade})`, 12);
+    seal(ctx, cx, cy, r * 1.25, -now * 0.4, `rgba(255,236,170,${0.4 * fade})`, 8);
+  } else {
+    // crimson corona around a black sun
+    const cg = ctx.createRadialGradient(cx, cy, r * 1.0, cx, cy, r * 2.6);
+    cg.addColorStop(0, `rgba(255,40,80,${hot ? 0.7 : 0.5})`); cg.addColorStop(0.3, 'rgba(160,10,50,0.3)'); cg.addColorStop(1, 'rgba(60,0,30,0)');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, r * 2.6, 0, 7); ctx.fill();
+    for (let i = 0; i < 14; i++) { // flares licking off the corona
+      const a = (i / 14) * Math.PI * 2 - now * 0.3, l = r * (1.6 + 0.6 * Math.abs(Math.sin(now * 2.3 + i * 1.7))) * (hot ? 1.25 : 1);
+      ctx.strokeStyle = `rgba(255,${50 + 40 * Math.sin(i)},90,0.35)`; ctx.lineWidth = 0.09;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r * 1.05, cy + Math.sin(a) * r * 1.05); ctx.quadraticCurveTo(cx + Math.cos(a + 0.15) * l * 0.85, cy + Math.sin(a + 0.15) * l * 0.85, cx + Math.cos(a + 0.05) * l, cy + Math.sin(a + 0.05) * l); ctx.stroke();
+    }
+    // a mantle of dark flame rising off its back
+    for (let i = 0; i < 11; i++) {
+      const a = -Math.PI / 2 + (i - 5) * 0.28, fl = 0.75 + 0.25 * Math.sin(now * 9 + i * 2.1);
+      const fx0 = x + Math.cos(a) * r * 0.7, fy0 = y - r * 0.2 + Math.sin(a) * r * 0.5, h = r * (1.1 + 0.6 * fl) * (hot ? 1.4 : 1);
+      const g = ctx.createLinearGradient(fx0, fy0, fx0, fy0 - h);
+      g.addColorStop(0, `rgba(180,40,255,${0.4 * fl})`); g.addColorStop(0.5, `rgba(200,20,80,${0.3 * fl})`); g.addColorStop(1, 'rgba(60,0,30,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(fx0 - r * 0.2, fy0); ctx.quadraticCurveTo(fx0 + Math.sin(now * 6 + i) * r * 0.25, fy0 - h * 1.2, fx0 + r * 0.2, fy0); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#050002'; ctx.beginPath(); ctx.arc(cx, cy, r * 1.0, 0, 7); ctx.fill(); // the black sun
+    ctx.strokeStyle = `rgba(255,70,110,${0.6 + 0.3 * Math.sin(now * 5)})`; ctx.lineWidth = 0.06; ctx.stroke();
+    seal(ctx, cx, cy, r * 1.85, -now * 0.35, `rgba(255,50,90,${hot ? 0.6 : 0.4})`, 9);
+  }
+  ctx.restore();
+}
+
+/** Drawn over the fog (form 2 dims the field): the Fallen's corona, seal and eyes still show in the dark. */
+export function drawAuraelGlow(ctx: CanvasRenderingContext2D, m: Monster) {
+  const st = m.aurael;
+  if (!st || m.hidden || (st.phase !== 2 && !(st.act === 'fall' && st.fallT >= A.fall.slain + A.fall.crack))) return;
+  const now = performance.now() / 1000, r = m.def.radius, hot = m.enraged;
+  const x = m.x, y = m.y + Math.sin(m.wobble) * 0.08 - (st.act === 'paradise' ? 0.6 : 0), cx = x, cy = y - r * 0.85;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const cg = ctx.createRadialGradient(cx, cy, r * 0.95, cx, cy, r * 2.4);
+  cg.addColorStop(0, `rgba(255,40,80,${hot ? 0.3 : 0.2})`); cg.addColorStop(0.35, 'rgba(140,10,50,0.1)'); cg.addColorStop(1, 'rgba(60,0,30,0)');
+  ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, r * 2.4, 0, 7); ctx.fill();
+  seal(ctx, cx, cy, r * 1.85, -now * 0.35, `rgba(255,50,90,${hot ? 0.3 : 0.18})`, 9);
+  const hy = y - r * 0.82;
+  ctx.fillStyle = hot ? '#ffd0d8' : '#ff4a6a';
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(x + s * r * 0.1, hy, r * 0.06, r * 0.03, s * 0.25, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+
+/** A turning magic seal: two rings, rune ticks, and a star between them. */
+function seal(ctx: CanvasRenderingContext2D, x: number, y: number, R: number, rot: number, color: string, n: number) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(1, 0.92);
+  ctx.strokeStyle = color; ctx.lineWidth = 0.045;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.88, 0, 7); ctx.stroke();
+  for (let i = 0; i < n * 3; i++) { const a = (i / (n * 3)) * Math.PI * 2, l = i % 3 === 0 ? 0.78 : 0.84; ctx.beginPath(); ctx.moveTo(Math.cos(a) * R * 0.88, Math.sin(a) * R * 0.88); ctx.lineTo(Math.cos(a) * R * l, Math.sin(a) * R * l); ctx.stroke(); }
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) { const a = (i * 2 * Math.PI * Math.floor(n / 2 - 1)) / n; const px = Math.cos(a) * R * 0.78, py = Math.sin(a) * R * 0.78; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+  ctx.globalAlpha *= 0.5; ctx.stroke();
+  ctx.restore();
+}
+
+/** Feathers orbiting it (white and gold, or black and crimson); `back` draws the half behind the body. */
+function orbiters(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fallen: boolean, hot: boolean, now: number, back: boolean) {
+  const n = fallen ? 9 : 8, sp = fallen ? (hot ? 1.3 : 0.9) : 0.45;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + now * sp * (fallen ? -1 : 1);
+    if ((Math.sin(a) < 0) !== back) continue;
+    const ox = x + Math.cos(a) * r * 2.1, oy = y - r * 0.3 + Math.sin(a) * r * 0.75 + Math.sin(now * 2 + i) * 0.12;
+    feather(ctx, ox, oy, a + Math.PI / 2 + Math.sin(now * 3 + i) * 0.3, r * 0.42, fallen ? '#1c0a12' : '#fffaf0', fallen ? '#ff2a4a' : GOLD, 0);
+  }
 }
