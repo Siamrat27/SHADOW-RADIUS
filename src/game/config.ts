@@ -190,7 +190,7 @@ export const TWINS = {
   // Every `every` s it throws `per` rays in random directions; with `aimChance` one of them is aimed right at you,
   // and with `leadChance` another cuts you off (aimed where you'll be in warn × leadMin..leadMax s, at most leadMaxDist away).
   // Each ray: `warn` s thin warning line, then `fire` s live beam.
-  supernova: { gather: 0.7, time: 5, every: 0.12, per: 2, aimChance: 0.3, leadChance: 0.3, leadMin: 0.7, leadMax: 1.2, leadMaxDist: 4, warn: 0.6, fire: 0.3, width: 0.6, len: 24, mult: 0.8 },
+  supernova: { gather: 0.7, time: 5, every: 0.15, per: 2, aimChance: 0.3, leadChance: 0.3, leadMin: 0.7, leadMax: 1.2, leadMaxDist: 4, warn: 0.6, fire: 0.3, width: 0.6, len: 24, mult: 0.8 },
   bloodlust: { hpFrac: 0.3, speedMult: 1.5, boltRate: 1.3, telegraph: 0.8, lock: 0.35, recover: 0.5 },
 };
 
