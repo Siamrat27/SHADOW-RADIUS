@@ -4,7 +4,7 @@
 /** Boss themes are dense; play them a touch quieter than the rest. */
 const BOSS_VOL = 0.85;
 
-export type TrackName = 'menu' | 'battle' | 'juggernaut' | 'warden' | 'reaper' | 'twins' | 'wraith' | 'pyre' | 'mirth';
+export type TrackName = 'menu' | 'battle' | 'juggernaut' | 'warden' | 'reaper' | 'twins' | 'wraith' | 'pyre' | 'mirth' | 'seraph' | 'fallen';
 type Step = (this: AudioEngine, ctx: AudioContext, out: AudioNode, step: number, t: number, sd: number) => void;
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
@@ -618,6 +618,67 @@ const TRACKS: Record<TrackName, { bpm: number; step: Step; vol?: number }> = {
         if (s % 2 === 1) this.kick(t, out, 0.7);
         if (s === 8) this.crash(t, out, 0.5);
         if (s % 2 === 0) this.lead(t, [76, 77, 79, 77, 76, 74, 76, 79][s / 2] + (bar % 2 ? 1 : 0), sd * 1.8, out, 0.32, 'sawtooth');
+        if (s % 4 === 0) this.hat(t, out, 1.2, true);
+      }
+    },
+  },
+
+  // Aurael, the Last Seraph — "Hymn of the Last Light": a slow, radiant hymn in D Lydian (the raised fourth
+  // makes it shine). Organ-like pads and a choir, a bell melody, timpani on the downbeats. Choir of Heaven
+  // adds a driving string ostinato, brass and crashes.
+  seraph: {
+    bpm: 96, vol: BOSS_VOL,
+    step(_ctx, out, n, t, sd) {
+      const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
+      const chords = [[50, 54, 57], [52, 56, 59], [50, 54, 57], [47, 50, 54], [43, 47, 50], [52, 56, 59], [45, 49, 52], [45, 49, 52]];
+      const ch = chords[bar];
+      if (s === 0) { this.pad(t, ch.map((x) => x + 12), sd * 16, out, 0.8); this.bass(t, ch[0] - 12, sd * 16, out, 0.6); this.tom(t, ch[0] - 12, out, 0.9); }
+      if (s === 0 && bar % 2 === 0) this.choir(t, [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[0] + 24], sd * 32, out, 1.1);
+      if (s === 8) this.tom(t, ch[0] - 5, out, 0.5);
+      // the hymn, in bells
+      const mel = [[74, 0, 76, 78, 0, 0, 76, 0], [80, 0, 78, 76, 0, 0, 0, 0], [78, 0, 81, 0, 79, 0, 78, 76], [74, 0, 0, 0, 71, 0, 73, 0],
+        [74, 0, 76, 78, 0, 0, 79, 0], [80, 0, 81, 80, 78, 0, 0, 0], [76, 0, 78, 76, 73, 0, 71, 0], [73, 0, 0, 0, 0, 0, 0, 0]][bar];
+      const note = s % 2 === 0 ? mel[s / 2] : 0;
+      if (note) { this.bell(t, note + 12, out, 0.8); this.bell(t, note, out, 0.35); }
+      if (s % 4 === 2) this.pluck(t, ch[(s / 4 | 0) % 3] + 24, out, 0.18, 'triangle');
+      if (bar === 7 && s === 0) this.riser(t, sd * 16, out, 0.6);
+      if (hot) {
+        if (s % 2 === 0) this.pluck(t, ch[(s / 2) % 3] + 12, out, 0.4, 'sawtooth');
+        if (s === 0 || s === 6 || s === 10) this.kick(t, out, 1);
+        if (s === 4 || s === 12) this.snare(t, out, 0.7);
+        if (s === 0) this.brass(t, [ch[0] + 12, ch[2] + 12, ch[0] + 24], sd * 6, out, 0.8);
+        if (s === 0 && bar % 4 === 0) this.crash(t, out, 0.7);
+      }
+    },
+  },
+
+  // Aurael, the Fallen — "Requiem for the Fallen": the hymn's melody dragged into D Phrygian, fast and heavy.
+  // Pounding drums, gritty bass, organ-brass stabs on the flat second and a doom choir. Paradise Lost: double
+  // kicks, crashes and the hymn screamed on a saw lead.
+  fallen: {
+    bpm: 146, vol: BOSS_VOL,
+    step(_ctx, out, n, t, sd) {
+      const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
+      const roots = [38, 39, 38, 36, 34, 39, 37, 38];
+      const root = roots[bar];
+      const ch = [root + 12, root + 15, root + 19];
+      if (s === 0 && bar % 4 === 0) { this.impact(t, out, 1.2); this.crash(t, out, 0.8); }
+      if (s === 0 || s === 3 || s === 8 || s === 10) { this.kick(t, out, 1.1); if (s === 0) this.tom(t, root, out, 0.9); }
+      if (s === 4 || s === 12) { this.snare(t, out, 1.1); this.clang(t, out, 0.2); }
+      if (bar % 2 === 1 && s >= 12) this.tom(t, root + 12 - (s - 12) * 2, out, 0.8);
+      if (s % 2 === 0) this.bass(t, root - 12 + (s % 8 === 6 ? 1 : 0), sd * 2, out, 0.95, true);
+      if (s === 0) this.brass(t, [root + 12, root + 13, root + 19], sd * 6, out, 1);
+      if (s === 10 && bar % 2 === 0) this.brass(t, [root + 13, root + 25], sd * 3, out, 0.8);
+      if (s === 0 && bar % 2 === 0) this.choir(t, ch, sd * 32, out, 1.3);
+      // the hymn, twisted
+      const mel = [74, 75, 77, 75, 74, 72, 70, 74];
+      if (s === 2 || s === 6 || s === 10) this.bell(t, mel[(bar + s) % 8] + (s === 6 ? 12 : 0), out, 0.35);
+      if (s % 2 === 1) this.tick(t, out, false, 0.5);
+      if (bar === 7 && s === 0) this.riser(t, sd * 16, out, 1);
+      if (hot) {
+        if (s % 2 === 1) this.kick(t, out, 0.7);
+        if (s === 8) this.crash(t, out, 0.5);
+        if (s % 2 === 0) this.lead(t, [74, 76, 78, 76, 74, 75, 77, 75][s / 2] + (bar % 2 ? -1 : 0), sd * 1.8, out, 0.3, 'sawtooth');
         if (s % 4 === 0) this.hat(t, out, 1.2, true);
       }
     },

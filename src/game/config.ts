@@ -173,9 +173,9 @@ export const DROPS = {
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
 export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 6.5, speed: 22, range: 22, size: 0.7, wake: 0.45 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'aegis' | 'drake' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre' | 'mirth';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'aegis' | 'drake' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre' | 'mirth' | 'aurael';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
-export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith' | 'pyre' | 'mirth';
+export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith' | 'pyre' | 'mirth' | 'aurael';
 
 export interface MonsterDef {
   name: string;
@@ -225,6 +225,8 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   wraith: { name: 'Lantern Wraith', speed: 2.2, dmg: 8, hp: 1800, exp: 250, gauge: 0, skill: 'Soul Flame / Phantom Glide / Snuff the Light / Wisp Swarm / Grasping Dead / Soul Chain / Lantern Sweep / Soul Harvest / Last Light', radius: 1.2, color: '#9fc4d8', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้ถือตะเกียงดวงสุดท้าย ที่ดับแสงของทุกชีวิต' },
   // Stage 7 boss — can't be hurt at all: its 4 HP are 4 games, and you win a game to break one (see MIRTH, mirth.ts)
   mirth: { name: 'Mirthmaker', speed: 0, dmg: 10, hp: 4, exp: 350, gauge: 0, skill: 'House Rules / Floor Dance / Shell Game / Hot Potato / All In', radius: 1.1, color: '#5a2a6e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ราชาแห่งเกม ผู้ไม่เคยแพ้ใครสักเกม' },
+  // Stage 8 boss, the end of the first chapter — two forms, one bar shown (see AURAEL, aurael.ts). HP is per form.
+  aurael: { name: 'Aurael', title: 'Aurael, the Last Seraph', speed: 1.6, dmg: 11, hp: 2400, exp: 450, gauge: 0, skill: 'Judgment Lances / Halo Rings / Feather Volley / Cross of Heaven / Absolution / Choir of Heaven · Fallen: Fallen Dive / Inverted Judgment / Broken Halo / Black Feather Storm / Mark of Sin / Paradise Lost', radius: 1.3, color: '#f4e6c0', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'แสงสุดท้ายแห่งสวรรค์' },
   // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
   soul: { name: 'Lost Soul', speed: 0, dmg: 0, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.4, color: '#d0b8ff', attackRange: 0, windup: 0, cooldown: 0 },
   wisp: { name: 'Wisp', speed: 2.4, dmg: 4, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.3, color: '#bfe8ff', attackRange: 0, windup: 0, cooldown: 0 },
@@ -232,7 +234,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
 };
 
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */
-export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre', 'mirth'];
+export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre', 'mirth', 'aurael'];
 /** Boss Rush fights these (a fixed list, so adding a boss to the roster doesn't change Rush scores until it's added here). */
 export const RUSH_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre'];
 
@@ -446,6 +448,58 @@ export const PYRE = {
   // usual Rain of Ruin it stays on the field while meteors keep falling: `count` every `every` s, `aimed` of them on you
   inferno: { every: 1.6, count: 2, aimed: 1 },
   bloodlust: { hpFrac: 0.3, aura: 2.2, speedMult: 1.25, breathSpread: 0.52, breathDelay: 0.75 }, // breathDelay: warning time before the second jet (was 0.45)
+};
+
+/**
+ * Aurael (stage 8), the end of chapter 1. Form 1 "the Last Seraph" fights with light, keeps its distance and fills
+ * the field with patterns; at 0 HP it fakes a death ("SERAPH SLAIN"), falls, and comes back at full HP as
+ * "the Fallen": hunts you in the dark (vision capped), dives from the sky, tears the ground. Each form has its own
+ * Bloodlust at `hpFrac`: Choir of Heaven (two mirror images cast with it) and Paradise Lost (the field collapses once,
+ * then it chains light and dark skills). DMG = ATK × mult.
+ */
+export const AURAEL = {
+  bloodlust: { hpFrac: 0.3 },
+  /** Form 1 keeps between keepMin and keepMax tiles from you, circling. */
+  keepMin: 5.5, keepMax: 8.5,
+  /** Basic, form 1: a fan of light orbs. */
+  bolt: { every: 2.2, count: 3, spread: 0.32, speed: 8, mult: 0.6, radius: 0.32, range: 16 },
+  /** Lances of light fall one after another on where you are (some on where you're heading). */
+  lances: { first: 2.5, cooldown: 7, count: 6, countBloodlust: 8, gap: 0.28, warn: 0.85, r: 1.15, mult: 0.9, leadChance: 0.4, mirror: 2 },
+  /** Rings of light expand from it, each with gaps you have to run through. */
+  rings: { first: 6, cooldown: 9.5, windup: 0.8, count: 3, countBloodlust: 4, every: 0.75, speed: 5.2, width: 0.5, gaps: 2, gapW: 2.4, max: 18, mult: 0.9 },
+  /** A fan of feathers that stick in the ground, then each bursts into a + of light. */
+  feathers: { first: 4, cooldown: 8, windup: 0.6, count: 7, countBloodlust: 10, spread: 1.25, speed: 13, minD: 3, maxD: 9, fuse: 1.0, arm: 3.2, armW: 0.7, mult: 0.8, flyMult: 0.5, mirror: 3 },
+  /** Four (eight in Choir) beams turning around it; it holds still. */
+  cross: { first: 10, cooldown: 15, windup: 1.1, time: 4.2, arms: 4, armsBloodlust: 6, len: 15, width: 1.1, spin: 0.62, spinBloodlust: 0.5, mult: 0.7 },
+  /** Absolution: the whole field around it goes white; only the shade under the falling feathers is safe. */
+  absolution: { first: 16, cooldown: 24, charge: 3.0, blast: 0.45, r: 15, shades: 4, shadesBloodlust: 3, shadeR: 1.35, shadeRBloodlust: 1.15, minD: 3.5, maxD: 9, mult: 2.0 },
+  /** Choir of Heaven: two mirror images orbit it and cast with it. */
+  choir: { dist: 5, spin: 0.35 },
+  /** The fake death and the fall. */
+  fall: { slain: 1.4, crack: 1.2, crash: 0.1, rise: 1.6 },
+  // ---- form 2
+  speed2: 3.1, speedBloodlust: 1.2,
+  /** Vision is capped in form 2 (dim, not dark). */
+  light: 7.5, lightBloodlust: 6.5,
+  /** Basic, form 2: two talon swipes in front when close. */
+  talon: { reach: 2.3, halfAngle: 1.0, mult: 1.0, windup: 0.45, second: 0.3, recover: 0.4, cooldown: 1.4, triggerGap: 1.4 },
+  /** Leaps out of sight; its shadow hunts you, locks, and it crashes down (dark fire stays). */
+  dive: { first: 3, cooldown: 10, count: 3, countBloodlust: 4, rise: 0.5, hunt: 1.0, lock: 0.45, speed: 9, r: 2.6, mult: 1.4, pitR: 1.7, pitLife: 5, gap: 0.25 },
+  /** Dark fire: burns `mult` × ATK every `tick` s while you stand in it. */
+  pit: { tick: 0.5, mult: 0.15, max: 12 },
+  /** Three tears in the ground race toward you; spikes erupt along them. */
+  judgment: { first: 6, cooldown: 8, windup: 0.5, lines: 3, spread: 0.38, speed: 10, step: 0.85, len: 15, warn: 0.42, r: 0.75, turn: 0.9, mult: 0.9 },
+  /** Shards of its broken halo fly out and come back. */
+  halo: { first: 5, cooldown: 9, windup: 0.45, count: 3, spread: 0.55, speed: 14, decel: 13, r: 0.6, mult: 0.8, life: 3.5 },
+  /** Black feathers spiral out in two arms each way. */
+  storm: { first: 9, cooldown: 13, windup: 0.6, time: 2.4, every: 0.1, arms: 3, spin: 2.1, speed: 7, mult: 0.6, radius: 0.3, range: 15 },
+  /** A sigil on you; after `time` it drops where you stand and bursts after `warn`. */
+  sin: { first: 7, cooldown: 12, time: 3, warn: 0.65, r: 2.3, mult: 1.3 },
+  /** Paradise Lost (once, when form 2's Bloodlust starts): it rises (can't be hurt), the dark closes in to `minR`
+   * around it, holds, then opens again — standing in the dark burns; lances and spikes fall meanwhile. */
+  paradise: { rise: 1.2, close: 4.5, hold: 3.5, open: 1, startR: 16, minR: 5.5, tick: 0.5, mult: 0.3, lanceEvery: 0.45, spikeEvery: 1.1, stun: 2.5 },
+  /** After Paradise Lost: a light skill right after each dark one; cooldowns × cdMult. */
+  combo: { cdMult: 0.75 },
 };
 
 /**

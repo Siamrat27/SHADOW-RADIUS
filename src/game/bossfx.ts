@@ -37,7 +37,7 @@ export const PAL = {
 };
 export type PalName = keyof typeof PAL;
 /** Each boss's palette, for shared effects (aura, death). */
-export const BOSS_PAL: Record<string, PalName> = { juggernaut: 'steel', warden: 'void', reaper: 'soul', sol: 'holy', luna: 'ice', wraith: 'ice', pyre: 'fire', mirth: 'candy' };
+export const BOSS_PAL: Record<string, PalName> = { juggernaut: 'steel', warden: 'void', reaper: 'soul', sol: 'holy', luna: 'ice', wraith: 'ice', pyre: 'fire', mirth: 'candy', aurael: 'holy' };
 const tints = new Map<string, string[]>();
 /** A palette of one colour (projectile wakes keep the shot's own colour so it stays readable). */
 export function tint(color: string): string[] {
@@ -397,6 +397,7 @@ export function drawBossBar(ctx: CanvasRenderingContext2D, b: Monster, stage: nu
   const shake = b.flash > 0 ? rand(-1.5, 1.5) : 0;
   const x = cx - width / 2 + shake, y = top + 22, bh = 18;
   const name = (b.def.title ?? b.def.name).toUpperCase();
+  const holy = b.kind === 'aurael' && b.aurael?.phase === 1 && b.aurael.act !== 'fall'; // the Seraph's bar is gold
   // backing plate with spiked ends
   ctx.fillStyle = 'rgba(6,4,6,0.85)';
   ctx.beginPath();
@@ -407,16 +408,17 @@ export function drawBossBar(ctx: CanvasRenderingContext2D, b: Monster, stage: nu
   // name
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '17px "Black Ops One", Impact, system-ui, sans-serif';
-  ctx.shadowColor = hot ? '#ff2a2a' : '#c4223b'; ctx.shadowBlur = 12;
-  ctx.fillStyle = hot ? '#ff5a5a' : '#ffd9dd';
-  ctx.fillText(`☠ ${name} ☠`, cx + shake, top + 4);
+  ctx.shadowColor = holy ? '#ffd96a' : hot ? '#ff2a2a' : '#c4223b'; ctx.shadowBlur = 12;
+  ctx.fillStyle = holy ? '#fff2c8' : hot ? '#ff5a5a' : '#ffd9dd';
+  ctx.fillText(holy ? `✦ ${name} ✦` : `☠ ${name} ☠`, cx + shake, top + 4);
   ctx.shadowBlur = 0;
   // bar: background, damage trail, hp
   ctx.fillStyle = '#1a0508'; ctx.fillRect(x, y, width, bh);
   const f = Math.max(0, b.hp / b.maxHp), tf = Math.max(f, trail / b.maxHp);
   ctx.fillStyle = 'rgba(255,230,200,0.85)'; ctx.fillRect(x, y, width * tf, bh);
   const g = ctx.createLinearGradient(0, y, 0, y + bh);
-  g.addColorStop(0, hot ? '#ff4a3a' : '#e0304a'); g.addColorStop(0.5, hot ? '#c4120e' : '#9e1428'); g.addColorStop(1, hot ? '#6a0505' : '#4a0610');
+  if (holy) { g.addColorStop(0, hot ? '#fff0a0' : '#ffe9a8'); g.addColorStop(0.5, hot ? '#ffb02a' : '#e8b84a'); g.addColorStop(1, hot ? '#a05a10' : '#8a6420'); }
+  else { g.addColorStop(0, hot ? '#ff4a3a' : '#e0304a'); g.addColorStop(0.5, hot ? '#c4120e' : '#9e1428'); g.addColorStop(1, hot ? '#6a0505' : '#4a0610'); }
   ctx.fillStyle = g; ctx.fillRect(x, y, width * f, bh);
   if (hot) { // flickering flames along the bar
     for (let i = 0; i < 14; i++) {
@@ -436,5 +438,5 @@ export function drawBossBar(ctx: CanvasRenderingContext2D, b: Monster, stage: nu
   ctx.font = 'bold 12px system-ui, sans-serif'; ctx.fillStyle = '#fff';
   ctx.fillText(`${Math.max(0, Math.ceil(b.hp - 0.01)).toLocaleString()} / ${b.maxHp.toLocaleString()}`, cx + shake, y + bh / 2 + 1);
   ctx.font = '600 10px system-ui, sans-serif'; ctx.fillStyle = hot ? '#ff6b6b' : '#a99';
-  ctx.fillText(hot ? `STAGE ${stage} · ${b.kind === 'mirth' ? 'ALL IN' : b.kind === 'sol' ? 'SOLAR FLARE' : 'BLOODLUST'}` : `STAGE ${stage}`, cx + shake, y + bh + 6);
+  ctx.fillText(hot ? `STAGE ${stage} · ${b.kind === 'mirth' ? 'ALL IN' : b.kind === 'sol' ? 'SOLAR FLARE' : b.kind === 'aurael' ? (b.aurael?.phase === 2 ? 'PARADISE LOST' : 'CHOIR OF HEAVEN') : 'BLOODLUST'}` : `STAGE ${stage}`, cx + shake, y + bh + 6);
 }

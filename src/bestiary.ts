@@ -3,7 +3,8 @@
 import { drawBoss } from './game/boss';
 import { BOSS_ROSTER, BossKind, MONSTERS, MonsterKind, UNLOCKS } from './game/config';
 import { createMonster, drawMonster } from './game/monster';
-import { isSeen } from './game/seen';
+import { isSeen, isSeenKey } from './game/seen';
+import { auraelOpeners } from './game/aurael';
 
 export interface Skill { name: string; desc: string; }
 export interface Entry {
@@ -16,6 +17,8 @@ export interface Entry {
   /** Where it is found, shown once met (e.g. "ตั้งแต่ Stage 4"). */
   where: string;
   skills: Skill[];
+  /** Skills only shown once `secretKey` has been seen (a hidden second form). */
+  secret?: Skill[]; secretKey?: string;
 }
 
 /** Kinds that unlock by play time within a stage rather than by stage. */
@@ -119,7 +122,30 @@ export const BOSSES: Entry[] = [
     { name: 'Hot Potato', desc: 'เกมโยนระเบิดกลับไปกลับมา' },
     { name: 'All In', desc: 'เดิมพันครั้งสุดท้าย' },
   ]),
+  mk('aurael', [
+    { name: 'Radiant Bolt', desc: 'ยิงลูกแสงเป็นพัด' },
+    { name: 'Judgment Lances', desc: 'หอกแสงตกจากฟ้าใส่จุดที่คุณยืนทีละเล่ม' },
+    { name: 'Halo Rings', desc: 'วงแหวนแสงขยายออกจากตัว วิ่งเข้าช่องว่างให้ทัน' },
+    { name: 'Feather Volley', desc: 'ขนนกปักพื้นแล้วระเบิดเป็นแสงรูปกากบาท' },
+    { name: 'Cross of Heaven', desc: 'ลำแสงหมุนรอบตัว' },
+    { name: 'Absolution', desc: 'แสงกลืนทั้งสนาม หลบเข้าเงาขนนกให้ทัน' },
+    { name: 'Choir of Heaven', desc: 'เงาสะท้อนสองร่างมาร่ายเวทพร้อมกันเมื่อใกล้ตาย' },
+  ], {
+    secretKey: 'aurael:fallen',
+    secret: [
+      { name: 'ร่างที่ตกสวรรค์', desc: 'ฟื้นคืนเต็มหลอดหลังแสร้งตาย และฉากจะมืดลง' },
+      { name: 'Fallen Dive', desc: 'โจนขึ้นฟ้า เงาไล่ตามคุณแล้วดิ่งลงมา ทิ้งไฟดำไว้' },
+      { name: 'Inverted Judgment', desc: 'พื้นแตกเป็นแนวไล่ตามคุณ หนามมืดผุดขึ้นตามแนว' },
+      { name: 'Broken Halo', desc: 'ขว้างเศษวงแหวนที่แตก แล้วมันจะบินกลับ' },
+      { name: 'Black Feather Storm', desc: 'พายุขนนกดำหมุนเป็นเกลียวสองทาง' },
+      { name: 'Mark of Sin', desc: 'ประทับตราบนตัวคุณ แล้วระเบิดตรงจุดที่คุณยืน' },
+      { name: 'Paradise Lost', desc: 'ความมืดบีบสนามเข้ามา รอดให้ได้ แล้วมันจะใช้แสงสลับความมืดไม่หยุด' },
+    ],
+  }),
 ];
+
+/** The skills an entry shows right now (secret ones once revealed). */
+export const entrySkills = (e: Entry) => (e.secret && e.secretKey && isSeenKey(e.secretKey) ? [...e.skills, ...e.secret] : e.skills);
 
 export const entrySeen = (e: Entry) => isSeen(e.kind) || !!e.also?.some(isSeen);
 
@@ -128,7 +154,7 @@ export const entrySeen = (e: Entry) => isSeen(e.kind) || !!e.also?.some(isSeen);
 function drawPortrait(ctx: CanvasRenderingContext2D, e: Entry, w: number, h: number, silhouette: boolean, scratch: HTMLCanvasElement) {
   const boss = !!MONSTERS[e.kind].boss;
   const r = MONSTERS[e.kind].radius;
-  const view = e.kind === 'sol' ? 7.5 : boss ? r * 4.6 : r * 4.2;
+  const view = e.kind === 'sol' ? 7.5 : e.kind === 'aurael' ? r * 7.4 : boss ? r * 4.6 : r * 4.2;
   const S = w / view;
   scratch.width = w; scratch.height = h;
   const g = scratch.getContext('2d')!;
@@ -158,8 +184,9 @@ function portraitMonsters(e: Entry) {
       sol.faceX = 0.6; sol.faceY = 0.8; luna.faceX = -0.6; luna.faceY = 0.8;
       list = [luna, sol];
     } else {
-      const m = createMonster(1, e.kind, 0, 0);
+      const m = createMonster(1, e.kind, 0, e.kind === 'aurael' ? 0.35 : 0);
       m.faceX = 0.6; m.faceY = 0.8;
+      if (e.kind === 'aurael') auraelOpeners(m);
       list = [m];
     }
     cache.set(e.kind, list);

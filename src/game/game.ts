@@ -3,6 +3,7 @@
 import { drawSoul, drawWisp, drawWraithGlow } from './wraith';
 import { drawPyreAir, drawPyreGround } from './pyre';
 import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
+import { auraelStatus, drawAuraelAir, drawAuraelGround, startFall } from './aurael';
 import { audio } from '../audio';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawLightFx, drawScreenFx, fxFlash, fxRing, fxV, tint, updateFx } from './bossfx';
@@ -14,7 +15,7 @@ import { EventHost, MapEvents, PickKind, shrineChoices } from './events';
 import { ClassKit, SKILL_LABEL, SkillHost } from './skills';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  MONSTER_EXP, BOSS, CASUAL, CLASSES, ClassId, classStats, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
+  MONSTER_EXP, AURAEL, BOSS, CASUAL, CLASSES, ClassId, classStats, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, shieldBlocks, silence, updateMonster } from './monster';
@@ -826,6 +827,7 @@ export class Game implements EventHost, SkillHost {
 
   private kill(m: Monster) {
     if (m.kind === 'sol' && startSupernova(this, m)) return; // the twins' death throes come first
+    if (m.kind === 'aurael' && startFall(this, m)) return; // the Seraph only pretends to die
     silence(m);
     // a burning monster sets the ones next to it alight
     if (m.burnT > 0 && this.p.burn > 0) {
@@ -1095,6 +1097,7 @@ export class Game implements EventHost, SkillHost {
     drawGroundFx(ctx, this.fx);
     for (const m of this.monsters) if (m.kind === 'pyre') drawPyreGround(ctx, m);
     for (const m of this.monsters) if (m.kind === 'mirth') drawMirthGround(ctx, m);
+    for (const m of this.monsters) if (m.kind === 'aurael') drawAuraelGround(ctx, m);
     this.drawPerkGround();
     this.events.drawGround(ctx);
 
@@ -1258,6 +1261,7 @@ export class Game implements EventHost, SkillHost {
     this.kit.draw(ctx);
     for (const m of this.monsters) if (m.kind === 'pyre') drawPyreAir(ctx, m);
     for (const m of this.monsters) if (m.kind === 'mirth') drawMirthAir(ctx, m);
+    for (const m of this.monsters) if (m.kind === 'aurael') drawAuraelAir(ctx, m);
     if (frozen) { // shrinking ring = time left before monsters move again
       ctx.strokeStyle = 'rgba(140,200,255,0.8)'; ctx.lineWidth = 0.07;
       ctx.beginPath(); ctx.arc(p.x, p.y, 0.6 + 1.4 * (this.freeze / LEVELUP_GRACE), 0, 7); ctx.stroke();
@@ -1550,7 +1554,7 @@ export class Game implements EventHost, SkillHost {
     if (this.boss) {
       const b = this.boss;
       // phase marks on the bar: Bloodlust threshold (+ Eclipse thresholds for the twins)
-      const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : b.kind === 'wraith' ? WRAITH.bloodlust.hpFrac : b.kind === 'pyre' ? PYRE.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
+      const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : b.kind === 'wraith' ? WRAITH.bloodlust.hpFrac : b.kind === 'pyre' ? PYRE.bloodlust.hpFrac : b.kind === 'aurael' ? AURAEL.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
       if (b.kind === 'sol') marks.push(...TWINS.eclipse.at.filter((f) => f > marks[0])); // no eclipse once Solar Flare starts
       if (b.kind === 'mirth') marks.splice(0, 1, 0.25, 0.5, 0.75); // one notch per card
       drawBossBar(ctx, b, this.stage, this.bossTrail, w / 2, gy, gw, marks);
@@ -1560,6 +1564,7 @@ export class Game implements EventHost, SkillHost {
         : b.state === 'core' ? { text: `TOTAL ECLIPSE · ${Math.max(0, b.coreLeft)} · ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / b.coreMax, color: '#7dffb0' }
         : b.kind === 'pyre' && b.hidden ? { text: 'RAIN OF RUIN', f: 1, color: '#ff7a2a' }
         : b.kind === 'mirth' ? mirthStatus(b)
+        : b.kind === 'aurael' ? auraelStatus(b)
         : b.vuln > 0 ? { text: 'ECLIPSE BROKEN', f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
         : b.kind === 'sol' && b.nova ? { text: `SUPERNOVA · SURVIVE ${Math.max(0, b.nova.t).toFixed(1)}s`, f: b.nova.t / (TWINS.supernova.gather + TWINS.supernova.time), color: '#fff3c0' }
         : b.kind === 'sol' && b.ward ? { text: `TWIN WARD · SHOOT ${b.ward === 1 ? 'LUNA' : 'SOL'}`, f: b.wardT / b.wardMax, color: '#8ff4ff' }

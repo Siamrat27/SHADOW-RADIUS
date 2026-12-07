@@ -1,4 +1,4 @@
-import { BOSSES, Entry, REGULAR, animatePortraits, entrySeen } from './bestiary';
+import { BOSSES, Entry, REGULAR, animatePortraits, entrySeen, entrySkills } from './bestiary';
 import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
@@ -158,7 +158,7 @@ function bestiary(tab: 'regular' | 'boss' | 'card' | 'event' = 'regular') {
             ${bar('EXP', 'exp', e.exp, max.exp)}
           </div>
         </div>
-        <ul class="skills">${e.skills.map((s) => `<li><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></li>`).join('')}</ul>
+        <ul class="skills">${entrySkills(e).map((s) => `<li><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></li>`).join('')}</ul>
       </div>`;
   };
   show(`
@@ -489,6 +489,7 @@ const PRESETS: Record<string, DevStats> = (() => {
   const out: Record<string, DevStats> = { 'เริ่มเกม': base };
   BOSS_RUSH.presets.forEach((p, i) => { out[`ก่อน ${MONSTERS[RUSH_ROSTER[i]].title ?? MONSTERS[RUSH_ROSTER[i]].name}`] = { ...base, ...p }; });
   out['ก่อน Mirthmaker'] = { ...base, maxHp: 40, dmg: 8, fireRate: 6, speed: 4.4, multishot: 3, pierce: 3, vision: 12, dashCooldown: 0.9, bulletSpeed: 20, bulletRange: 19, crit: 0.1, burn: 1, frost: 1 };
+  out['ก่อน Aurael'] = { ...base, maxHp: 44, dmg: 9, fireRate: 6.5, speed: 4.6, multishot: 3, pierce: 3, vision: 12, dashCooldown: 0.85, bulletSpeed: 21, bulletRange: 19, crit: 0.12, burn: 1, frost: 1 };
   return out;
 })();
 

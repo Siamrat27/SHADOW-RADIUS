@@ -13,6 +13,10 @@ function load(): Set<string> {
 
 export function isSeen(kind: MonsterKind): boolean { return load().has(kind); }
 
+/** Other things met, by key (e.g. a boss's hidden form). */
+export function isSeenKey(key: string): boolean { return load().has(key); }
+export function markSeenKey(key: string) { markSeen(key as MonsterKind); }
+
 export function markSeen(kind: MonsterKind) {
   const s = load();
   if (s.has(kind)) return;
