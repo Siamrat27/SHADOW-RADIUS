@@ -28,6 +28,8 @@ export interface PyreState {
   jets: { ang: number; t: number }[];
   pillars: { x: number; y: number; r: number; t: number }[];
   sinkX: number; sinkY: number; finalDone: boolean;
+  /** Inferno: time until the next meteors fall. */
+  infernoCd: number;
 }
 
 const EMBER = ['#ff7a1a', '#ffb02e', '#ff4a10', '#ffd96a'];
@@ -35,7 +37,7 @@ const EMBER = ['#ff7a1a', '#ffb02e', '#ff4a10', '#ffd96a'];
 export function pyreOpeners(m: Monster) {
   const P = PYRE;
   m.beamCd = P.breath.first; m.novaCd = P.rain.first; m.slamCd = P.eruption.first; m.atkCd = 1;
-  m.pyre = { act: '', t: 0, step: 0, side: 1, orbCd: 1.5, burnT: 0, fires: [], meteors: [], orbs: [], jets: [], pillars: [], sinkX: m.x, sinkY: m.y, finalDone: false };
+  m.pyre = { act: '', t: 0, step: 0, side: 1, orbCd: 1.5, burnT: 0, fires: [], meteors: [], orbs: [], jets: [], pillars: [], sinkX: m.x, sinkY: m.y, finalDone: false, infernoCd: 1 };
 }
 
 function addFire(m: Monster, x: number, y: number, r: number, life: number) {
@@ -88,6 +90,14 @@ export function updatePyre(w: World, m: Monster, dt: number) {
     return false;
   });
 
+  // Inferno: meteors keep falling while it fights on the field
+  if (m.enraged && st.act !== 'sink' && st.act !== 'rain' && (st.infernoCd -= dt) <= 0) {
+    const I = P.inferno; st.infernoCd = I.every;
+    for (let i = 0; i < I.count; i++) {
+      const z = pickSize();
+      st.meteors.push({ x: 0, y: 0, r: z.r, mult: z.mult, warn: z.warn, t: z.warn, delay: i * 0.25, aimed: i < I.aimed, final: false, active: false });
+    }
+  }
   updateMeteors(w, m, dt, atk);
 
   // ---- what it's doing
@@ -96,9 +106,9 @@ export function updatePyre(w: World, m: Monster, dt: number) {
   switch (st.act) {
     case '': {
       m.faceX = nx; m.faceY = ny;
-      if (m.novaCd <= 0) {
+      if (m.novaCd <= 0 && !m.enraged) {
         st.act = 'sink'; st.t = P.rain.sink; st.sinkX = m.x; st.sinkY = m.y;
-        w.banner = { text: 'RAIN OF RUIN', sub: 'ฟ้าถล่มเป็นเพลิง!', color: '#ff7a2a', life: 2.2 };
+        w.banner = { text: 'RAIN OF RUIN', sub: '', color: '#ff7a2a', life: 2.2 };
         audio.sfx('roar');
       } else if (m.beamCd <= 0 && dist < P.breath.length + def.radius + 2) {
         st.act = 'breath'; st.t = P.breath.windup; st.step = m.enraged ? 2 : 1;
@@ -195,10 +205,8 @@ export function updatePyre(w: World, m: Monster, dt: number) {
       const R = P.rain, n = m.enraged ? R.countBloodlust : R.count;
       const aimed = new Set<number>();
       while (aimed.size < Math.max(1, Math.round(n * R.aimedFrac))) aimed.add(Math.floor(Math.random() * n));
-      const total = R.sizes.reduce((s, z) => s + z.weight, 0);
       for (let i = 0; i < n; i++) {
-        let k = Math.random() * total, z = R.sizes[0];
-        for (const s of R.sizes) { if ((k -= s.weight) <= 0) { z = s; break; } }
+        const z = pickSize();
         st.meteors.push({ x: 0, y: 0, r: z.r, mult: z.mult, warn: z.warn, t: z.warn, delay: (i / n) * R.span + rand(0, (R.span / n) * 0.8), aimed: aimed.has(i), final: false, active: false });
       }
       fxRing(w.fx, m.x, m.y, 5, '#ff4a10', 0.6, 0.35);
@@ -223,6 +231,14 @@ export function updatePyre(w: World, m: Monster, dt: number) {
       break;
     }
   }
+}
+
+/** A meteor size, by weight. */
+function pickSize() {
+  const S = PYRE.rain.sizes;
+  let k = Math.random() * S.reduce((s, z) => s + z.weight, 0);
+  for (const s of S) { if ((k -= s.weight) <= 0) return s; }
+  return S[0];
 }
 
 /** Hellfire Breath fires along `ang`: hit check now, flame jet for a moment, the whole line keeps burning. */

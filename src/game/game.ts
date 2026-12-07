@@ -895,7 +895,7 @@ export class Game implements World {
       // shield panel under the bar: Reaper's Veil / Eclipse core
       const shield = b.veiled ? { text: 'VEILED · ยิงโดนเพื่อเปิดเผยตัว', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
         : b.state === 'core' ? { text: `ECLIPSE · ยิงโดนแกนอีก ${Math.max(0, b.coreLeft)} ครั้ง · ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / b.coreMax, color: '#7dffb0' }
-        : b.kind === 'pyre' && b.hidden ? { text: 'RAIN OF RUIN · มันหายไปใต้พื้น… ระวังลูกสุดท้าย!', f: 1, color: '#ff7a2a' }
+        : b.kind === 'pyre' && b.hidden ? { text: 'RAIN OF RUIN', f: 1, color: '#ff7a2a' }
         : b.vuln > 0 ? { text: `BROKEN · รับดาเมจ +${Math.round((TWINS.eclipse.vulnMult - 1) * 100)}%`, f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
         : null;
       if (shield) {

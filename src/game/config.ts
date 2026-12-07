@@ -258,21 +258,23 @@ export const PYRE = {
   // basic, at range: a lobbed fireball that bursts where it lands (marked) into a small fire
   orb: { every: 2.4, minDist: 4.5, range: 13, flight: 1.0, radius: 1.2, mult: 0.8, fireR: 1.1, fireLife: 3 },
   // Skill 1: a 3-wide, `length`-long jet of flame in front; the line burns for fire.life s
-  breath: { first: 5, cooldown: 9, windup: 0.8, lock: 0.3, length: 9, width: 3, mult: 1.2, jet: 0.4, fireR: 1.5, gap: 0.6 },
+  breath: { first: 5, cooldown: 9, windup: 0.8, lock: 0.3, length: 12, width: 3, mult: 1.2, jet: 0.4, fireR: 1.5, gap: 0.6 },
   // Skill 2: sinks into the ground (shaking the screen), meteors of random size rain down for `span` s
   // (`aimedFrac` of them land on you), then it crashes down on you as the last, biggest meteor
   rain: {
-    first: 12, cooldown: 24, cooldownBloodlust: 16, sink: 0.9, count: 11, countBloodlust: 15, span: 4.2, aimedFrac: 0.35, area: 8,
+    first: 12, cooldown: 24, cooldownBloodlust: 16, sink: 0.9, count: 17, countBloodlust: 17, span: 4.2, aimedFrac: 0.35, area: 8,
     sizes: [
-      { r: 1.0, mult: 0.8, warn: 0.9, weight: 0.5 },
-      { r: 1.8, mult: 1.2, warn: 1.2, weight: 0.35 },
-      { r: 2.8, mult: 1.8, warn: 1.6, weight: 0.15 },
+      { r: 1.0, mult: 0.8, warn: 0.72, weight: 0.5 },
+      { r: 1.8, mult: 1.2, warn: 0.96, weight: 0.35 },
+      { r: 2.8, mult: 1.8, warn: 1.28, weight: 0.15 },
     ],
-    final: { r: 3.2, mult: 2.0, warn: 1.8, delay: 0.6 },
+    final: { r: 3.2, mult: 2.0, warn: 1.26, delay: 0.42 },
   },
   // Eruption: stomps; every burning patch (and a ring at its feet) bursts into a pillar of fire
   eruption: { first: 9, cooldown: 11, windup: 0.9, pillar: 0.7, mult: 0.9, minFires: 3, ring: 3.5, ringCount: 8, ringR: 1.1 },
-  // Bloodlust "Inferno": body ablaze (standing next to it burns), double breath, faster rain, longer fires
+  // Bloodlust "Inferno": body ablaze (standing next to it burns), double breath, longer fires, and instead of the
+  // usual Rain of Ruin it stays on the field while meteors keep falling: `count` every `every` s, `aimed` of them on you
+  inferno: { every: 1.6, count: 2, aimed: 1 },
   bloodlust: { hpFrac: 0.3, aura: 2.2, speedMult: 1.25, breathSpread: 0.52, breathDelay: 0.45 },
 };
 
