@@ -9,7 +9,7 @@ import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawLightFx, d
 import { markCardPicked, markEventSeen, markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, dotFrac, rollCards } from './card';
-import { EVENTS, PERKS } from './config';
+import { DRAKE, EVENTS, PERKS } from './config';
 import { EventHost, MapEvents, PickKind, shrineChoices } from './events';
 import { ClassKit, SKILL_LABEL, SkillHost } from './skills';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
@@ -19,7 +19,7 @@ import {
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, shieldBlocks, silence, updateMonster } from './monster';
 import { Bullet, Player, createPlayer, critChance, damagePlayer, drawPlayer, shotDmg, updatePlayer } from './player';
-import { Acid, Banner, FloatText, Particle, Point, Summon, clamp, rand } from './world';
+import { Acid, Banner, Flame, FloatText, Particle, Point, Summon, clamp, rand } from './world';
 
 export interface GameStats {
   /** Run ended from the pause menu instead of by dying. */
@@ -68,6 +68,7 @@ export class Game implements EventHost, SkillHost {
   p: Player = createPlayer();
   monsters: Monster[] = [];
   acids: Acid[] = [];
+  flames: Flame[] = [];
   /** Items on the ground. */
   private drops: { x: number; y: number; kind: DropKind; t: number }[] = [];
   particles: Particle[] = [];
@@ -253,7 +254,7 @@ export class Game implements EventHost, SkillHost {
     this.events.clear();
     this.kit.clear();
     this.drops = [];
-    this.fires = []; this.ice = []; this.flares = []; this.booms = [];
+    this.fires = []; this.ice = []; this.flares = []; this.booms = []; this.flames = [];
     this.decoy = null;
     this.particles = this.particles.filter((q) => q.life < 0.3);
     this.texts = [];
@@ -319,6 +320,38 @@ export class Game implements EventHost, SkillHost {
     if (this.god) p.hp = p.maxHp;
     this.addText(p.x + rand(-0.3, 0.3), p.y - 0.6, '-' + dmg, '#ff9a3c');
     for (let i = 0; i < 4; i++) this.particles.push({ x: p.x + rand(-0.25, 0.25), y: p.y + rand(-0.2, 0.2), vx: rand(-0.4, 0.4), vy: rand(-2.2, -1), life: 0.4, max: 0.4, color: i % 2 ? '#ff7a2a' : '#ffd23c', size: 0.1 });
+  }
+
+  ignitePlayer(dmg: number) {
+    if (this.state !== 'running' || this.decoyGuard) return;
+    const p = this.p;
+    if (p.dashT > 0 || p.shieldT > 0) return;
+    if (p.igniteT <= 0) { p.igniteCd = DRAKE.ignite.every; p.igniteDmg = 0; this.addText(p.x, p.y - 1, 'IGNITED', '#ff8a3c'); }
+    p.igniteT = DRAKE.ignite.time;
+    p.igniteDmg = Math.max(p.igniteDmg, dmg);
+  }
+
+  /** Ember Drake fire on the ground (fades) and the Ignite it gives. */
+  private updateFlames(dt: number) {
+    const p = this.p, I = DRAKE.ignite;
+    for (const f of this.flames) {
+      f.t -= dt;
+      if (Math.hypot(p.x - f.x, p.y - f.y) < DRAKE.fireR + PLAYER_BASE.radius * 0.4) this.ignitePlayer(f.dmg);
+      if (Math.random() < 0.12) fxV(this.fx, 'glow', f.x + rand(-0.35, 0.35), f.y + rand(-0.3, 0.3), { vz: rand(0.8, 1.6), life: 0.45, size: rand(0.2, 0.32), drag: 3 });
+    }
+    this.flames = this.flames.filter((f) => f.t > 0);
+    if (p.igniteT > 0) {
+      p.igniteT -= dt; p.igniteCd -= dt;
+      if (p.igniteCd <= 0) {
+        p.igniteCd += I.every;
+        const before = p.hp, d = Math.max(0.1, Math.round(this.dmgTaken(p.igniteDmg) * 10) / 10);
+        p.hp -= d;
+        if (this.dev) this.devDmgTaken += before - p.hp;
+        if (this.god) p.hp = p.maxHp;
+        this.addText(p.x + rand(-0.3, 0.3), p.y - 0.6, '-' + d, '#ff8a3c');
+      }
+      if (p.igniteT <= 0) p.igniteDmg = 0;
+    }
   }
 
   crushPlayer(dmg: number) {
@@ -447,7 +480,7 @@ export class Game implements EventHost, SkillHost {
         this.spawnTimer = S.interval(d) / (blood ? BM.spawn : 1);
         const maxAlive = Math.round(S.maxAlive(d) * (blood ? BM.alive : 1));
         const batch = S.batch(d);
-        for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(pickKind(this.elapsed, d, this.stage));
+        for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(pickKind(this.elapsed, d, this.stage, this.monsters));
       }
       if (!bossPhase && !this.rush && this.gauge >= gaugeNeed(this.stage)) startBossSummon(this);
       if (this.rush && this.rushBreak > 0 && (this.rushBreak -= dt) <= 0) {
@@ -495,6 +528,7 @@ export class Game implements EventHost, SkillHost {
         if (!m.hidden && (m.def.boss || Math.hypot(m.x - this.p.x, m.y - this.p.y) < this.p.vision)) markSeen(m.kind);
       }
       this.updateAcid(dt);
+      this.updateFlames(dt);
     }
     this.updateBullets(dt);
     this.updateDrops(dt);
@@ -1353,6 +1387,18 @@ export class Game implements EventHost, SkillHost {
       g.addColorStop(0, `rgba(255,210,90,${0.55 * a})`); g.addColorStop(0.5, `rgba(255,110,30,${0.4 * a})`); g.addColorStop(1, 'rgba(120,20,0,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, PERKS.scorch.r * fl, 0, 7); ctx.fill();
     }
+    for (const f of this.flames) { // Ember Drake fire: a flickering blaze that dies down to embers
+      const a = Math.min(1, f.t / 0.8) * Math.min(1, (f.max - f.t) * 8), fl = 0.85 + 0.15 * Math.sin(now / 70 + f.x * 7 + f.y * 3), R = DRAKE.fireR * fl;
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
+      g.addColorStop(0, `rgba(255,200,80,${0.6 * a})`); g.addColorStop(0.55, `rgba(240,80,20,${0.45 * a})`); g.addColorStop(1, 'rgba(90,10,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, R, 0, 7); ctx.fill();
+      // licking tongues of flame
+      ctx.fillStyle = `rgba(255,170,60,${0.7 * a})`;
+      for (let i = 0; i < 3; i++) {
+        const ox = Math.sin(f.x * 13 + i * 2.1) * R * 0.5, oy = Math.cos(f.y * 11 + i * 1.7) * R * 0.35, h = R * (0.5 + 0.25 * Math.sin(now / 60 + i * 2 + f.x));
+        ctx.beginPath(); ctx.moveTo(f.x + ox - 0.1, f.y + oy); ctx.quadraticCurveTo(f.x + ox - 0.05, f.y + oy - h * 0.6, f.x + ox, f.y + oy - h); ctx.quadraticCurveTo(f.x + ox + 0.05, f.y + oy - h * 0.6, f.x + ox + 0.1, f.y + oy); ctx.closePath(); ctx.fill();
+      }
+    }
     for (const f of this.flares) {
       if (f.t >= PERKS.flare.life) continue;
       const a = Math.min(1, f.t / 0.6);
@@ -1475,7 +1521,7 @@ export class Game implements EventHost, SkillHost {
       ctx.fillText(`${label} ${t.toFixed(1)}s`, bx + 8, pad + 71);
       bx += 80;
     }
-    for (const [t, max, label, color] of [[p.curseT, WRAITH.curse.time, '☠ CURSE', '#c58bff'], [p.rootT, WRAITH.hands.root, '✋ ROOT', '#8fd8ff']] as [number, number, string, string][]) {
+    for (const [t, max, label, color] of [[p.curseT, WRAITH.curse.time, '☠ CURSE', '#c58bff'], [p.rootT, WRAITH.hands.root, '✋ ROOT', '#8fd8ff'], [p.igniteT, DRAKE.ignite.time, '🔥 BURN', '#ff8a3c']] as [number, number, string, string][]) {
       if (t <= 0) continue;
       panel(ctx, bx, pad + 60, 104, 22);
       ctx.fillStyle = color; ctx.fillRect(bx + 4, pad + 78, 96 * Math.min(1, t / max), 2);

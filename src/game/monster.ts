@@ -2,10 +2,11 @@
 // The boss shares the Monster shape but its AI and drawing live in boss.ts.
 import { drawSoul, drawWisp } from './wraith';
 import { audio } from '../audio';
-import { ACID, AEGIS, THORN, WRAITH, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
+import { ACID, AEGIS, ALIVE_CAP, DRAKE, THORN, WRAITH, BOMBER, MAP_SIZE, MONSTERS, MonsterDef, MonsterKind, SPRINTER_DASH, UNLOCKS } from './config';
 import { PR, World, clamp, rand } from './world';
+import { fxV } from './bossfx';
 
-export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse' | 'fade' | 'gather' | 'core' | 'stun' | 'nova';
+export type MonsterState = 'chase' | 'windup' | 'telegraph' | 'dash' | 'recover' | 'slam' | 'fuse' | 'fade' | 'gather' | 'core' | 'stun' | 'nova' | 'breath';
 
 export interface Monster {
   id: number; kind: MonsterKind; def: MonsterDef;
@@ -68,11 +69,14 @@ export function createMonster(id: number, kind: MonsterKind, x: number, y: numbe
   };
 }
 
-/** Weighted pick of which regular monster to spawn at difficulty `d`. */
-export function pickKind(elapsed: number, d: number, stage: number): MonsterKind {
+/** Weighted pick of which regular monster to spawn at difficulty `d` (kinds at their ALIVE_CAP are skipped). */
+export function pickKind(elapsed: number, d: number, stage: number, alive?: Monster[]): MonsterKind {
   const w: [MonsterKind, number][] = [['zombie', 10]];
   for (const u of UNLOCKS) {
-    if (elapsed >= u.minTime && d >= u.minD && stage >= (u.minStage ?? 1)) w.push([u.kind, Math.min(u.max, u.base + u.grow * (d - u.minD))]);
+    if (elapsed < u.minTime || d < u.minD || stage < (u.minStage ?? 1)) continue;
+    const cap = ALIVE_CAP[u.kind];
+    if (cap !== undefined && alive && alive.reduce((n, m) => n + (m.kind === u.kind ? 1 : 0), 0) >= cap) continue;
+    w.push([u.kind, Math.min(u.max, u.base + u.grow * (d - u.minD))]);
   }
   let r = Math.random() * w.reduce((s, [, v]) => s + v, 0);
   for (const [k, v] of w) { if ((r -= v) <= 0) return k; }
@@ -119,6 +123,12 @@ export function updateMonster(w: World, m: Monster, dt: number) {
         turnShield(m, nx, ny, dt);
         if (dist <= def.attackRange + PR - 0.3 && m.atkCd <= 0) { m.state = 'windup'; m.t = def.windup; audio.sfx('warning', 0.3); }
         else if (dist > touch + 0.3) { m.x += nx * def.speed * dt; m.y += ny * def.speed * dt; }
+      } else if (m.kind === 'drake') {
+        // closes in fast, then rears up and breathes fire down a lane toward you
+        if (dist <= DRAKE.trigger && m.atkCd <= 0) {
+          m.state = 'windup'; m.t = def.windup; m.lockX = nx; m.lockY = ny;
+          if (dist < p.vision + 3) audio.sfx('warning', 0.2);
+        } else if (dist > DRAKE.keep) moveToward(def.speed);
       } else if (m.kind === 'thornback') {
         // keeps crawling toward you; within range it bristles and fires a thorn ring every 1.5 s
         if (dist <= def.attackRange && m.atkCd <= 0) { m.state = 'windup'; m.t = def.windup; }
@@ -137,6 +147,16 @@ export function updateMonster(w: World, m: Monster, dt: number) {
     }
     case 'windup': {
       m.t -= dt;
+      if (m.kind === 'drake') { // aims at you until the last moment, then the jet comes out
+        if (m.t > DRAKE.lockAt) { m.lockX = nx; m.lockY = ny; }
+        m.faceX = m.lockX; m.faceY = m.lockY;
+        if (Math.random() < 0.5) fxV(w.fx, 'ember', m.x + m.lockX * def.radius * 1.5 + rand(-0.15, 0.15), m.y + m.lockY * def.radius * 1.5 + rand(-0.15, 0.15), { vx: rand(-0.5, 0.5), vy: rand(-0.5, 0.5), vz: rand(1, 2), life: 0.4, size: 0.07 });
+        if (m.t <= 0) {
+          m.state = 'breath'; m.t = DRAKE.jet; m.dashHit = false; m.dashLen = DRAKE.fireStep * 0.5;
+          if (dist < p.vision + 3) audio.sfx('boom', 0.06);
+        }
+        break;
+      }
       if (m.kind === 'spitter') { m.faceX = nx; m.faceY = ny; }
       if (m.t <= 0) {
         m.state = 'chase'; m.atkCd = def.cooldown;
@@ -202,6 +222,28 @@ export function updateMonster(w: World, m: Monster, dt: number) {
         m.hp = 0; // removed without calling kill() → no EXP / gauge
         silence(m);
       }
+      break;
+    }
+    case 'breath': { // Ember Drake: the jet grows to full length, setting the ground alight as it goes
+      m.t -= dt;
+      const L = DRAKE.range * Math.min(1, 1 - m.t / DRAKE.jet);
+      const mx = m.x + m.lockX * def.radius, my = m.y + m.lockY * def.radius;
+      while (m.dashLen <= L) {
+        w.flames.push({ x: mx + m.lockX * m.dashLen + rand(-0.12, 0.12), y: my + m.lockY * m.dashLen + rand(-0.12, 0.12), t: DRAKE.fireLife, max: DRAKE.fireLife, dmg: m.dmg * DRAKE.ignite.mult });
+        m.dashLen += DRAKE.fireStep;
+      }
+      const ax = p.x - mx, ay = p.y - my, along = ax * m.lockX + ay * m.lockY, side = Math.abs(ax * m.lockY - ay * m.lockX);
+      if (!m.dashHit && along >= -PR && along <= L + PR && side <= DRAKE.halfWidth + PR) {
+        m.dashHit = true;
+        w.hurtPlayer(m.dmg, m.x, m.y, false);
+        w.ignitePlayer(m.dmg * DRAKE.ignite.mult);
+      }
+      for (let i = 0; i < 3; i++) {
+        const s0 = Math.random() * L, sp = rand(5, 9);
+        fxV(w.fx, 'glow', mx + m.lockX * s0 + rand(-0.15, 0.15), my + m.lockY * s0 + rand(-0.15, 0.15), { vx: m.lockX * sp + rand(-1, 1), vy: m.lockY * sp + rand(-1, 1), life: rand(0.2, 0.35), size: rand(0.35, 0.6), grow: 0.8, drag: 4 });
+      }
+      if (Math.random() < 0.4) fxV(w.fx, 'smoke', mx + m.lockX * L * Math.random(), my + m.lockY * L * Math.random(), { vz: 1, life: 0.9, size: 0.4, grow: 0.8 });
+      if (m.t <= 0) { m.state = 'chase'; m.atkCd = def.cooldown; }
       break;
     }
     case 'recover': {
@@ -298,7 +340,33 @@ export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.strokeStyle = `rgba(190,230,255,${0.4 + 0.5 * k})`; ctx.lineWidth = 0.06;
     ctx.beginPath(); ctx.arc(m.x, m.y, R, 0, 7); ctx.stroke();
   }
-  if (m.state === 'windup' && m.kind !== 'spitter' && m.kind !== 'thornback' && m.kind !== 'aegis') {
+  if (m.state === 'windup' && m.kind === 'drake') {
+    // the lane the fire will cover: brightens, and the edges go solid once the aim is locked
+    const k = 1 - m.t / def.windup, locked = m.t <= DRAKE.lockAt;
+    const ang = Math.atan2(m.lockY, m.lockX), L = DRAKE.range, hw = DRAKE.halfWidth;
+    ctx.save(); ctx.translate(m.x + m.lockX * r, m.y + m.lockY * r); ctx.rotate(ang);
+    ctx.fillStyle = `rgba(255,90,20,${0.08 + 0.14 * k})`; ctx.fillRect(0, -hw, L, hw * 2);
+    ctx.fillStyle = `rgba(255,150,40,${0.18 + 0.2 * k})`; ctx.fillRect(0, -hw, L * k, hw * 2);
+    ctx.strokeStyle = locked ? 'rgba(255,220,120,0.95)' : `rgba(255,120,40,${0.35 + 0.4 * k})`; ctx.lineWidth = locked ? 0.07 : 0.05;
+    if (!locked) ctx.setLineDash([0.3, 0.2]);
+    ctx.strokeRect(0, -hw, L, hw * 2); ctx.setLineDash([]);
+    ctx.restore();
+  }
+  if (m.state === 'breath') {
+    // the jet: a cone of fire from the jaws, hot yellow core cooling to red at the tip
+    const L = DRAKE.range * Math.min(1, 1 - m.t / DRAKE.jet), hw = DRAKE.halfWidth, ang = Math.atan2(m.lockY, m.lockX);
+    const fl = 0.9 + 0.1 * Math.sin(performance.now() / 40);
+    ctx.save(); ctx.translate(m.x + m.lockX * r, m.y + m.lockY * r); ctx.rotate(ang);
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createLinearGradient(0, 0, L, 0);
+    g.addColorStop(0, 'rgba(255,230,150,0.75)'); g.addColorStop(0.35, 'rgba(255,150,40,0.6)'); g.addColorStop(1, 'rgba(200,40,10,0.15)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(0, -0.18); ctx.quadraticCurveTo(L * 0.5, -hw * 1.25 * fl, L, -hw * fl); ctx.lineTo(L + 0.3, 0); ctx.lineTo(L, hw * fl); ctx.quadraticCurveTo(L * 0.5, hw * 1.25 * fl, 0, 0.18); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,220,120,0.5)';
+    ctx.beginPath(); ctx.moveTo(0, -0.08); ctx.quadraticCurveTo(L * 0.4, -hw * 0.45, L * 0.85, 0); ctx.quadraticCurveTo(L * 0.4, hw * 0.45, 0, 0.08); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  if (m.state === 'windup' && m.kind !== 'spitter' && m.kind !== 'thornback' && m.kind !== 'aegis' && m.kind !== 'drake') {
     const k = 1 - m.t / def.windup;
     const a = Math.atan2(m.lockY, m.lockX);
     ctx.fillStyle = `rgba(255,40,40,${0.15 + 0.35 * k})`;
@@ -528,6 +596,65 @@ export function drawMonster(ctx: CanvasRenderingContext2D, m: Monster) {
     dot(hp, r * 0.3, flash ? '#fff' : '#3d4a26');
     ctx.strokeStyle = outline; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.arc(hp[0], hp[1], r * 0.3, 0, 7); ctx.stroke();
     eyes(r * 0.95, r * 0.12, r * 0.06, angry ? '#ff3030' : '#e8ff6a');
+  } else if (m.kind === 'drake') {
+    const k = m.state === 'windup' ? 1 - m.t / def.windup : m.state === 'breath' ? 1 : 0;
+    const dark = flash ? '#fff' : shade(def.color, -45), belly = flash ? '#fff' : '#e0a060';
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // tail: a long tapering S that swishes behind it, ending in a spade
+    const sw = Math.sin(m.wobble * 1.5) * r * 0.45;
+    const t0 = P(-r * 0.6, 0), t1 = P(-r * 1.3, sw), t2 = P(-r * 2.0, -sw * 0.6);
+    for (const [wd, col] of [[r * 0.42, dark], [r * 0.26, color]] as [number, string][]) {
+      ctx.strokeStyle = col; ctx.lineWidth = wd;
+      ctx.beginPath(); ctx.moveTo(...t0); ctx.quadraticCurveTo(...t1, ...t2); ctx.stroke();
+    }
+    ctx.fillStyle = dark;
+    ctx.beginPath(); ctx.moveTo(...t2); ctx.lineTo(...P(-r * 2.3, -sw * 0.6 + r * 0.22)); ctx.lineTo(...P(-r * 2.45, -sw * 0.6)); ctx.lineTo(...P(-r * 2.3, -sw * 0.6 - r * 0.22)); ctx.closePath(); ctx.fill();
+    // wings: bat-like membranes that beat (spread wide while breathing)
+    const flap = Math.sin(m.wobble * 2.2) * 0.25 + 0.35 * k;
+    for (const sd of [-1, 1]) {
+      const sh = P(r * 0.1, r * 0.45 * sd), elbow = P(-r * 0.2, r * (1.35 + flap) * sd), tip = P(-r * 1.0, r * (1.75 + flap * 1.2) * sd);
+      const f1 = P(-r * 1.05, r * (1.05 + flap * 0.6) * sd), f2 = P(-r * 0.75, r * 0.65 * sd);
+      ctx.fillStyle = flash ? '#fff' : 'rgba(110,30,22,0.88)';
+      ctx.beginPath(); ctx.moveTo(...sh); ctx.lineTo(...elbow); ctx.lineTo(...tip);
+      ctx.quadraticCurveTo(...P(-r * 0.95, r * (1.3 + flap) * sd), ...f1); ctx.quadraticCurveTo(...P(-r * 0.75, r * 0.85 * sd), ...f2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = dark; ctx.lineWidth = 0.05;
+      ctx.beginPath(); ctx.moveTo(...sh); ctx.lineTo(...elbow); ctx.lineTo(...tip); ctx.stroke();
+      ctx.lineWidth = 0.025; ctx.beginPath(); ctx.moveTo(...elbow); ctx.lineTo(...f1); ctx.moveTo(...elbow); ctx.lineTo(...f2); ctx.stroke();
+      dot(elbow, 0.05, flash ? '#fff' : '#e8d8c0'); // claw on the wing joint
+    }
+    // scaled body
+    const g = ctx.createRadialGradient(bx - r * 0.2, y - r * 0.3, r * 0.1, bx, y, r * 0.95);
+    g.addColorStop(0, flash ? '#fff' : shade(def.color, 40)); g.addColorStop(1, color);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(bx, y, r * 0.9, r * 0.62, ang, 0, 7); ctx.fill();
+    ctx.strokeStyle = outline; ctx.lineWidth = 0.04; ctx.stroke();
+    // back ridge spikes
+    ctx.fillStyle = flash ? '#fff' : '#3a120c';
+    for (let i = 0; i < 4; i++) {
+      const f = r * (0.45 - i * 0.32), b0 = P(f + r * 0.1, 0), b1 = P(f - r * 0.1, 0), tp = P(f - r * 0.05, r * 0.02);
+      ctx.beginPath(); ctx.moveTo(b0[0] + px * 0.06, b0[1] + py * 0.06); ctx.lineTo(tp[0] - px * 0.2, tp[1] - py * 0.2); ctx.lineTo(b1[0] - px * 0.06, b1[1] - py * 0.06); ctx.fill();
+    }
+    // inner glow showing through the chest as the fire builds
+    if (k > 0) { ctx.globalAlpha = 0.3 + 0.45 * k; dot(P(r * 0.2, 0), r * (0.25 + 0.2 * k), '#ffb040'); ctx.globalAlpha = 1; }
+    // neck + horned head
+    ctx.strokeStyle = color; ctx.lineWidth = r * 0.42;
+    ctx.beginPath(); ctx.moveTo(...P(r * 0.5, 0)); ctx.lineTo(...P(r * 1.0, 0)); ctx.stroke();
+    const hd = P(r * 1.15, 0);
+    ctx.fillStyle = flash ? '#fff' : shade(def.color, 15);
+    ctx.beginPath(); ctx.ellipse(hd[0], hd[1], r * 0.42, r * 0.3, ang, 0, 7); ctx.fill();
+    ctx.strokeStyle = outline; ctx.lineWidth = 0.035; ctx.stroke();
+    ctx.fillStyle = belly; // snout
+    ctx.beginPath(); ctx.ellipse(...P(r * 1.45, 0), r * 0.2, r * 0.17, ang, 0, 7); ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : '#efe2c8'; // horns sweeping back
+    for (const sd of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(...P(r * 1.05, r * 0.16 * sd)); ctx.quadraticCurveTo(...P(r * 0.75, r * 0.45 * sd), ...P(r * 0.55, r * 0.42 * sd)); ctx.lineTo(...P(r * 0.95, r * 0.24 * sd)); ctx.closePath(); ctx.fill();
+    }
+    // jaws glow hotter until the jet comes out
+    const mo = P(r * 1.62, 0);
+    ctx.globalAlpha = 0.35 + 0.5 * k; dot(mo, r * (0.12 + 0.22 * k), '#ff7a1a'); ctx.globalAlpha = 1;
+    dot(mo, r * (0.05 + 0.1 * k), '#ffd27a');
+    // nostril smoke while it idles
+    if (k === 0 && Math.sin(now * 2 + m.id) > 0.97) { ctx.globalAlpha = 0.4; dot(P(r * 1.75, 0), 0.08, '#555'); ctx.globalAlpha = 1; }
+    eyes(r * 1.2, r * 0.16, r * 0.065, angry ? '#ff3030' : '#ffcc40');
   } else if (m.kind === 'aegis') {
     const k = m.state === 'windup' ? 1 - m.t / def.windup : 0;
     const A = AEGIS.arc, R = AEGIS.shieldR;

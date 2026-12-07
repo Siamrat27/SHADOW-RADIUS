@@ -173,7 +173,7 @@ export const DROPS = {
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
 export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 6.5, speed: 22, range: 22, size: 0.7, wake: 0.45 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'aegis' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre' | 'mirth';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'aegis' | 'drake' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre' | 'mirth';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
 export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith' | 'pyre' | 'mirth';
 
@@ -208,6 +208,8 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   thornback: { name: 'Thornback', speed: 0.35, dmg: 2, hp: 30, exp: 6, gauge: 5, skill: 'Thorn Burst', radius: 0.62, color: '#5a6b3a', attackRange: 10, windup: 0.4, cooldown: 1.1 },
   // Carries a stone shield that blocks bullets from the front (see AEGIS); slams the ground around itself. From stage 7.
   aegis: { name: 'Aegis Husk', speed: 0.8, dmg: 3, hp: 26, exp: 8, gauge: 5, skill: 'Shield Wall / Shield Slam', radius: 0.58, color: '#5d6b78', attackRange: 2.2, windup: 0.8, cooldown: 5 },
+  // Fast and tough; breathes a 7-tile jet of fire that leaves the ground burning (see DRAKE). From stage 5.
+  drake: { name: 'Ember Drake', speed: 3, dmg: 6, hp: 70, exp: 12, gauge: 6, skill: 'Flame Breath', radius: 0.7, color: '#a8402a', attackRange: 7, windup: 0.9, cooldown: 4.5 },
   // Rushes next to you, then explodes after a 2 s fuse (2-tile radius). Self-destruct gives no EXP.
   bomber: { name: 'Bomber', speed: 10, dmg: 10, hp: 1, exp: 4, gauge: 3, skill: 'Self-Destruct', radius: 0.34, color: '#e0632a', attackRange: 2, windup: 2, cooldown: 0 },
   // Stage 1 boss — Body Size 3x3 (radius 1.5)
@@ -362,10 +364,23 @@ export const SPAWN = {
   batch: (d: number) => 1 + Math.floor(d / 2),
   lateFrom: 4,
   late: {
-    interval: (d: number) => Math.max(0.5, 2.8 / (1 + 0.35 * d)),
-    maxAlive: (d: number) => Math.min(65, 12 + 4.5 * d),
+    interval: (d: number) => Math.max(0.6, 2.8 / (1 + 0.3 * d)),
+    maxAlive: (d: number) => Math.min(48, 11 + 3.4 * d),
     batch: (d: number) => 1 + Math.floor(d / 3),
   },
+};
+
+/**
+ * Ember Drake's Flame Breath: when you are within `trigger` tiles it rears up (windup, aim locks for the last
+ * `lockAt` s), then a jet of fire shoots `range` tiles ahead over `jet` s (hits for its ATK + Ignite).
+ * The jet leaves fire patches (radius `fireR`, every `fireStep` tiles) burning for `fireLife` s.
+ * Ignite: touching the jet or a patch burns you for `ignite.mult` × ATK every `ignite.every` s for `ignite.time` s
+ * (touching fire again refreshes the time). Dash and the item shield keep you from catching fire.
+ */
+export const DRAKE = {
+  trigger: 6.5, keep: 3.5, lockAt: 0.3, range: 7, halfWidth: 0.55, jet: 0.4, recover: 0.5,
+  fireR: 0.62, fireStep: 0.8, fireLife: 3,
+  ignite: { mult: 0.2, every: 2, time: 10 },
 };
 
 /** Sprinter skill: telegraphs (delay) before dashing so the player can react. */
@@ -487,12 +502,19 @@ export const DIFFICULTY = { timeDiv: 60, distDiv: 40, perStage: 0.6 };
  */
 export const UNLOCKS: { kind: MonsterKind; minTime: number; minD: number; minStage?: number; base: number; grow: number; max: number }[] = [
   { kind: 'sprinter', minTime: 45, minD: 1.0, base: 0.6, grow: 0.8, max: 3.5 },
-  { kind: 'spitter', minTime: 75, minD: 1.5, base: 0.6, grow: 0.8, max: 3.5 },
-  { kind: 'brute', minTime: 110, minD: 2.0, base: 0.4, grow: 0.6, max: 2.5 },
-  { kind: 'bomber', minTime: 0, minD: 0, minStage: 3, base: 0.8, grow: 0.3, max: 2 },
-  { kind: 'thornback', minTime: 0, minD: 0, minStage: 4, base: 0.6, grow: 0.25, max: 1.6 },
-  { kind: 'aegis', minTime: 0, minD: 0, minStage: 7, base: 0.7, grow: 0.25, max: 1.8 },
+  { kind: 'spitter', minTime: 75, minD: 1.5, base: 0.6, grow: 0.8, max: 3 },
+  { kind: 'brute', minTime: 110, minD: 2.0, base: 0.4, grow: 0.6, max: 2.2 },
+  { kind: 'bomber', minTime: 0, minD: 0, minStage: 3, base: 0.8, grow: 0.3, max: 1.8 },
+  { kind: 'thornback', minTime: 0, minD: 0, minStage: 4, base: 0.5, grow: 0.15, max: 1 },
+  { kind: 'drake', minTime: 0, minD: 0, minStage: 5, base: 0.4, grow: 0.1, max: 0.8 },
+  { kind: 'aegis', minTime: 0, minD: 0, minStage: 7, base: 0.6, grow: 0.2, max: 1.4 },
 ];
+
+/**
+ * Most of each tough kind alive at once (regular spawns only): a kind at its cap is re-rolled as a zombie
+ * or a sprinter, so heavy hitters stay spread out instead of arriving in packs.
+ */
+export const ALIVE_CAP: Partial<Record<MonsterKind, number>> = { brute: 5, spitter: 8, bomber: 4, thornback: 2, drake: 2, aegis: 3 };
 
 /**
  * Aegis Husk's shield: an arc `shieldR` tiles out, `arc` rad either side of where it faces. It turns toward

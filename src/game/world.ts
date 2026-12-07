@@ -14,11 +14,15 @@ export interface FloatText { x: number; y: number; text: string; color: string; 
 export interface Banner { text: string; sub: string; color: string; life: number; }
 export interface Summon { x: number; y: number; t: number; }
 export interface Point { x: number; y: number; }
+/** Ground set alight by an Ember Drake's breath: touching it ignites the player (`dmg` per Ignite tick). */
+export interface Flame { x: number; y: number; t: number; max: number; dmg: number; }
 
 export interface World {
   p: Player;
   monsters: Monster[];
   acids: Acid[];
+  /** Ember Drake fire on the ground. */
+  flames: Flame[];
   particles: Particle[];
   stage: number;
   /** Nightmare mode: tougher monsters, no healing. */
@@ -39,6 +43,8 @@ export interface World {
   hurtPlayer(dmg: number, fromX: number, fromY: number, knockback: boolean): boolean;
   /** Pyre Tyrant ground fire: small damage that ignores (and doesn't give) invulnerability frames. Dash and the item shield avoid it. */
   burnPlayer(dmg: number): void;
+  /** Ignite (Ember Drake): burns `dmg` every few s for a while; touching fire again refreshes it. Dash and the item shield avoid it. */
+  ignitePlayer(dmg: number): void;
   /** Unavoidable hit (ignores dash / i-frames) that can't take the player below 1 HP. */
   crushPlayer(dmg: number): void;
   spawn(kind: MonsterKind, at?: Point): Monster | null;

@@ -16,6 +16,8 @@ export interface Player extends PlayerStats {
   shieldT: number; hasteT: number;
   /** Lantern Wraith: Curse (mirrored movement, no Dash / Rail) and Grasping Dead root, seconds left. */
   curseT: number; rootT: number;
+  /** Ember Drake Ignite: time left, time to the next tick, damage per tick. */
+  igniteT: number; igniteCd: number; igniteDmg: number;
   kbT: number; kbVx: number; kbVy: number;
   aimX: number; aimY: number; /** Cursor distance from the player, tiles. */ aimDist: number;
   // ---- card effects' running state
@@ -64,7 +66,7 @@ export function createPlayer(cls: ClassId = 'gunner'): Player {
     crit: 0, poison: 0, burn: 0, frost: 0, chain: 0, ...PERK_ZERO,
     heat: 0, shotN: 0, dashStock: 1, dashCdMax: 1, dashX0: 0, dashY0: 0, dashHits: new Set(), barrierStock: 0, barrierCd: 0, windStage: 0,
     leechN: 0, flareCd: 3, searCd: 0, orbitAng: 0, droneCd: 1, droneX: START.x, droneY: START.y, famCd: 1, famAng: 0,
-    iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, curseT: 0, rootT: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
+    iframes: 0, fireCd: 0, dashCd: 0, skillCd: 0, shieldT: 0, hasteT: 0, curseT: 0, rootT: 0, igniteT: 0, igniteCd: 0, igniteDmg: 0, dashT: 0, dashVx: 0, dashVy: 0, kbT: 0, kbVx: 0, kbVy: 0,
     aimX: 1, aimY: 0, aimDist: 5,
     frenzyT: 0, overT: 0, sightT: 0, expMult: 1, railMult: 1,
     cls, caps: classStats(cls, STAT_CAPS), skillMax: CLASSES[cls].skill.cooldown, stillT: 0,
@@ -289,6 +291,18 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, p: Player) {
     const a = Math.min(1, (p.stillT - CLASSES.gunner.steady.still) * 4), t = performance.now() / 400;
     ctx.strokeStyle = `rgba(255,220,120,${0.55 * a})`; ctx.lineWidth = 0.04;
     for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(p.x, p.y, PR + 0.28, t + i * Math.PI / 2, t + i * Math.PI / 2 + 0.9); ctx.stroke(); }
+  }
+  // Ignite: flames licking up off the player
+  if (p.igniteT > 0) {
+    const t = performance.now() / 1000;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 5; i++) {
+      const ph = (t * 1.6 + i / 5) % 1, ox = Math.sin(i * 2.3 + t * 3) * PR * 0.7;
+      ctx.globalAlpha = (1 - ph) * 0.7;
+      ctx.fillStyle = ph < 0.4 ? '#ffc24a' : '#ff6a1a';
+      ctx.beginPath(); ctx.arc(p.x + ox, p.y - ph * 0.7, 0.11 * (1 - ph * 0.6), 0, 7); ctx.fill();
+    }
+    ctx.restore();
   }
   // Curse: violet runes circling the player; Root: ghostly hands gripping the feet
   if (p.curseT > 0) {
