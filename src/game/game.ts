@@ -6,7 +6,7 @@ import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth
 import { audio } from '../audio';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawScreenFx, fxFlash, fxRing, updateFx } from './bossfx';
-import { markSeen } from './seen';
+import { markCardPicked, markSeen } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, dotFrac, rollCards } from './card';
 import { PERKS } from './config';
@@ -177,6 +177,7 @@ export class Game implements World {
     if (!c) return;
     c.apply(this.p, (n) => { this.p.hp = Math.min(this.p.maxHp, this.p.hp + n); });
     this.taken[c.id] = (this.taken[c.id] ?? 0) + (c.rarity === 'rare' ? 2 : 1);
+    if (!this.dev) markCardPicked(c.id);
     this.addText(this.p.x, this.p.y - 0.8, c.name, c.rarity === 'legendary' ? '#ffd23c' : c.rarity === 'rare' ? '#bfe6ff' : '#9ef');
     this.pendingLevels--;
     if (this.pendingLevels > 0) this.openLevelUp();

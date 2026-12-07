@@ -232,6 +232,9 @@ function evo(id: Num & string, name: string, recipe: string, desc: string, ready
 /** The perk cards' names by stat key (for the dev menu). */
 export const PERK_NAMES = Object.fromEntries(Object.keys(PERK_ZERO).map((k) => [k, DEFS.find((d) => d.id === k.toLowerCase())?.name ?? k])) as Record<keyof typeof PERK_ZERO, string>;
 
+/** Every card, for the card list in Game Info (text at one step; evolutions include their recipe). */
+export const CARD_INFO: { id: string; name: string; kind: CardKind; desc: string }[] = DEFS.map((d) => ({ id: d.id, name: d.name, kind: d.kind, desc: d.text(1) }));
+
 /** Every card id → its kind (for the art). */
 export const CARD_KIND: Record<string, CardKind> = Object.fromEntries(DEFS.map((d) => [d.id, d.kind]));
 const isEvo = (d: CardDef) => d.kind === 'legendary' && d.id !== 'secondwind';

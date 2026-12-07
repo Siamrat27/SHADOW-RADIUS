@@ -6,7 +6,8 @@ import { Game, GameStats } from './game/game';
 import { BOSS, BOSS_ROSTER, CASUAL, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
-import { CARD_KIND, PERK_NAMES, STAT_CAPS } from './game/card';
+import { CARD_INFO, CARD_KIND, CardKind, PERK_NAMES, STAT_CAPS } from './game/card';
+import { isCardPicked } from './game/seen';
 import { KIND_THEME, cardArt } from './cardart';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -73,9 +74,31 @@ const CONTROLS = `
     <span><kbd>M</kbd> เสียง</span>
   </div>`;
 
-function bestiary(tab: 'regular' | 'boss' = 'regular') {
+/** The card list in Game Info: every card grouped by kind; ones never picked show as "?". */
+const CARD_ORDER: CardKind[] = ['offense', 'rail', 'fire', 'poison', 'frost', 'lightning', 'mobility', 'survival', 'vision', 'summon', 'legendary'];
+const KIND_TH: Record<CardKind, string> = {
+  offense: 'โจมตี', rail: 'Rail Cannon', fire: 'ไฟ', poison: 'พิษ', frost: 'น้ำแข็ง', lightning: 'สายฟ้า',
+  mobility: 'เคลื่อนที่', survival: 'เอาตัวรอด', vision: 'การมองเห็น', summon: 'ผู้ช่วย', legendary: 'การ์ดรวม & ตำนาน',
+};
+function cardCodex() {
+  return CARD_ORDER.map((kind) => {
+    const list = CARD_INFO.filter((c) => c.kind === kind);
+    if (!list.length) return '';
+    const t = KIND_THEME[kind], got = list.filter((c) => isCardPicked(c.id)).length;
+    return `
+      <section class="codex-kind" style="--c:${t.c};--c2:${t.c2};--dk:${t.dk}">
+        <h3><span class="tag">${t.label}</span>${KIND_TH[kind]} <small>${got}/${list.length}</small></h3>
+        <div class="codex-grid">${list.map((c) => isCardPicked(c.id) ? `
+          <div class="codex-card"><span class="art">${cardArt(c.id, kind)}</span><b>${esc(c.name)}</b><small>${esc(c.desc)}</small></div>` : `
+          <div class="codex-card unknown"><span class="art"><span class="q">?</span></span><b>???</b><small>ยังไม่เคยเลือกการ์ดใบนี้</small></div>`).join('')}
+        </div>
+      </section>`;
+  }).join('');
+}
+
+function bestiary(tab: 'regular' | 'boss' | 'card' = 'regular') {
   backdrop();
-  const list = tab === 'regular' ? REGULAR : BOSSES;
+  const list = tab === 'regular' ? REGULAR : tab === 'boss' ? BOSSES : [];
   const found = (l: Entry[]) => l.filter(entrySeen).length;
   // bars: square-root scale against the strongest in this tab, so small values still show
   const max = { hp: 0, atk: 0, speed: 0, exp: 0 };
@@ -113,18 +136,21 @@ function bestiary(tab: 'regular' | 'boss' = 'regular') {
   };
   show(`
     <div class="card bestiary-card">
-      <h2>☠ ข้อมูลมอนสเตอร์</h2>
+      <h2>📖 ข้อมูลเกม</h2>
       <div class="tabs">
         <button class="${tab === 'regular' ? 'sel' : ''}" data-tab="regular">มอนสเตอร์ทั่วไป <small>${found(REGULAR)}/${REGULAR.length}</small></button>
         <button class="${tab === 'boss' ? 'sel' : ''}" data-tab="boss">👑 บอส <small>${found(BOSSES)}/${BOSSES.length}</small></button>
+        <button class="${tab === 'card' ? 'sel' : ''}" data-tab="card">🃏 การ์ด <small>${CARD_INFO.filter((c) => isCardPicked(c.id)).length}/${CARD_INFO.length}</small></button>
       </div>
+      ${tab === 'card' ? `<div class="beasts codex">${cardCodex()}</div>
+      <p class="muted small">การ์ดที่เคยเลือกในเกมจะถูกบันทึกไว้ · Rare = ผล 2 ขั้นในใบเดียว · การ์ดรวมจะออกเมื่ออัปการ์ดตั้งต้นทั้งสองใบจนเต็ม</p>` : `
       <div class="beasts">${list.map(card).join('')}</div>
-      <p class="muted small">ค่าพลังพื้นฐานในโหมด Normal · บอสแข็งแกร่งขึ้นทุกครั้งที่วนรอบ</p>
+      <p class="muted small">ค่าพลังพื้นฐานในโหมด Normal · บอสแข็งแกร่งขึ้นทุกครั้งที่วนรอบ</p>`}
       <button data-act="back">← กลับ</button>
     </div>`);
-  ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => bestiary(b.dataset.tab as 'regular' | 'boss')));
+  ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => bestiary(b.dataset.tab as 'regular' | 'boss' | 'card')));
   $('[data-act=back]').addEventListener('click', () => menu());
-  animatePortraits(ui, list);
+  if (list.length) animatePortraits(ui, list);
 }
 
 function menu() {
@@ -159,7 +185,7 @@ function menu() {
       <button class="play" data-act="play" autofocus><span>▶</span> PLAY</button>
       ${who}
       ${account}
-      <button class="ghost wide" data-act="bestiary">☠ ข้อมูลมอนสเตอร์</button>
+      <button class="ghost wide" data-act="bestiary">📖 ข้อมูลเกม</button>
       ${CONTROLS}
     </div>`);
   ui.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => b.addEventListener('click', () => onMenu(b.dataset.act!)));

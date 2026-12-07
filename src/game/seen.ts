@@ -19,3 +19,23 @@ export function markSeen(kind: MonsterKind) {
   s.add(kind);
   localStorage.setItem(KEY, JSON.stringify([...s]));
 }
+
+// Which cards this player has ever picked (for the card list in Game Info). Stored on this device.
+const CARD_KEY = 'sr_cards';
+let cards: Set<string> | null = null;
+
+function loadCards(): Set<string> {
+  if (!cards) {
+    try { cards = new Set(JSON.parse(localStorage.getItem(CARD_KEY) ?? '[]')); } catch { cards = new Set(); }
+  }
+  return cards;
+}
+
+export function isCardPicked(id: string): boolean { return loadCards().has(id); }
+
+export function markCardPicked(id: string) {
+  const s = loadCards();
+  if (s.has(id)) return;
+  s.add(id);
+  localStorage.setItem(CARD_KEY, JSON.stringify([...s]));
+}
