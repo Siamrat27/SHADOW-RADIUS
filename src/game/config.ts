@@ -466,9 +466,9 @@ export const AURAEL = {
   /** Lances of light fall one after another on where you are (some on where you're heading). */
   lances: { first: 2.5, cooldown: 7, count: 6, countBloodlust: 8, gap: 0.28, warn: 0.85, r: 1.15, mult: 0.9, leadChance: 0.4, mirror: 2 },
   /** Rings of light expand from it, each with gaps you have to run through. */
-  rings: { first: 6, cooldown: 9.5, windup: 0.8, count: 3, countBloodlust: 4, every: 0.75, speed: 5.2, width: 0.5, gaps: 2, gapW: 3.0, drift: 0.3, aimJitter: 0.25, max: 18, mult: 0.9 },
-  /** A fan of feathers that stick in the ground, then each bursts into a + of light. */
-  feathers: { first: 4, cooldown: 8, windup: 0.6, count: 10, countBloodlust: 13, spread: 1.5, speed: 13, minD: 3, maxD: 10, fuse: 1.1, stagger: 0.05, arm: 3.9, armW: 0.85, size: 0.95, mult: 0.8, flyMult: 0.5, mirror: 3 },
+  rings: { first: 6, cooldown: 9.5, windup: 0.8, count: 3, countBloodlust: 4, every: 0.75, speed: 5.2, width: 0.5, gaps: 2, gapW: 3.0, drift: 0.42, driftMin: 0.18, aimJitter: 0.25, max: 18, mult: 0.9 },
+  /** A wide fan of feathers at you plus more scattered all over the field; each sticks in the ground, then bursts into a + or an x. */
+  feathers: { first: 4, cooldown: 8, windup: 0.6, count: 5, countBloodlust: 6, scatter: 9, scatterBloodlust: 12, scatterR: 14, scatterMin: 3, spread: 2.1, speed: 13, minD: 3, maxD: 10, fuse: 1.1, stagger: 0.05, arm: 3.9, armW: 0.85, size: 0.95, mult: 0.8, flyMult: 0.5, mirror: 3 },
   /** Heaven's Grasp: run too far from it and hands rise under you, hit you (can't be dodged) and drag you back. */
   grasp: { dist: 12.5, delay: 0.4, warn: 0.6, pullTo: 6.5, pullSpeed: 16, maxPull: 1.5, mult: 1.1, cooldown: 3 },
   /** Four (eight in Choir) beams turning around it; it holds still. */
@@ -492,7 +492,7 @@ export const AURAEL = {
   /** Three tears in the ground race toward you; spikes erupt along them. */
   judgment: { first: 6, cooldown: 8, windup: 0.5, lines: 3, spread: 0.38, speed: 10, step: 0.85, len: 15, warn: 0.42, r: 0.75, turn: 0.9, mult: 0.9 },
   /** Shards of its broken halo fly out and come back. */
-  halo: { first: 5, cooldown: 9, windup: 0.45, count: 3, spread: 0.55, speed: 14, decel: 13, r: 0.6, mult: 0.8, life: 3.5 },
+  halo: { first: 5, cooldown: 9, windup: 0.45, count: 3, spread: 0.55, speed: 24, decel: 12, backMax: 28, r: 0.6, mult: 0.8, life: 7 },
   /** Black feathers spiral out in two arms each way. */
   storm: { first: 9, cooldown: 13, windup: 0.6, time: 2.4, every: 0.1, arms: 3, spin: 2.1, speed: 7, mult: 0.6, radius: 0.3, range: 15 },
   /** A sigil on you; after `time` it drops where you stand and bursts after `warn`. */

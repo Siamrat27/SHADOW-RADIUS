@@ -228,7 +228,7 @@ function updateForm1(w: World, m: Monster, dt: number, atk: number, dist: number
       st.t -= dt;
       m.lockX = nx; m.lockY = ny; m.faceX = nx; m.faceY = ny;
       if (st.t > 0) break;
-      throwFeathers(w, m, m.x, m.y, Math.atan2(ny, nx), hot ? A.feathers.countBloodlust : A.feathers.count, A.feathers.spread, false);
+      throwFeathers(w, m, m.x, m.y, Math.atan2(ny, nx), hot ? A.feathers.countBloodlust : A.feathers.count, A.feathers.spread, false, hot ? A.feathers.scatterBloodlust : A.feathers.scatter);
       for (const mr of mirrors(m)) throwFeathers(w, m, mr.x, mr.y, Math.atan2(p.y - mr.y, p.x - mr.x), A.feathers.mirror, 0.7, true);
       st.cd.feathers = A.feathers.cooldown;
       st.act = 'recover'; st.t = 0.5;
@@ -310,12 +310,20 @@ function castLances(w: World, m: Monster, count: number) {
   audio.sfx('warning', 0.25);
 }
 
-function throwFeathers(w: World, m: Monster, x: number, y: number, ang: number, n: number, spread: number, diag: boolean) {
-  const st = m.aurael!, F = A.feathers;
-  for (let i = 0; i < n; i++) {
-    const a = ang + (n > 1 ? (i / (n - 1) - 0.5) * spread : 0) + rand(-0.04, 0.04);
-    const d = rand(F.minD, F.maxD);
-    const tx = clamp(x + Math.cos(a) * d, 1, MAP_SIZE - 1), ty = clamp(y + Math.sin(a) * d, 1, MAP_SIZE - 1);
+function throwFeathers(w: World, m: Monster, x: number, y: number, ang: number, n: number, spread: number, diag: boolean, scatter = 0) {
+  const st = m.aurael!, F = A.feathers, p = w.p;
+  for (let i = 0; i < n + scatter; i++) {
+    let tx: number, ty: number;
+    if (i < n) { // the fan at you
+      const a = ang + (n > 1 ? (i / (n - 1) - 0.5) * spread : 0) + rand(-0.04, 0.04);
+      const d = rand(F.minD, F.maxD);
+      tx = x + Math.cos(a) * d; ty = y + Math.sin(a) * d;
+    } else { // the rest rain all over the field around you
+      const a = Math.random() * Math.PI * 2, d = F.scatterMin + Math.sqrt(Math.random()) * (F.scatterR - F.scatterMin);
+      tx = p.x + Math.cos(a) * d; ty = p.y + Math.sin(a) * d;
+    }
+    tx = clamp(tx, 1, MAP_SIZE - 1); ty = clamp(ty, 1, MAP_SIZE - 1);
+    const a = Math.atan2(ty - y, tx - x);
     st.feathers.push({ x, y, tx, ty, vx: Math.cos(a) * F.speed, vy: Math.sin(a) * F.speed, stuck: false, fuse: F.fuse + i * F.stagger, hit: false, diag: (i % 2 === 1) !== diag, boom: 0 });
   }
   audio.sfx('slash', 0.15);
@@ -355,7 +363,7 @@ function updateRings(w: World, m: Monster, dt: number, atk: number) {
       gaps = [];
       for (let i = 0; i < R.gaps; i++) gaps.push(g0 + (i / R.gaps) * Math.PI * 2);
     } else {
-      const d = rand(-R.drift, R.drift);
+      const d = rand(R.driftMin, R.drift) * (Math.random() < 0.5 ? -1 : 1);
       gaps = st.ringGaps.map((g) => g + d);
     }
     st.ringGaps = gaps;
@@ -699,7 +707,7 @@ function castLight(w: World, m: Monster, l: Light) {
   const st = m.aurael!, p = w.p;
   if (l === 'lances') { castLances(w, m, A.lances.count); st.act = 'recover'; st.t = 0.4; }
   else if (l === 'rings') { st.ringLeft = 2; st.ringCd = 0.3; st.ringGaps = null; st.act = 'recover'; st.t = 0.6; audio.sfx('warning', 0.3); }
-  else { throwFeathers(w, m, m.x, m.y, Math.atan2(p.y - m.y, p.x - m.x), A.feathers.count, A.feathers.spread, false); st.act = 'recover'; st.t = 0.5; }
+  else { throwFeathers(w, m, m.x, m.y, Math.atan2(p.y - m.y, p.x - m.x), A.feathers.count, A.feathers.spread, false, A.feathers.scatter); st.act = 'recover'; st.t = 0.5; }
 }
 
 function leap(w: World, m: Monster) {
@@ -804,7 +812,7 @@ function updateDark(w: World, m: Monster, dt: number, atk: number) {
       if (nv <= 0.5) { s.back = true; s.hit = false; }
       else { s.vx *= nv / v; s.vy *= nv / v; }
     } else { // home back to it, faster and faster
-      const bx = m.x - s.x, by = m.y - s.y, bd = Math.hypot(bx, by) || 1, v = Math.min(H.speed * 1.2, Math.hypot(s.vx, s.vy) + H.decel * dt);
+      const bx = m.x - s.x, by = m.y - s.y, bd = Math.hypot(bx, by) || 1, v = Math.min(H.backMax, Math.hypot(s.vx, s.vy) + H.decel * 1.4 * dt);
       s.vx = (bx / bd) * v; s.vy = (by / bd) * v;
       if (bd < m.def.radius) return false;
     }
@@ -1339,6 +1347,14 @@ export function drawAuraelGlow(ctx: CanvasRenderingContext2D, m: Monster) {
   const hy = y - r * 0.82;
   ctx.fillStyle = hot ? '#ffd0d8' : '#ff4a6a';
   for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(x + s * r * 0.1, hy, r * 0.06, r * 0.03, s * 0.25, 0, 7); ctx.fill(); }
+  // Broken Halo shards fly far into the dark: keep them visible there
+  ctx.lineCap = 'round';
+  for (const s of st.shards) {
+    ctx.strokeStyle = 'rgba(255,60,100,0.55)'; ctx.lineWidth = 0.3;
+    ctx.beginPath(); ctx.arc(s.x, s.y, 0.45, s.spin, s.spin + Math.PI * 0.9); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,190,205,0.8)'; ctx.lineWidth = 0.08;
+    ctx.beginPath(); ctx.arc(s.x, s.y, 0.45, s.spin, s.spin + Math.PI * 0.9); ctx.stroke();
+  }
   ctx.restore();
 }
 

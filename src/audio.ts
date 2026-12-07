@@ -623,62 +623,87 @@ const TRACKS: Record<TrackName, { bpm: number; step: Step; vol?: number }> = {
     },
   },
 
-  // Aurael, the Last Seraph — "Hymn of the Last Light": a slow, radiant hymn in D Lydian (the raised fourth
-  // makes it shine). Organ-like pads and a choir, a bell melody, timpani on the downbeats. Choir of Heaven
-  // adds a driving string ostinato, brass and crashes.
+  // Aurael, the Last Seraph — "Hymn of the Last Light": a battle against a god, in radiant D Lydian (the raised
+  // fourth makes it shine). Taiko and timpani, a heroic 16th string ostinato, the hymn blared on brass in
+  // octaves with bells over it, a vast choir and organ. Choir of Heaven: a second choir an octave up,
+  // double kicks, crashes every bar and a bell cascade.
   seraph: {
-    bpm: 96, vol: BOSS_VOL,
+    bpm: 132, vol: BOSS_VOL,
     step(_ctx, out, n, t, sd) {
       const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
       const chords = [[50, 54, 57], [52, 56, 59], [50, 54, 57], [47, 50, 54], [43, 47, 50], [52, 56, 59], [45, 49, 52], [45, 49, 52]];
       const ch = chords[bar];
-      if (s === 0) { this.pad(t, ch.map((x) => x + 12), sd * 16, out, 0.8); this.bass(t, ch[0] - 12, sd * 16, out, 0.6); this.tom(t, ch[0] - 12, out, 0.9); }
-      if (s === 0 && bar % 2 === 0) this.choir(t, [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[0] + 24], sd * 32, out, 1.1);
-      if (s === 8) this.tom(t, ch[0] - 5, out, 0.5);
-      // the hymn, in bells
+      if (s === 0 && bar % 4 === 0) this.impact(t, out, 1.2);
+      if (s === 0 && (bar % 2 === 0 || hot)) this.crash(t, out, 0.7);
+      // taiko and timpani
+      const taiko: Record<number, number> = { 0: 1, 3: 0.6, 6: 0.85, 8: 1, 11: 0.6, 14: 0.8 };
+      if (taiko[s]) { this.tom(t, s % 8 === 0 ? ch[0] - 24 : ch[0] - 17, out, taiko[s]); this.kick(t, out, taiko[s] * 0.9); }
+      if (s === 4 || s === 12) this.snare(t, out, 0.9);
+      if (bar % 4 === 3 && s >= 8) this.tom(t, ch[0] - 12 + (s - 8) * 2, out, 0.45 + (s - 8) * 0.07); // timpani roll up
+      // heroic string ostinato
+      const ost = [0, 7, 12, 7, ch[1] - ch[0] + 12, 12, 7, 12];
+      this.pluck(t, ch[0] + 12 + ost[s % 8], out, s % 4 === 0 ? 0.6 : 0.38, 'sawtooth');
+      if (s % 2 === 0) this.bass(t, ch[0] - 12, sd * 1.8, out, 0.9);
+      // organ, horns and a vast choir
+      if (s === 0) { this.pad(t, ch.map((x) => x + 12), sd * 16, out, 0.7); this.brass(t, [ch[0] - 12, ch[0], ch[2]], sd * 14, out, 0.55); }
+      if (s === 0 && bar % 2 === 0) this.choir(t, [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[0] + 24, ch[1] + 24], sd * 32, out, 1.5);
+      // the hymn, on brass in octaves with bells above
       const mel = [[74, 0, 76, 78, 0, 0, 76, 0], [80, 0, 78, 76, 0, 0, 0, 0], [78, 0, 81, 0, 79, 0, 78, 76], [74, 0, 0, 0, 71, 0, 73, 0],
         [74, 0, 76, 78, 0, 0, 79, 0], [80, 0, 81, 80, 78, 0, 0, 0], [76, 0, 78, 76, 73, 0, 71, 0], [73, 0, 0, 0, 0, 0, 0, 0]][bar];
-      const note = s % 2 === 0 ? mel[s / 2] : 0;
-      if (note) { this.bell(t, note + 12, out, 0.8); this.bell(t, note, out, 0.35); }
-      if (s % 4 === 2) this.pluck(t, ch[(s / 4 | 0) % 3] + 24, out, 0.18, 'triangle');
-      if (bar === 7 && s === 0) this.riser(t, sd * 16, out, 0.6);
+      const i = s / 2, note = s % 2 === 0 ? mel[i] : 0;
+      if (note) {
+        let len = 1;
+        while (i + len < 8 && !mel[i + len]) len++;
+        this.brass(t, [note - 24, note - 12], sd * 2 * len - 0.02, out, 0.95);
+        this.bell(t, note + 12, out, 0.5);
+      }
+      if (bar === 7 && s === 0) this.riser(t, sd * 16, out, 1);
       if (hot) {
-        if (s % 2 === 0) this.pluck(t, ch[(s / 2) % 3] + 12, out, 0.4, 'sawtooth');
-        if (s === 0 || s === 6 || s === 10) this.kick(t, out, 1);
-        if (s === 4 || s === 12) this.snare(t, out, 0.7);
-        if (s === 0) this.brass(t, [ch[0] + 12, ch[2] + 12, ch[0] + 24], sd * 6, out, 0.8);
-        if (s === 0 && bar % 4 === 0) this.crash(t, out, 0.7);
+        if (s % 2 === 1) this.kick(t, out, 0.55);
+        this.hat(t, out, s % 2 ? 0.35 : 0.6, s % 4 === 2);
+        if (s === 0) this.choir(t, [ch[0] + 24, ch[1] + 24, ch[2] + 24], sd * 16, out, 1.2);
+        if (s === 8) this.brass(t, [ch[0] + 12, ch[2] + 12, ch[0] + 24], sd * 6, out, 0.7);
+        if (s % 4 === 1) this.bell(t, [ch[0], ch[1], ch[2], ch[1]][(s >> 2) % 4] + 36, out, 0.3);
       }
     },
   },
 
-  // Aurael, the Fallen — "Requiem for the Fallen": the hymn's melody dragged into D Phrygian, fast and heavy.
-  // Pounding drums, gritty bass, organ-brass stabs on the flat second and a doom choir. Paradise Lost: double
-  // kicks, crashes and the hymn screamed on a saw lead.
+  // Aurael, the Fallen — "Requiem for the Fallen": the god turned wrathful, in D Phrygian. Relentless war drums,
+  // a grinding 16th string ostinato on the flat second, a dissonant brass wall, a low chanting choir carrying the
+  // hymn twisted into minor, and tolling bells. Paradise Lost: double-time kicks, snare rolls, crashes every bar
+  // and the hymn screamed on a saw lead.
   fallen: {
-    bpm: 146, vol: BOSS_VOL,
+    bpm: 158, vol: BOSS_VOL,
     step(_ctx, out, n, t, sd) {
       const bar = Math.floor(n / 16) % 8, s = n % 16, hot = this.intense;
       const roots = [38, 39, 38, 36, 34, 39, 37, 38];
       const root = roots[bar];
-      const ch = [root + 12, root + 15, root + 19];
-      if (s === 0 && bar % 4 === 0) { this.impact(t, out, 1.2); this.crash(t, out, 0.8); }
-      if (s === 0 || s === 3 || s === 8 || s === 10) { this.kick(t, out, 1.1); if (s === 0) this.tom(t, root, out, 0.9); }
-      if (s === 4 || s === 12) { this.snare(t, out, 1.1); this.clang(t, out, 0.2); }
-      if (bar % 2 === 1 && s >= 12) this.tom(t, root + 12 - (s - 12) * 2, out, 0.8);
-      if (s % 2 === 0) this.bass(t, root - 12 + (s % 8 === 6 ? 1 : 0), sd * 2, out, 0.95, true);
-      if (s === 0) this.brass(t, [root + 12, root + 13, root + 19], sd * 6, out, 1);
-      if (s === 10 && bar % 2 === 0) this.brass(t, [root + 13, root + 25], sd * 3, out, 0.8);
-      if (s === 0 && bar % 2 === 0) this.choir(t, ch, sd * 32, out, 1.3);
-      // the hymn, twisted
-      const mel = [74, 75, 77, 75, 74, 72, 70, 74];
-      if (s === 2 || s === 6 || s === 10) this.bell(t, mel[(bar + s) % 8] + (s === 6 ? 12 : 0), out, 0.35);
-      if (s % 2 === 1) this.tick(t, out, false, 0.5);
-      if (bar === 7 && s === 0) this.riser(t, sd * 16, out, 1);
+      if (s === 0 && bar % 2 === 0) this.impact(t, out, 1.3);
+      if (s === 0 && (bar % 2 === 0 || hot)) this.crash(t, out, 0.8);
+      // war drums
+      if ([0, 2, 3, 6, 8, 10, 11, 14].includes(s)) { this.kick(t, out, s % 8 === 0 ? 1.2 : 0.8); if (s % 8 === 0) this.tom(t, root - 12, out, 1); }
+      if (s === 4 || s === 12) { this.snare(t, out, 1.2); this.tom(t, root, out, 0.6); this.clang(t, out, 0.25); }
+      if (bar % 2 === 1 && s >= 12) this.tom(t, root + 12 - (s - 12) * 3, out, 0.9);
+      // grinding string ostinato and bass
+      const ost = [0, 0, 1, 0, 3, 0, 1, 0, 7, 0, 1, 0, 5, 3, 1, 0];
+      this.pluck(t, root + 12 + ost[s], out, s % 4 === 0 ? 0.65 : 0.42, 'sawtooth');
+      if (s % 2 === 0) this.bass(t, root - 12 + (s % 8 === 6 ? 1 : 0), sd * 1.9, out, 1, true);
+      // brass wall on the flat second
+      if (s === 0) this.brass(t, [root, root + 7, root + 12, root + 13], sd * 6, out, 1.1);
+      if (s === 6 || s === 10) this.brass(t, [root + 1, root + 13], sd * 2.5, out, 0.85);
+      if (s === 14 && bar % 2 === 1) this.brass(t, [root + 13, root + 19, root + 25], sd * 2, out, 0.8);
+      // the hymn as a low chant, choir in octaves
+      const chant = [62, 63, 65, 63, 62, 60, 58, 62];
+      if (s === 0 || s === 8) { const c = chant[(bar * 2 + s / 8) % 8]; this.choir(t, [c - 12, c, c + 7], sd * 8, out, 1.4); }
+      if (s === 0 && bar % 2 === 0) this.choir(t, [root, root + 7], sd * 32, out, 1.1);
+      // tolling bells
+      if (s === 0) { this.bell(t, root + 24, out, 0.9); if (bar % 2 === 1) this.bell(t, root + 25, out, 0.6); }
+      if (bar === 7 && s === 0) this.riser(t, sd * 16, out, 1.2);
       if (hot) {
-        if (s % 2 === 1) this.kick(t, out, 0.7);
+        if (s % 2 === 1) this.kick(t, out, 0.75);
+        if (bar % 4 === 3 && s >= 8) this.snare(t, out, 0.4 + (s - 8) * 0.09);
         if (s === 8) this.crash(t, out, 0.5);
-        if (s % 2 === 0) this.lead(t, [74, 76, 78, 76, 74, 75, 77, 75][s / 2] + (bar % 2 ? -1 : 0), sd * 1.8, out, 0.3, 'sawtooth');
+        if (s % 2 === 0) this.lead(t, [74, 75, 77, 75, 74, 72, 70, 72][s / 2] + (bar % 2 ? 12 : 0), sd * 1.8, out, 0.32, 'sawtooth');
         if (s % 4 === 0) this.hat(t, out, 1.2, true);
       }
     },
