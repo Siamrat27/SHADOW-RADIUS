@@ -11,7 +11,7 @@ import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateB
 import { Card, dotFrac, rollCards } from './card';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  BOSS, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
+  BOSS, CASUAL, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
 import { Monster, createMonster, drawMonster, pickKind, separate, shieldBlocks, silence, updateMonster } from './monster';
@@ -67,6 +67,8 @@ export class Game implements World {
   stage = 1;
   gauge = 0;
   readonly nightmare: boolean;
+  /** Casual: the player takes a fraction of all damage. */
+  readonly casual: boolean;
   readonly rush: boolean;
   /** Boss Rush: seconds until the next boss (or until the win screen after the last one). */
   private rushBreak = 0;
@@ -100,6 +102,7 @@ export class Game implements World {
 
   constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks, readonly mode: GameMode = 'normal', readonly dev: DevOptions | null = null) {
     this.nightmare = mode === 'nightmare';
+    this.casual = mode === 'casual';
     this.rush = mode === 'bossrush';
     this.ctx = canvas.getContext('2d')!;
     this.input = new Input(canvas);
@@ -208,8 +211,14 @@ export class Game implements World {
     p.curseT = Math.max(p.curseT, t);
   }
 
+  /** Damage the player actually takes (Casual cuts it down). */
+  private dmgTaken(dmg: number) {
+    return this.casual ? Math.max(0.1, Math.round(dmg * CASUAL.dmgTaken * 10) / 10) : dmg;
+  }
+
   burnPlayer(dmg: number) {
     if (this.state !== 'running') return;
+    dmg = this.dmgTaken(dmg);
     const p = this.p;
     if (p.dashT > 0 || p.shieldT > 0) return;
     const before = p.hp;
@@ -222,6 +231,7 @@ export class Game implements World {
 
   crushPlayer(dmg: number) {
     if (this.state !== 'running') return;
+    dmg = this.dmgTaken(dmg);
     const p = this.p, before = p.hp;
     p.hp = Math.max(Math.min(1, p.hp), p.hp - dmg); // can't kill outright
     if (this.dev) this.devDmgTaken += before - p.hp;
@@ -236,7 +246,7 @@ export class Game implements World {
   hurtPlayer(dmg: number, fromX: number, fromY: number, knockback: boolean): boolean {
     if (this.state !== 'running' || this.freeze > 0) return false;
     const before = this.p.hp;
-    const hit = damagePlayer(this, dmg, fromX, fromY, knockback);
+    const hit = damagePlayer(this, this.dmgTaken(dmg), fromX, fromY, knockback);
     if (hit && this.dev) this.devDmgTaken += before - this.p.hp;
     if (this.god) this.p.hp = this.p.maxHp; // damage still shows and is counted, but you never die
     return hit;

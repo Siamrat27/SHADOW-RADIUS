@@ -183,7 +183,9 @@ export const TWINS = {
 };
 
 /** Game modes. Nightmare unlocks after clearing Stage 5 in Normal once (checked on the server). */
-export type GameMode = 'normal' | 'nightmare' | 'bossrush';
+export type GameMode = 'normal' | 'nightmare' | 'bossrush' | 'casual';
+/** Casual: everything like Normal, but the player takes only `dmgTaken` of all damage. No scores are saved. */
+export const CASUAL = { dmgTaken: 0.1 };
 
 /**
  * Boss Rush: the five bosses back to back, no regular monsters and no level-ups.

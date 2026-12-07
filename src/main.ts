@@ -3,7 +3,7 @@ import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
 import { Game, GameStats } from './game/game';
-import { BOSS, BOSS_ROSTER, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
+import { BOSS, BOSS_ROSTER, CASUAL, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 
@@ -241,6 +241,8 @@ function modeSelect() {
   show(`
     <div class="modes">
       <h2 class="modes-title">เลือกโหมด</h2>
+      <div class="mode-scroll">
+      <button class="mode-arrow prev" data-scroll="-1" aria-label="เลื่อนซ้าย">‹</button>
       <div class="mode-grid">
         <button class="mode-card normal" data-mode="normal">
           <div class="mode-art"><span class="mode-icon">🔦</span></div>
@@ -258,10 +260,38 @@ function modeSelect() {
         </button>
         ${nightmare}
         ${bossrush}
+        <button class="mode-card casual" data-mode="casual">
+          <div class="mode-art"><span class="mode-icon">🌙</span></div>
+          <div class="mode-body">
+            <span class="mode-name">CASUAL</span>
+            <span class="mode-sub">สบายๆ · เล่นชิลล์ ลองบอส ฝึกมือ</span>
+            <ul>
+              <li>ได้รับดาเมจจากทุกอย่างแค่ <b>${Math.round(CASUAL.dmgTaken * 100)}%</b></li>
+              <li>มอนสเตอร์ บอส และการ์ดเหมือน Normal</li>
+              <li><b>ไม่บันทึกคะแนน</b> · ไม่มี Leaderboard</li>
+              <li>ไม่นับปลดล็อก Nightmare และ Boss Rush</li>
+            </ul>
+            <span class="mode-cta">เล่นสบายๆ ▶</span>
+          </div>
+        </button>
+      </div>
+      <button class="mode-arrow next" data-scroll="1" aria-label="เลื่อนขวา">›</button>
       </div>
       <button class="ghost modes-back" data-act="back">← กลับเมนู</button>
     </div>`);
   ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => startGame(b.dataset.mode as GameMode)));
+  // the cards sit on a strip that scrolls sideways: arrows step one card, the mouse wheel scrolls it too
+  const strip = $('.mode-grid') as HTMLElement;
+  const arrows = ui.querySelectorAll<HTMLButtonElement>('[data-scroll]');
+  const step = () => (strip.querySelector('.mode-card') as HTMLElement).offsetWidth + 20;
+  const sync = () => arrows.forEach((a) => {
+    const dir = Number(a.dataset.scroll);
+    a.disabled = dir < 0 ? strip.scrollLeft <= 2 : strip.scrollLeft >= strip.scrollWidth - strip.clientWidth - 2;
+  });
+  arrows.forEach((a) => a.addEventListener('click', () => strip.scrollBy({ left: Number(a.dataset.scroll) * step(), behavior: 'smooth' })));
+  strip.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); strip.scrollBy({ left: e.deltaY }); } }, { passive: false });
+  strip.addEventListener('scroll', sync);
+  requestAnimationFrame(sync);
   $('[data-act=back]').addEventListener('click', menu);
   ui.querySelectorAll('.lock-actions [data-act=login]').forEach((b) => b.addEventListener('click', () => authForm('login')));
   ui.querySelectorAll('.lock-actions [data-act=register]').forEach((b) => b.addEventListener('click', () => authForm('register')));
@@ -397,12 +427,13 @@ function devMenu() {
 }
 
 // ------------------------------------------------------------------ leaderboard
-async function leaderboard(mode: GameMode = 'normal') {
+type BoardMode = Exclude<GameMode, 'casual'>; // Casual has no leaderboard
+async function leaderboard(mode: BoardMode = 'normal') {
   const fromGameOver = !!game && !!lastStats;
-  const label: Record<GameMode, string> = { normal: 'Normal', nightmare: '☠ Nightmare', bossrush: '⚔ Boss Rush' };
-  const tabs = `<div class="tabs">${(['normal', 'nightmare', 'bossrush'] as GameMode[]).map((t) => `<button class="${t === mode ? 'sel' : ''}" data-tab="${t}">${label[t]}</button>`).join('')}</div>`;
+  const label: Record<BoardMode, string> = { normal: 'Normal', nightmare: '☠ Nightmare', bossrush: '⚔ Boss Rush' };
+  const tabs = `<div class="tabs">${(['normal', 'nightmare', 'bossrush'] as BoardMode[]).map((t) => `<button class="${t === mode ? 'sel' : ''}" data-tab="${t}">${label[t]}</button>`).join('')}</div>`;
   const rush = mode === 'bossrush';
-  const wireTabs = () => ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => leaderboard(b.dataset.tab as GameMode)));
+  const wireTabs = () => ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => leaderboard(b.dataset.tab as BoardMode)));
   if (!fromGameOver) backdrop();
   const back = () => (fromGameOver && lastStats ? gameOverScreen(lastStats) : menu());
   show(`<div class="card board"><h2>🏆 Leaderboard</h2>${tabs}<p class="muted">กำลังโหลด…</p></div>`, fromGameOver ? 'dim' : '');
@@ -431,7 +462,7 @@ async function leaderboard(mode: GameMode = 'normal') {
 
 // ------------------------------------------------------------------ game
 let lastStats: GameStats | null = null;
-let submitState: { status: 'saving' | 'saved' | 'error' | 'guest' | 'dev'; msg?: string } = { status: 'guest' };
+let submitState: { status: 'saving' | 'saved' | 'error' | 'guest' | 'dev' | 'casual'; msg?: string } = { status: 'guest' };
 
 function pauseMenu() {
   show(`
@@ -498,7 +529,7 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
   audio.unlock();
   audio.music('battle');
   runId = null;
-  if (session?.kind === 'user' && !dev) {
+  if (session?.kind === 'user' && !dev && mode !== 'casual') { // Casual scores are never saved
     api.startRun(mode).then((id) => { runId = id; }).catch(() => { runId = null; });
   }
   game = new Game(canvas, {
@@ -526,6 +557,8 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
       audio.sfx('gameover');
       if (currentDev) {
         submitState = { status: 'dev' };
+      } else if (currentMode === 'casual') {
+        submitState = { status: 'casual' };
       } else if (session?.kind === 'guest') {
         session.best = Math.max(session.best, stats.score);
         session.games++;
@@ -558,7 +591,8 @@ async function submit(stats: GameStats) {
 
 function gameOverScreen(s: GameStats) {
   let saveLine = '';
-  if (submitState.status === 'dev') saveLine = `<p class="muted">🛠 DEV run · ไม่บันทึกคะแนน</p>`;
+  if (submitState.status === 'casual') saveLine = `<p class="muted">🌙 Casual · ไม่บันทึกคะแนน</p>`;
+  else if (submitState.status === 'dev') saveLine = `<p class="muted">🛠 DEV run · ไม่บันทึกคะแนน</p>`;
   else if (submitState.status === 'guest') saveLine = `<p class="muted">👻 Guest ไม่บันทึกคะแนน · <a href="#" data-act="register">สมัครสมาชิก</a> เพื่อขึ้น Leaderboard</p>`;
   else if (submitState.status === 'saving') saveLine = `<p class="muted">กำลังบันทึกคะแนน…</p>`;
   else if (submitState.status === 'saved' && session?.kind === 'user') {
@@ -573,7 +607,7 @@ function gameOverScreen(s: GameStats) {
   show(`
     <div class="card gameover">
       <h2${s.cleared ? ' class="win"' : ''}>${s.cleared ? 'BOSS RUSH CLEARED' : s.surrendered ? 'SURRENDERED' : 'YOU DIED'}</h2>
-      ${s.mode === 'nightmare' ? '<p class="nm-tag">☠ NIGHTMARE</p>' : s.mode === 'bossrush' ? '<p class="nm-tag rush">⚔ BOSS RUSH</p>' : ''}
+      ${s.mode === 'nightmare' ? '<p class="nm-tag">☠ NIGHTMARE</p>' : s.mode === 'bossrush' ? '<p class="nm-tag rush">⚔ BOSS RUSH</p>' : s.mode === 'casual' ? '<p class="nm-tag casual">🌙 CASUAL</p>' : ''}
       <div class="score">${s.score.toLocaleString()}</div>
       ${s.mode === 'bossrush' ? `<div class="stats">
         <div><b>${s.stage - 1} / ${RUSH_ROSTER.length}</b><small>บอสที่ล้ม</small></div>
@@ -595,7 +629,7 @@ function gameOverScreen(s: GameStats) {
   const dev = currentDev, mode = currentMode;
   $('[data-act=again]').addEventListener('click', () => startGame(mode, dev));
   ui.querySelector('[data-act=dev]')?.addEventListener('click', devMenu);
-  ui.querySelector('[data-act=board]')?.addEventListener('click', () => leaderboard(mode));
+  ui.querySelector('[data-act=board]')?.addEventListener('click', () => leaderboard(mode === 'casual' ? 'normal' : mode));
   $('[data-act=menu]').addEventListener('click', menu);
   ui.querySelector('[data-act=register]')?.addEventListener('click', (e) => { e.preventDefault(); session = null; authForm('register'); });
 }
