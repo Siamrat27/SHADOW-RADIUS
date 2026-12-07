@@ -263,6 +263,8 @@ export const PYRE = {
   // (`aimedFrac` of them land on you), then it crashes down on you as the last, biggest meteor
   rain: {
     first: 12, cooldown: 24, cooldownBloodlust: 16, sink: 0.9, count: 17, countBloodlust: 17, span: 4.2, aimedFrac: 0.35, area: 8,
+    // each aimed meteor has `leadChance` to land where you're heading instead (your velocity × a random share of its fall time)
+    leadChance: 0.5, leadMin: 0.6, leadMax: 1.0, leadMaxDist: 5,
     sizes: [
       { r: 1.0, mult: 0.8, warn: 0.72, weight: 0.5 },
       { r: 1.8, mult: 1.2, warn: 0.96, weight: 0.35 },

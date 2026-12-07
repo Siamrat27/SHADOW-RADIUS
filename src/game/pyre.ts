@@ -15,7 +15,7 @@ import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
 
 interface Fire { x: number; y: number; r: number; t: number; life: number }
-interface Meteor { x: number; y: number; r: number; mult: number; warn: number; t: number; delay: number; aimed: boolean; final: boolean; active: boolean }
+interface Meteor { x: number; y: number; r: number; mult: number; warn: number; t: number; delay: number; aimed: boolean; final: boolean; active: boolean; lead?: boolean }
 interface Orb { x0: number; y0: number; x1: number; y1: number; t: number; T: number }
 
 export interface PyreState {
@@ -30,6 +30,8 @@ export interface PyreState {
   sinkX: number; sinkY: number; finalDone: boolean;
   /** Inferno: time until the next meteors fall. */
   infernoCd: number;
+  /** Smoothed player velocity, for meteors that land ahead of you. */
+  pvx: number; pvy: number; plx: number; ply: number;
 }
 
 const EMBER = ['#ff7a1a', '#ffb02e', '#ff4a10', '#ffd96a'];
@@ -37,7 +39,7 @@ const EMBER = ['#ff7a1a', '#ffb02e', '#ff4a10', '#ffd96a'];
 export function pyreOpeners(m: Monster) {
   const P = PYRE;
   m.beamCd = P.breath.first; m.novaCd = P.rain.first; m.slamCd = P.eruption.first; m.atkCd = 1;
-  m.pyre = { act: '', t: 0, step: 0, side: 1, orbCd: 1.5, burnT: 0, fires: [], meteors: [], orbs: [], jets: [], pillars: [], sinkX: m.x, sinkY: m.y, finalDone: false, infernoCd: 1 };
+  m.pyre = { act: '', t: 0, step: 0, side: 1, orbCd: 1.5, burnT: 0, fires: [], meteors: [], orbs: [], jets: [], pillars: [], sinkX: m.x, sinkY: m.y, finalDone: false, infernoCd: 1, pvx: 0, pvy: 0, plx: NaN, ply: NaN };
 }
 
 function addFire(m: Monster, x: number, y: number, r: number, life: number) {
@@ -58,6 +60,14 @@ export function updatePyre(w: World, m: Monster, dt: number) {
   const atk = bossAtk(m, w.stage);
   m.atkCd -= dt; m.beamCd -= dt; m.novaCd -= dt; m.slamCd -= dt; st.orbCd -= dt; st.burnT -= dt;
   m.wobble += dt * 2;
+  // track where the player is heading (smoothed, capped so a dash doesn't fling the aim)
+  if (dt > 0 && Number.isFinite(st.plx)) {
+    const k = Math.min(1, dt * 6);
+    st.pvx += ((p.x - st.plx) / dt - st.pvx) * k; st.pvy += ((p.y - st.ply) / dt - st.pvy) * k;
+    const s = Math.hypot(st.pvx, st.pvy), cap = 7;
+    if (s > cap) { st.pvx *= cap / s; st.pvy *= cap / s; }
+  }
+  st.plx = p.x; st.ply = p.y;
 
   // ---- burning ground (and the Inferno aura)
   for (const f of st.fires) f.t -= dt;
@@ -95,7 +105,7 @@ export function updatePyre(w: World, m: Monster, dt: number) {
     const I = P.inferno; st.infernoCd = I.every;
     for (let i = 0; i < I.count; i++) {
       const z = pickSize();
-      st.meteors.push({ x: 0, y: 0, r: z.r, mult: z.mult, warn: z.warn, t: z.warn, delay: i * 0.25, aimed: i < I.aimed, final: false, active: false });
+      st.meteors.push({ x: 0, y: 0, r: z.r, mult: z.mult, warn: z.warn, t: z.warn, delay: i * 0.25, aimed: i < I.aimed, final: false, active: false, lead: Math.random() < P.rain.leadChance });
     }
   }
   updateMeteors(w, m, dt, atk);
@@ -207,7 +217,7 @@ export function updatePyre(w: World, m: Monster, dt: number) {
       while (aimed.size < Math.max(1, Math.round(n * R.aimedFrac))) aimed.add(Math.floor(Math.random() * n));
       for (let i = 0; i < n; i++) {
         const z = pickSize();
-        st.meteors.push({ x: 0, y: 0, r: z.r, mult: z.mult, warn: z.warn, t: z.warn, delay: (i / n) * R.span + rand(0, (R.span / n) * 0.8), aimed: aimed.has(i), final: false, active: false });
+        st.meteors.push({ x: 0, y: 0, r: z.r, mult: z.mult, warn: z.warn, t: z.warn, delay: (i / n) * R.span + rand(0, (R.span / n) * 0.8), aimed: aimed.has(i), final: false, active: false, lead: Math.random() < R.leadChance });
       }
       fxRing(w.fx, m.x, m.y, 5, '#ff4a10', 0.6, 0.35);
       audio.sfx('vanish');
@@ -265,7 +275,13 @@ function updateMeteors(w: World, m: Monster, dt: number, atk: number) {
       q.delay -= dt;
       if (q.delay > 0) return true;
       q.active = true;
-      if (q.aimed) { q.x = p.x + rand(-0.3, 0.3); q.y = p.y + rand(-0.3, 0.3); }
+      if (q.aimed && q.lead) {
+        // cut you off: land where you'll be if you keep going
+        let ax = st.pvx * q.warn * rand(R.leadMin, R.leadMax), ay = st.pvy * q.warn * rand(R.leadMin, R.leadMax);
+        const d = Math.hypot(ax, ay);
+        if (d > R.leadMaxDist) { ax *= R.leadMaxDist / d; ay *= R.leadMaxDist / d; }
+        q.x = p.x + ax + rand(-0.3, 0.3); q.y = p.y + ay + rand(-0.3, 0.3);
+      } else if (q.aimed) { q.x = p.x + rand(-0.3, 0.3); q.y = p.y + rand(-0.3, 0.3); }
       else { const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * R.area; q.x = p.x + Math.cos(a) * rr; q.y = p.y + Math.sin(a) * rr; }
       q.x = clamp(q.x, q.r * 0.5, MAP_SIZE - q.r * 0.5); q.y = clamp(q.y, q.r * 0.5, MAP_SIZE - q.r * 0.5);
       return true;
