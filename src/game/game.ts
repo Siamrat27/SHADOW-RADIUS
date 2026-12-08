@@ -5,7 +5,7 @@ import { drawPyreAir, drawPyreGround } from './pyre';
 import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
 import { auraelStatus, drawAuraelAir, drawAuraelGlow, drawAuraelGround, startFall } from './aurael';
 import { audio } from '../audio';
-import { drawNmAir, drawNmGround, nmStatus } from './nightmare';
+import { drawNmAir, drawNmGround, drawNmRim, nmStatus } from './nightmare';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawLightFx, drawScreenFx, fxFlash, fxRing, fxV, tint, updateFx } from './bossfx';
 import { markCardPicked, markEventSeen, markSeen, markSeenKey } from './seen';
@@ -1455,7 +1455,7 @@ export class Game implements EventHost, SkillHost {
     // map events: beams and glows show through the fog
     ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (w / 2 - camX * S), dpr * (h / 2 - camY * S));
     this.events.drawGlow(ctx);
-    if (this.nightmare) for (const m of this.monsters) if (m.def.boss) drawNmAir(ctx, m); // Nightmare skills show through the dark
+    if (this.nightmare) for (const m of this.monsters) if (m.def.boss) { drawNmAir(ctx, m); drawNmRim(ctx, m); } // Nightmare skills show through the dark
     drawLightFx(ctx, this.fx);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.events.drawScreen(ctx, w, h, toSX, toSY);

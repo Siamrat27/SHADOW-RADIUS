@@ -511,15 +511,17 @@ export function drawNmAir(ctx: CanvasRenderingContext2D, m: Monster) {
     ctx.beginPath(); ctx.moveTo(st.sx - c * J.reach, st.sy - s * J.reach); ctx.lineTo(st.sx + c * J.reach, st.sy + s * J.reach); ctx.stroke();
     ctx.fillStyle = '#ffd96a'; ctx.beginPath(); ctx.arc(st.sx, st.sy, 0.3, 0, 7); ctx.fill();
   }
-  // Nightmare rim: a faint crimson halo round the boss
-  if (m.def.boss && !m.hidden && !m.veiled) {
-    const r = m.def.radius;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(m.x, m.y, r * 0.7, m.x, m.y, r * 1.35);
-    g.addColorStop(0, 'rgba(255,20,40,0)'); g.addColorStop(0.6, `rgba(255,20,40,${0.12 + 0.06 * Math.sin(t * 4)})`); g.addColorStop(1, 'rgba(255,20,40,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x, m.y, r * 1.35, 0, 7); ctx.fill();
-    ctx.restore();
-  }
+}
+
+/** Nightmare rim: a faint crimson halo round the boss (`k` scales its strength). */
+export function drawNmRim(ctx: CanvasRenderingContext2D, m: Monster, k = 1) {
+  if (!m.def.boss || m.hidden || m.veiled) return;
+  const r = m.def.radius, t = performance.now() / 1000;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(m.x, m.y, r * 0.7, m.x, m.y, r * 1.35);
+  g.addColorStop(0, 'rgba(255,20,40,0)'); g.addColorStop(0.6, `rgba(255,20,40,${(0.12 + 0.06 * Math.sin(t * 4)) * k})`); g.addColorStop(1, 'rgba(255,20,40,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x, m.y, r * 1.35, 0, 7); ctx.fill();
+  ctx.restore();
 }
 
 /** The boss-bar status line while a Nightmare skill runs (null otherwise). */

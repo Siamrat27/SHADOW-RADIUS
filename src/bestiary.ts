@@ -5,6 +5,7 @@ import { BOSS_ROSTER, BossKind, MONSTERS, MonsterKind, NIGHTMARE, UNLOCKS } from
 import { createMonster, drawMonster } from './game/monster';
 import { isSeen, isSeenKey } from './game/seen';
 import { auraelOpeners } from './game/aurael';
+import { drawNmGround, drawNmRim } from './game/nightmare';
 
 export interface Skill { name: string; desc: string; }
 export interface Entry {
@@ -177,7 +178,8 @@ export function nightmareEntry(e: Entry): Entry {
 
 // ------------------------------------------------------------------ portraits
 /** Draws one frame of an entry's portrait. `view` = world units across the canvas. */
-function drawPortrait(ctx: CanvasRenderingContext2D, e: Entry, w: number, h: number, silhouette: boolean, scratch: HTMLCanvasElement) {
+/** `nm`: the Nightmare look (red aura, spike ring, crimson rim, in Bloodlust). */
+function drawPortrait(ctx: CanvasRenderingContext2D, e: Entry, w: number, h: number, silhouette: boolean, scratch: HTMLCanvasElement, nm = false) {
   const boss = !!MONSTERS[e.kind].boss;
   const r = MONSTERS[e.kind].radius;
   const view = e.kind === 'sol' ? 7.5 : e.kind === 'aurael' ? r * 7.4 : boss ? r * 4.6 : r * 4.2;
@@ -185,8 +187,10 @@ function drawPortrait(ctx: CanvasRenderingContext2D, e: Entry, w: number, h: num
   scratch.width = w; scratch.height = h;
   const g = scratch.getContext('2d')!;
   g.setTransform(S, 0, 0, S, w / 2, h / 2 + (boss ? 0 : r * 0.15 * S));
-  const mons = portraitMonsters(e);
+  const mons = portraitMonsters(e, nm && boss);
+  if (nm && boss && !silhouette) for (const m of mons) drawNmGround(g, m);
   for (const m of mons) (boss ? drawBoss : drawMonster)(g, m);
+  if (nm && boss && !silhouette) for (const m of mons) drawNmRim(g, m, 2.5);
   g.setTransform(1, 0, 0, 1, 0, 0);
   if (silhouette) {
     g.globalCompositeOperation = 'source-in';
@@ -200,9 +204,10 @@ function drawPortrait(ctx: CanvasRenderingContext2D, e: Entry, w: number, h: num
   ctx.restore();
 }
 
-const cache = new Map<MonsterKind, ReturnType<typeof createMonster>[]>();
-function portraitMonsters(e: Entry) {
-  let list = cache.get(e.kind);
+const cache = new Map<string, ReturnType<typeof createMonster>[]>();
+function portraitMonsters(e: Entry, nm = false) {
+  const key = (nm ? 'nm:' : '') + e.kind;
+  let list = cache.get(key);
   if (!list) {
     if (e.kind === 'sol') {
       const sol = createMonster(1, 'sol', -1.9, 0.3), luna = createMonster(2, 'luna', 2.0, -0.4);
@@ -215,7 +220,12 @@ function portraitMonsters(e: Entry) {
       if (e.kind === 'aurael') auraelOpeners(m);
       list = [m];
     }
-    cache.set(e.kind, list);
+    if (nm && e.kind !== 'aurael' && e.kind !== 'mirth') for (const m of list) m.enraged = true; // its Bloodlust look
+    cache.set(key, list);
+  }
+  // Nightmare page: Aurael in its Fallen form (where its Nightmare skill is) once met there
+  if (nm && e.kind === 'aurael' && list[0].aurael) list[0].aurael.phase = isSeenKey('nm:aurael:fallen') ? 2 : 1;
+  {
   }
   for (const m of list) m.wobble += 0.05;
   return list;
@@ -231,7 +241,7 @@ export function animatePortraits(root: HTMLElement, entries: Entry[], nm = false
     if (!canvases.some((c) => c.isConnected)) return;
     for (const c of canvases) {
       const e = entries.find((x) => x.kind === c.dataset.portrait);
-      if (e) drawPortrait(c.getContext('2d')!, e, c.width, c.height, !entrySeen(e, nm), scratch);
+      if (e) drawPortrait(c.getContext('2d')!, e, c.width, c.height, !entrySeen(e, nm), scratch, nm);
     }
     requestAnimationFrame(tick);
   };
