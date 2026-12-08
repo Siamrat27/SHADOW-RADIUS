@@ -213,26 +213,26 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // Rushes next to you, then explodes after a 2 s fuse (2-tile radius). Self-destruct gives no EXP.
   bomber: { name: 'Bomber', speed: 10, dmg: 10, hp: 1, exp: 4, gauge: 3, skill: 'Self-Destruct', radius: 0.34, color: '#e0632a', attackRange: 2, windup: 2, cooldown: 0 },
   // Stage 1 boss — Body Size 3x3 (radius 1.5)
-  juggernaut: { name: 'Dread Juggernaut', speed: 3, dmg: 5, hp: 150, exp: 50, gauge: 0, skill: 'Cleave / Rampage Dash / Seismic Slam / Bloodlust', radius: 1.5, color: '#5b3a2e', attackRange: 1, windup: 0.6, cooldown: 1.2, boss: true, epithet: 'ป้อมปราการเดินได้ ผู้บดขยี้ทุกสิ่ง' },
+  juggernaut: { name: 'Dread Juggernaut', speed: 3, dmg: 5, hp: 200, exp: 50, gauge: 0, skill: 'Cleave / Rampage Dash / Seismic Slam / Bloodlust', radius: 1.5, color: '#5b3a2e', attackRange: 1, windup: 0.6, cooldown: 1.2, boss: true, epithet: 'ป้อมปราการเดินได้ ผู้บดขยี้ทุกสิ่ง' },
   // Stage 2 boss — slow, tanky, hits hard. Body Size ~3x3
   // Stage 3 boss — fast hunter: scythe sweeps, teleports around you, turns invisible
-  reaper: { name: 'Hollow Reaper', speed: 3.2, dmg: 8, hp: 600, exp: 150, gauge: 0, skill: 'Reaper Sweep / Shadow Step / Veil / Bloodlust', radius: 1.2, color: '#1d2b2e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้เก็บเกี่ยววิญญาณจากเงามืด' },
+  reaper: { name: 'Hollow Reaper', speed: 3.2, dmg: 8, hp: 700, exp: 150, gauge: 0, skill: 'Reaper Sweep / Shadow Step / Veil / Bloodlust', radius: 1.2, color: '#1d2b2e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้เก็บเกี่ยววิญญาณจากเงามืด' },
   // Stage 4 boss — Eclipse Twins. One shared HP pool (stored on Sol); hit either twin.
   sol: { name: 'Sol', title: 'Eclipse Twins', epithet: 'สุริยะและจันทรา ผู้กลืนกินแสงสุดท้าย', speed: 3, dmg: 9, hp: 1600, exp: 200, gauge: 0, skill: 'HP ร่วม · Twin Ward / Twin Fang / Solar Lunge / Total Eclipse / Solar Flare / Supernova', radius: 1.2, color: '#c98a1e', attackRange: 0, windup: 0, cooldown: 0, boss: true },
   luna: { name: 'Luna', title: 'Eclipse Twins', speed: 1.8, dmg: 6, hp: 1600, exp: 0, gauge: 0, skill: 'HP ร่วม · Twin Ward / Moon Bolt / Crescent Rain / Total Eclipse / Solar Flare', radius: 1.0, color: '#8f86c9', attackRange: 0, windup: 0, cooldown: 0, boss: true },
   // Stage 5 boss — floats at range, steals your light, its wisps curse you
-  pyre: { name: 'Pyre Tyrant', speed: 2.4, dmg: 10, hp: 2000, exp: 300, gauge: 0, skill: 'Infernal Claw / Brimstone Orb / Hellfire Breath / Rain of Ruin / Eruption / Inferno', radius: 1.5, color: '#3a1a10', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'เจ้าแห่งเพลิงนรก ผู้แผดเผาทุกสิ่งให้เหลือเพียงเถ้า' },
-  wraith: { name: 'Lantern Wraith', speed: 2.2, dmg: 8, hp: 1800, exp: 250, gauge: 0, skill: 'Soul Flame / Phantom Glide / Snuff the Light / Wisp Swarm / Grasping Dead / Soul Chain / Lantern Sweep / Soul Harvest / Last Light', radius: 1.2, color: '#9fc4d8', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้ถือตะเกียงดวงสุดท้าย ที่ดับแสงของทุกชีวิต' },
+  pyre: { name: 'Pyre Tyrant', speed: 2.4, dmg: 10, hp: 3000, exp: 300, gauge: 0, skill: 'Infernal Claw / Brimstone Orb / Hellfire Breath / Rain of Ruin / Eruption / Inferno', radius: 1.5, color: '#3a1a10', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'เจ้าแห่งเพลิงนรก ผู้แผดเผาทุกสิ่งให้เหลือเพียงเถ้า' },
+  wraith: { name: 'Lantern Wraith', speed: 2.2, dmg: 8, hp: 2200, exp: 250, gauge: 0, skill: 'Soul Flame / Phantom Glide / Snuff the Light / Wisp Swarm / Grasping Dead / Soul Chain / Lantern Sweep / Soul Harvest / Last Light', radius: 1.2, color: '#9fc4d8', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ผู้ถือตะเกียงดวงสุดท้าย ที่ดับแสงของทุกชีวิต' },
   // Stage 7 boss — can't be hurt at all: its 4 HP are 4 games, and you win a game to break one (see MIRTH, mirth.ts)
   mirth: { name: 'Mirthmaker', speed: 0, dmg: 10, hp: 4, exp: 350, gauge: 0, skill: 'House Rules / Floor Dance / Shell Game / Hot Potato / All In', radius: 1.1, color: '#5a2a6e', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ราชาแห่งเกม ผู้ไม่เคยแพ้ใครสักเกม' },
   // Stage 8 boss, the end of the first chapter — two forms, one bar shown (see AURAEL, aurael.ts). HP is per form.
-  aurael: { name: 'Aurael', title: 'Aurael, the Last Seraph', speed: 1.6, dmg: 11, hp: 2400, exp: 450, gauge: 0, skill: 'Judgment Lances / Halo Rings / Feather Volley / Cross of Heaven / Absolution / Heaven\'s Grasp / Choir of Heaven · Fallen: Fallen Dive / Inverted Judgment / Broken Halo / Black Feather Storm / Mark of Sin / Paradise Lost', radius: 1.8, color: '#f4e6c0', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'แสงสุดท้ายแห่งสวรรค์' },
+  aurael: { name: 'Aurael', title: 'Aurael, the Last Seraph', speed: 1.6, dmg: 11, hp: 4000, exp: 450, gauge: 0, skill: 'Judgment Lances / Halo Rings / Feather Volley / Cross of Heaven / Absolution / Heaven\'s Grasp / Choir of Heaven · Fallen: Fallen Dive / Inverted Judgment / Broken Halo / Black Feather Storm / Mark of Sin / Paradise Lost', radius: 1.8, color: '#f4e6c0', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'แสงสุดท้ายแห่งสวรรค์' },
   // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
   soul: { name: 'Lost Soul', speed: 0, dmg: 0, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.4, color: '#d0b8ff', attackRange: 0, windup: 0, cooldown: 0 },
   // Pyre Tyrant's Hellgate (Nightmare): stands still and lets Ember Drakes through until shot shut. Gives nothing.
   gate: { name: 'Hellgate', speed: 0, dmg: 0, hp: 200, exp: 0, gauge: 0, skill: null, radius: 0.95, color: '#ff4a1a', attackRange: 0, windup: 0, cooldown: 0 },
   wisp: { name: 'Wisp', speed: 2.4, dmg: 4, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.3, color: '#bfe8ff', attackRange: 0, windup: 0, cooldown: 0 },
-  warden: { name: 'Abyss Warden', speed: 1.2, dmg: 7, hp: 320, exp: 100, gauge: 0, skill: 'Orb Nova / Abyss Beam / Bloodlust', radius: 1.6, color: '#2b2350', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ดวงตาแห่งห้วงเหว ผู้จ้องมองไม่เคยหลับ' },
+  warden: { name: 'Abyss Warden', speed: 1.2, dmg: 7, hp: 400, exp: 100, gauge: 0, skill: 'Orb Nova / Abyss Beam / Bloodlust', radius: 1.6, color: '#2b2350', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ดวงตาแห่งห้วงเหว ผู้จ้องมองไม่เคยหลับ' },
 };
 
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */
