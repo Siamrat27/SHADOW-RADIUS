@@ -16,7 +16,9 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 body.playing canvas#game { cursor: none; }
 b, strong { font-weight: 600; }
 
-.overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
+.overlay { position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 16px; overflow: auto; }
+/* centred while it fits; when it's taller than the window it starts at the top and scrolls (plain centring cuts the top off) */
+.overlay > * { margin-block: auto; }
 .overlay[hidden] { display: none; }
 .overlay.dim { background: rgba(2, 3, 6, 0.6); backdrop-filter: blur(3px); }
 
@@ -381,7 +383,7 @@ button.mode-card.casual:hover .mode-icon { transform: scale(1.12) rotate(-12deg)
 /* ---------- class select ---------- */
 .modes.classes .muted { margin: -12px 0 18px; }
 .class-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-@media (max-width: 1100px) { .class-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 880px) { .class-grid { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 600px) { .class-grid { grid-template-columns: 1fr; } }
 .class-card { position: relative; display: flex; flex-direction: column; padding: 0; text-align: left; overflow: hidden; border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
@@ -483,3 +485,6 @@ button.chapter-card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px #
 .gameover .ch-clear { color: #e8d6a8; margin: 4px 0 0; letter-spacing: 1px; }
 @media (max-height: 560px) { .chapter-card { width: 210px; min-height: 0; padding: 12px; } .chapter-card .ch-name { font-size: 20px; } .chapter-card .ch-lock { font-size: 30px; margin: 6px 0; } }
 .gameover h2.win.ch { font-size: 34px; white-space: nowrap; }
+/* class select on smaller PC windows (after the base rules so these win) */
+@media (max-width: 1100px) and (min-width: 881px) { .class-body { padding: 12px; } .class-name { font-size: 20px; letter-spacing: 2px; } .class-stats .bstat { grid-template-columns: 46px 1fr 26px; } }
+@media (max-height: 860px) { .class-art { height: 76px; } .class-icon { font-size: 42px; } .modes-title { margin-bottom: 14px; } }
