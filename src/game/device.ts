@@ -10,3 +10,8 @@ export function getDevice(): Device {
 }
 
 export function setDevice(d: Device) { localStorage.setItem(KEY, d); }
+
+const AUTO_KEY = 'sr_autoaim';
+/** Mobile: aim and fire by themselves at the nearest monster (off = drag the right thumb to aim and fire). Off by default. */
+export function getAutoAim(): boolean { return localStorage.getItem(AUTO_KEY) === '1'; }
+export function setAutoAim(on: boolean) { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); }

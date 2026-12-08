@@ -126,11 +126,12 @@ export class Input {
   }
 
   /** The right thumb's drag direction, when it's been dragged far enough to mean it. */
-  aimVec(): { x: number; y: number } | null {
+  /** `k`: how far it's pushed, 0..1 of a stick's reach. */
+  aimVec(): { x: number; y: number; k: number } | null {
     const d = this.aimDrag;
     if (!d) return null;
     const dx = d.x - d.ox, dy = d.y - d.oy, l = Math.hypot(dx, dy);
-    return l > 14 ? { x: dx / l, y: dy / l } : null;
+    return l > 14 ? { x: dx / l, y: dy / l, k: Math.min(1, l / Input.STICK_R) } : null;
   }
 
   destroy() { this.cleanup.forEach((f) => f()); }

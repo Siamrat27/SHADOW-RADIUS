@@ -18,7 +18,7 @@ import {
   MONSTER_EXP, AURAEL, BOSS, CASUAL, CLASSES, ClassId, classStats, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
-import { getDevice } from './device';
+import { getAutoAim, getDevice } from './device';
 import { Monster, createMonster, drawMonster, pickKind, separate, shieldBlocks, silence, updateMonster } from './monster';
 import { Bullet, Player, createPlayer, critChance, damagePlayer, drawPlayer, shotDmg, updatePlayer } from './player';
 import { Acid, Banner, Flame, FloatText, Particle, Point, Summon, clamp, rand } from './world';
@@ -66,6 +66,8 @@ export class Game implements EventHost, SkillHost {
   private zoom = 1;
   /** Touch controls (mobile): analog stick, Dash / Skill buttons, auto-aim and auto-fire. */
   mobile = false;
+  /** Mobile: aim + fire by themselves (a setting; never against the Mirthmaker, whose games need real aim). */
+  autoAim = false;
   /** Mobile auto-aim: what it's shooting at. */
   private aimTarget: Monster | null = null;
 
@@ -441,6 +443,7 @@ export class Game implements EventHost, SkillHost {
   /** Switches between keyboard + mouse and touch controls (also from Settings mid-run). */
   setMobile(on: boolean) {
     this.mobile = on;
+    this.autoAim = getAutoAim();
     this.input.setTouch(on);
     this.aimTarget = null;
   }
@@ -451,7 +454,12 @@ export class Game implements EventHost, SkillHost {
    */
   private touchAim(): { x: number; y: number } {
     const p = this.p, input = this.input, v = input.aimVec();
-    if (v) { this.aimTarget = null; input.mouseDown = true; return { x: v.x * 6, y: v.y * 6 }; }
+    // the right thumb aims and fires (pushed further = further for aimed skills such as the Volley)
+    if (v) { this.aimTarget = null; input.mouseDown = true; const d = 2 + 8 * v.k; return { x: v.x * d, y: v.y * d }; }
+    if (!this.autoAim || this.monsters.some((m) => m.kind === 'mirth')) {
+      this.aimTarget = null; input.mouseDown = false;
+      return { x: p.aimX * Math.max(1, p.aimDist), y: p.aimY * Math.max(1, p.aimDist) };
+    }
     const range = Math.min(p.bulletRange, this.light + 2.5);
     const cur = this.aimTarget;
     let best: Monster | null = null, bd = Infinity;
@@ -500,12 +508,19 @@ export class Game implements EventHost, SkillHost {
     ctx.beginPath(); ctx.arc(ox, oy, R, 0, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = 'rgba(220,230,255,0.55)';
     ctx.beginPath(); ctx.arc(ox + kx, oy + ky, R * 0.42, 0, 7); ctx.fill();
-    // right thumb aiming by hand
-    const a = input.aimDrag;
-    if (a) {
-      ctx.globalAlpha = 0.6; ctx.strokeStyle = 'rgba(255,120,120,0.7)';
-      ctx.beginPath(); ctx.arc(a.ox, a.oy, 30, 0, 7); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(a.ox, a.oy); ctx.lineTo(a.x, a.y); ctx.stroke();
+    // right thumb: the aim stick (a faint one, left of the buttons, when not touched and auto-aim is off)
+    const a = input.aimDrag, manual = !this.autoAim || this.monsters.some((m) => m.kind === 'mirth');
+    if (a || manual) {
+      const u = clamp(Math.min(this.w, this.h) / 9, 40, 62);
+      const ax = a ? a.ox : this.w - u * 4.4 - R, ay = a ? a.oy : this.h - 50 - R * 1.3 - u * 0.6;
+      let qx = 0, qy = 0;
+      if (a) { qx = a.x - a.ox; qy = a.y - a.oy; const l = Math.hypot(qx, qy); if (l > R) { qx *= R / l; qy *= R / l; } }
+      ctx.globalAlpha = a ? 0.9 : 0.3;
+      ctx.fillStyle = 'rgba(40,14,18,0.45)'; ctx.strokeStyle = 'rgba(255,130,130,0.45)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ax, ay, R, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,150,150,0.6)';
+      ctx.beginPath(); ctx.arc(ax + qx, ay + qy, R * 0.42, 0, 7); ctx.fill();
+      if (!a) { ctx.fillStyle = '#fff'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('AIM', ax, ay); }
     }
     ctx.globalAlpha = 1;
     // buttons

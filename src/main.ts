@@ -10,7 +10,7 @@ import { CARD_INFO, CARD_KIND, CardKind, PERK_NAMES, STAT_CAPS } from './game/ca
 import { isCardPicked, isEventSeen } from './game/seen';
 import { BLESSING_INFO, EVENT_INFO } from './game/events';
 import { KIND_THEME, cardArt } from './cardart';
-import { Device, getDevice, setDevice } from './game/device';
+import { Device, getAutoAim, getDevice, setAutoAim, setDevice } from './game/device';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -83,8 +83,7 @@ const controls = (d: Device = getDevice()) => d === 'pc' ? `
   <div class="controls">
     <span><kbd>จอซ้าย</kbd> analog เดิน</span>
     <span><kbd>DASH</kbd> <kbd>สกิล</kbd> ปุ่มขวาล่าง</span>
-    <span>เล็ง + ยิงอัตโนมัติใส่ตัวที่ใกล้สุด</span>
-    <span><kbd>ลากจอขวา</kbd> เล็งเอง</span>
+    <span><kbd>ลากจอขวา</kbd> เล็ง + ยิง${getAutoAim() ? ' (ปล่อยมือ = ยิงอัตโนมัติ)' : ''}</span>
     <span><kbd>II</kbd> พัก</span>
   </div>`;
 /** Mobile: go fullscreen (no browser bars) and hold landscape where the browser allows it. Needs a tap to call it. */
@@ -670,6 +669,12 @@ function settingsMenu(back: () => void) {
         <button class="${dev === 'pc' ? 'sel' : ''}" data-device="pc">🖥 PC</button>
         <button class="${dev === 'mobile' ? 'sel' : ''}" data-device="mobile">📱 Mobile</button>
       </div>
+      ${dev === 'mobile' ? `<div class="device-pick">
+        <span>การยิง</span>
+        <button class="${getAutoAim() ? '' : 'sel'}" data-auto="0">👆 ยิงเอง</button>
+        <button class="${getAutoAim() ? 'sel' : ''}" data-auto="1">🎯 อัตโนมัติ</button>
+      </div>
+      <p class="muted small">อัตโนมัติ: เล็งและยิงตัวที่ใกล้สุดเอง (ลากจอขวาเพื่อเล็งเองได้) · ด่าน Mirthmaker ต้องยิงเองเสมอ</p>` : ''}
       ${controls(dev)}
       ${dev === 'mobile' ? '<p class="muted small">📌 เล่นเต็มจอ: Android เข้าเกมแล้วจะเต็มจอเอง · iPhone กด Share → Add to Home Screen แล้วเปิดจากไอคอน</p>' : ''}
       <p class="muted small">บันทึกไว้ในเครื่องนี้อัตโนมัติ</p>
@@ -678,6 +683,11 @@ function settingsMenu(back: () => void) {
   ui.querySelectorAll<HTMLButtonElement>('[data-device]').forEach((b) => b.addEventListener('click', () => {
     setDevice(b.dataset.device as Device);
     applyDevice();
+    game?.setMobile(getDevice() === 'mobile');
+    settingsMenu(back);
+  }));
+  ui.querySelectorAll<HTMLButtonElement>('[data-auto]').forEach((b) => b.addEventListener('click', () => {
+    setAutoAim(b.dataset.auto === '1');
     game?.setMobile(getDevice() === 'mobile');
     settingsMenu(back);
   }));
