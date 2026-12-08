@@ -25,7 +25,7 @@ export interface World {
   flames: Flame[];
   particles: Particle[];
   stage: number;
-  /** Nightmare mode: tougher monsters, no healing. */
+  /** Nightmare mode: tougher monsters and bosses, a boss heals only half. */
   nightmare: boolean;
   /** Boss Rush: bosses back to back, no regular monsters. */
   rush: boolean;

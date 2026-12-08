@@ -165,7 +165,7 @@ export const DROPS = {
   chance: 0.03,
   life: 15, // s on the ground before it fades (blinks the last 3 s)
   pickup: 0.75, // tiles
-  heal: 5, // HP (not offered in Nightmare: no healing)
+  heal: 5, // HP
   shield: 10, // s of blocking every hit (Eclipse Burst still goes through)
   haste: { time: 5, mult: 1.5 },
 };
@@ -516,7 +516,7 @@ export const MIRTH = {
   arena: 18, intro: 2.6, roulette: 2.8, won: 2.2, nightmareSpeed: 1.25,
   /** Winning a game without getting hit gives this much EXP. */
   perfectExp: 60,
-  /** Each won game (but the last) heals this share of max HP. Not in Nightmare (no healing there). */
+  /** Each won game (but the last) heals this share of max HP. */
   heal: 0.2,
   // thrown cards (Shell Game / Hot Potato): a fan of `count` aimed at you
   card: { speed: 7, mult: 0.5, count: 3, spread: 0.32, radius: 0.22 },
