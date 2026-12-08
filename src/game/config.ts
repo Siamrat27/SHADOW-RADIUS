@@ -237,6 +237,9 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
 
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */
 export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre', 'mirth', 'aurael'];
+/** Game version shown on the main menu (keep in step with package.json). */
+export const GAME_VERSION = '1.0';
+
 /**
  * Chapters: each is a set of stages ending with its last boss; beating that boss ends the run (CHAPTER CLEAR).
  * Every boss and monster in the game so far belongs to Chapter 1. `open`: playable yet.

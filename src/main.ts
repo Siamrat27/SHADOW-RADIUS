@@ -3,7 +3,7 @@ import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
 import { Game, GameStats } from './game/game';
-import { BOSS, BOSS_ROSTER, CASUAL, CHAPTERS, CLASSES, CLASS_ORDER, ClassId, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE, classBase } from './game/config';
+import { BOSS, BOSS_ROSTER, CASUAL, CHAPTERS, GAME_VERSION, CLASSES, CLASS_ORDER, ClassId, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE, classBase } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 import { CARD_INFO, CARD_KIND, CardKind, PERK_NAMES, STAT_CAPS } from './game/card';
@@ -253,6 +253,7 @@ function menu() {
         <button class="ghost" data-act="bestiary">📖 ข้อมูลเกม</button>
         <button class="ghost" data-act="settings">⚙ ตั้งค่า</button>
       </div>
+      <p class="version">v${GAME_VERSION} · Chapter ${CHAPTERS[0].id}</p>
     </div>`);
   ui.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) => b.addEventListener('click', () => onMenu(b.dataset.act!)));
 }

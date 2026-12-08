@@ -499,3 +499,4 @@ button.chapter-card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px #
 .mode-card.bossrush.nmrush li::before { color: var(--blood-hi); }
 .mode-card.bossrush.nmrush .mode-cta { background: linear-gradient(180deg, #d42a45, #5a0a1c); }
 button.mode-card.bossrush.nmrush:hover { border-color: var(--blood-hi); box-shadow: 0 0 0 1px var(--blood-hi), 0 0 46px rgba(255,40,60,.4), 0 22px 44px rgba(0,0,0,.6); }
+.menu .version { margin: 14px 0 -6px; font-size: 11px; letter-spacing: 2px; color: rgba(255,255,255,.3); }
