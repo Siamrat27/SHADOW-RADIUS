@@ -492,3 +492,10 @@ button.chapter-card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px #
 .tag.tagline { font-style: italic; text-transform: uppercase; font-size: 12px; letter-spacing: 4px; color: #c9a9ad;
   text-shadow: 0 0 10px rgba(255,40,60,.55); animation: watch 4s ease-in-out infinite; }
 @keyframes watch { 0%, 100% { opacity: .65; } 50% { opacity: 1; text-shadow: 0 0 14px rgba(255,40,60,.85); } }
+/* Boss Rush Nightmare: the Boss Rush gold over Nightmare blood */
+.mode-card.bossrush.nmrush { border-color: rgba(255,60,80,.5); background: linear-gradient(180deg, rgba(40,6,14,.96), rgba(10,2,6,.97)); }
+.mode-card.bossrush.nmrush .mode-art { background: radial-gradient(circle at 50% 65%, rgba(255,190,80,.45), rgba(200,10,40,.35) 45%, transparent 72%), linear-gradient(#1c0508, #0a0204); border-bottom-color: rgba(255,60,80,.35); }
+.mode-card.bossrush.nmrush .mode-name { color: #ffd27a; text-shadow: 0 0 22px rgba(255,40,60,.7); }
+.mode-card.bossrush.nmrush li::before { color: var(--blood-hi); }
+.mode-card.bossrush.nmrush .mode-cta { background: linear-gradient(180deg, #d42a45, #5a0a1c); }
+button.mode-card.bossrush.nmrush:hover { border-color: var(--blood-hi); box-shadow: 0 0 0 1px var(--blood-hi), 0 0 46px rgba(255,40,60,.4), 0 22px 44px rgba(0,0,0,.6); }

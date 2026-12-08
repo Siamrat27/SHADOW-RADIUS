@@ -143,9 +143,9 @@ export class Game implements EventHost, SkillHost {
 
   constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks, readonly mode: GameMode = 'normal', readonly dev: DevOptions | null = null, cls: ClassId = 'gunner') {
     this.p = createPlayer(cls);
-    this.nightmare = mode === 'nightmare';
+    this.nightmare = mode === 'nightmare' || mode === 'bossrush_nm';
     this.casual = mode === 'casual';
-    this.rush = mode === 'bossrush';
+    this.rush = mode === 'bossrush' || mode === 'bossrush_nm'; // Boss Rush Nightmare: Boss Rush under Nightmare rules
     this.ctx = canvas.getContext('2d')!;
     this.input = new Input(canvas);
     this.setMobile(getDevice() === 'mobile');
@@ -983,7 +983,7 @@ export class Game implements EventHost, SkillHost {
     if (m.kind === 'wisp') { for (let i = 0; i < 8; i++) this.burst(m.x, m.y, '#bfe8ff', 1); audio.sfx('kill', 0.05); return; } // no kill / EXP / drop
     if (m.kind === 'gate') { for (let i = 0; i < 24; i++) this.burst(m.x, m.y, i % 2 ? '#ff7a1a' : '#ffe9a0', 1); this.addText(m.x, m.y - 1, 'GATE SEALED', '#ffb347'); audio.sfx('boom'); return; }
     this.onKillPerks(m);
-    this.kills++;
+    if (!this.rush || m.def.boss) this.kills++; // Boss Rush counts bosses only (Hellgate drakes don't)
     const xp = m.def.boss ? m.expValue : Math.round(m.expValue * this.p.expMult * this.events.expMult()); // Hunter's Oath, Blackout
     this.exp += xp;
     if (!this.rush) { // no level-ups in Boss Rush; later stages give regular monsters more level EXP (random rounding keeps small kills fair)
