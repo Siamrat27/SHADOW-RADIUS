@@ -1146,10 +1146,14 @@ function drawBody(ctx: CanvasRenderingContext2D, m: Monster, x: number, y: numbe
   const raise = casting ? 1 : st.act === 'feathers' || st.act === 'halo' || st.act === 'judgment' ? 0.6 : 0;
   // light (or dark) pooled on the ground under it
   if (!ghost) {
-    const g = ctx.createRadialGradient(x, y + r * 1.2, r * 0.2, x, y + r * 1.2, r * 3);
+    // (drawn as a circle squashed flat, so the glow fades evenly to its rim)
+    const gy = y + r * 1.15;
+    ctx.save(); ctx.translate(x, gy); ctx.scale(1, 0.38);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.9);
     if (fallen) { g.addColorStop(0, 'rgba(120,10,40,0.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); }
-    else { g.addColorStop(0, 'rgba(255,220,140,0.45)'); g.addColorStop(1, 'rgba(255,200,100,0)'); }
-    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y + r * 1.2, r * 3, r * 1.3, 0, 0, 7); ctx.fill();
+    else { g.addColorStop(0, 'rgba(255,225,150,0.5)'); g.addColorStop(0.5, 'rgba(255,210,120,0.18)'); g.addColorStop(1, 'rgba(255,200,100,0)'); }
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 1.9, 0, 7); ctx.fill();
+    ctx.restore();
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const aura = ctx.createRadialGradient(x, y - r * 0.3, r * 0.3, x, y - r * 0.3, r * 3.2);
     if (fallen) { aura.addColorStop(0, `rgba(160,20,60,${hot ? 0.35 : 0.22})`); aura.addColorStop(1, 'rgba(60,0,30,0)'); }
@@ -1290,9 +1294,15 @@ function backdrop(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   if (!fallen) {
     const fade = 1 - crack;
     // a pillar of light from the sky
-    const pg = ctx.createLinearGradient(cx, cy - 18, cx, y + r);
-    pg.addColorStop(0, 'rgba(255,240,190,0)'); pg.addColorStop(0.7, `rgba(255,236,170,${0.16 * fade})`); pg.addColorStop(1, `rgba(255,236,170,${0.05 * fade})`);
-    ctx.fillStyle = pg; ctx.fillRect(cx - r * 0.8, cy - 18, r * 1.6, 18 + r * 1.85);
+    // (a soft cone: narrow up high, widening onto it, feathered sides from stacked layers)
+    const top = cy - 14, bot = y + r * 0.4;
+    const pg = ctx.createLinearGradient(cx, top, cx, bot);
+    pg.addColorStop(0, 'rgba(255,240,190,0)'); pg.addColorStop(0.55, `rgba(255,236,170,${0.06 * fade})`); pg.addColorStop(0.85, `rgba(255,236,170,${0.08 * fade})`); pg.addColorStop(1, 'rgba(255,236,170,0)');
+    ctx.fillStyle = pg;
+    for (const k of [1, 0.66, 0.36]) {
+      const wt = r * 0.32 * k, wb = r * 1.15 * k;
+      ctx.beginPath(); ctx.moveTo(cx - wt, top); ctx.lineTo(cx + wt, top); ctx.lineTo(cx + wb, bot); ctx.lineTo(cx - wb, bot); ctx.closePath(); ctx.fill();
+    }
     // god rays turning slowly
     for (let i = 0; i < 18; i++) {
       const a = (i / 18) * Math.PI * 2 + now * 0.12, len = r * (3.4 + 1.3 * Math.sin(now * 1.3 + i * 2.1)) * (hot ? 1.2 : 1), w = 0.07 + 0.05 * (i % 3);
