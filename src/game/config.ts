@@ -173,7 +173,7 @@ export const DROPS = {
 /** Player skill (E): Rail Cannon — a heavy shot that pierces every monster in its path. */
 export const PLAYER_SKILL = { name: 'Rail Cannon', cooldown: 15, dmgMult: 6.5, speed: 22, range: 22, size: 0.7, wake: 0.45 };
 
-export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'aegis' | 'drake' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre' | 'mirth' | 'aurael';
+export type MonsterKind = 'zombie' | 'sprinter' | 'brute' | 'spitter' | 'bomber' | 'thornback' | 'aegis' | 'drake' | 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'luna' | 'wraith' | 'wisp' | 'soul' | 'pyre' | 'mirth' | 'aurael' | 'gate';
 /** Kinds that start a boss fight (Luna arrives with Sol). */
 export type BossKind = 'juggernaut' | 'warden' | 'reaper' | 'sol' | 'wraith' | 'pyre' | 'mirth' | 'aurael';
 
@@ -229,6 +229,8 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   aurael: { name: 'Aurael', title: 'Aurael, the Last Seraph', speed: 1.6, dmg: 11, hp: 2400, exp: 450, gauge: 0, skill: 'Judgment Lances / Halo Rings / Feather Volley / Cross of Heaven / Absolution / Heaven\'s Grasp / Choir of Heaven · Fallen: Fallen Dive / Inverted Judgment / Broken Halo / Black Feather Storm / Mark of Sin / Paradise Lost', radius: 1.8, color: '#f4e6c0', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'แสงสุดท้ายแห่งสวรรค์' },
   // Lantern Wraith's summon: drifts after you and bursts on contact; one shot kills it. Gives nothing.
   soul: { name: 'Lost Soul', speed: 0, dmg: 0, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.4, color: '#d0b8ff', attackRange: 0, windup: 0, cooldown: 0 },
+  // Pyre Tyrant's Hellgate (Nightmare): stands still and lets Ember Drakes through until shot shut. Gives nothing.
+  gate: { name: 'Hellgate', speed: 0, dmg: 0, hp: 200, exp: 0, gauge: 0, skill: null, radius: 0.95, color: '#ff4a1a', attackRange: 0, windup: 0, cooldown: 0 },
   wisp: { name: 'Wisp', speed: 2.4, dmg: 4, hp: 1, exp: 0, gauge: 0, skill: null, radius: 0.3, color: '#bfe8ff', attackRange: 0, windup: 0, cooldown: 0 },
   warden: { name: 'Abyss Warden', speed: 1.2, dmg: 7, hp: 320, exp: 100, gauge: 0, skill: 'Orb Nova / Abyss Beam / Bloodlust', radius: 1.6, color: '#2b2350', attackRange: 0, windup: 0, cooldown: 0, boss: true, epithet: 'ดวงตาแห่งห้วงเหว ผู้จ้องมองไม่เคยหลับ' },
 };
@@ -355,6 +357,28 @@ export const NIGHTMARE = {
   bossMult: 2, // bosses: HP, ATK, EXP (not speed)
   bloodlustHp: 0.5, // bosses enter Bloodlust at 50% HP
   bossHeal: 0.5, // beating a boss heals this much of max HP (Normal: all of it)
+};
+
+/**
+ * Nightmare-only boss skills (nightmare.ts): one per boss, used in Bloodlust (Aurael: in its Fallen form).
+ * `first` s after it unlocks, then every `cd` s once the boss is free. `mult` × the boss's ATK.
+ */
+export const NM_SKILL = {
+  first: 1.5,
+  // Juggernaut — Titan Fall: leaps out of sight, its shadow hunts you, stops, then it lands; rocks fly out in a star
+  titan: { cd: 13, rise: 0.5, track: 1.6, trackSpeed: 7, lock: 0.55, r: 3.2, mult: 1.6, shards: 8, shardSpeed: 9, shardDist: 10, shardR: 0.45, shardMult: 0.7, recover: 0.8 },
+  // Warden — Maelstrom: a black hole at its body drags you in while orbs spiral out
+  maelstrom: { cd: 15, windup: 0.8, time: 4, pull: 2.6, touchMult: 1.2, every: 0.12, arms: 2, spin: 2.4, orbSpeed: 5.5, orbDist: 16, orbR: 0.35, orbMult: 0.6 },
+  // Reaper — Phantom Harvest: 4 phantoms ring you, then slash one by one, clockwise
+  harvest: { cd: 14, cast: 0.6, dist: 3.2, r: 4.2, half: 0.87, windup: 0.9, stagger: 0.45, mult: 1.1 },
+  // Twins — Binary Orbit: chained by a burning tether, they circle a point and sweep it
+  orbit: { cd: 15, move: 0.8, time: 5, R: 5, wobble: 1.5, spin: 0.9, tick: 0.4, mult: 0.5, width: 0.35 },
+  // Wraith — Pale Procession: walls of ghosts march across the dark, one lantern-lit gap each
+  procession: { cd: 16, cast: 0.8, walls: 3, every: 1.6, start: 11, speed: 3.6, len: 26, gap: 2.6, mult: 1.0 },
+  // Pyre — Hellgate: two gates that keep letting Ember Drakes out until you shoot them shut
+  hellgate: { cd: 20, cast: 1, dist: 7, every: 5, max: 3 },
+  // Aurael (Fallen) — Scales of Judgment: a turning line splits light from dark; one side is judged at a time
+  scales: { cd: 16, cast: 1, time: 9, spin: 0.25, at: [2.5, 5.5, 8.5], warn: 1.3, reach: 20, mult: 1.2 },
 };
 
 /** Spawn pacing (d = difficulty). Lower numbers = calmer. No regular spawns during a boss fight. */
@@ -538,6 +562,10 @@ export const MIRTH = {
     // from `fanAt` passes a fan of cards (`fanArc` rad either side) spins around it at `fanSpin` rad/s: time your shots
     fanAt: 4, fanArc: 0.8, fanR: 1.7, fanSpin: 2.2, cardEvery: 3.2,
   },
+  // Nightmare only — Copycat: a 3×3 grid of pads (`pad` tiles wide, `walk` tiles of walkway between). It lights a
+  // sequence of pads (`show` s each, `gap` between), then you step on them in that order (a pad counts after `dwell` s
+  // on it). A wrong pad blows up under you and the sequence plays again. One sequence per round, `rounds` = lengths.
+  copy: { pad: 4, walk: 2, rounds: [3, 4, 5], show: 0.6, gap: 0.22, dwell: 0.18, pause: 1.1, mult: 0.7, cardEvery: 3.4 },
   // Last card: dance + potato (`passes`), dance + shell (`hats` × `rounds`), then the final dance. Cheats every `cheat` s.
   allin: { passes: 4, hats: 4, rounds: 2, swaps: 7, swapTime: 0.42, gap: 2, cheat: 12, dark: 2.2, darkR: 2.6, rush: 3, rushMult: 1.6 },
 };

@@ -5,6 +5,7 @@ import { drawPyreAir, drawPyreGround } from './pyre';
 import { drawMirthAir, drawMirthGround, mirthBullet, mirthStatus } from './mirth';
 import { auraelStatus, drawAuraelAir, drawAuraelGlow, drawAuraelGround, startFall } from './aurael';
 import { audio } from '../audio';
+import { drawNmAir, drawNmGround, nmStatus } from './nightmare';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawLightFx, drawScreenFx, fxFlash, fxRing, fxV, tint, updateFx } from './bossfx';
 import { markCardPicked, markEventSeen, markSeen, markSeenKey } from './seen';
@@ -967,6 +968,7 @@ export class Game implements EventHost, SkillHost {
     }
     if (m.kind === 'soul') { for (let i = 0; i < 10; i++) this.burst(m.x, m.y, i % 2 ? '#d0b8ff' : '#ffffff', 1); this.addText(m.x, m.y - 0.5, 'FREED', '#d0b8ff'); audio.sfx('kill', 0.05); return; }
     if (m.kind === 'wisp') { for (let i = 0; i < 8; i++) this.burst(m.x, m.y, '#bfe8ff', 1); audio.sfx('kill', 0.05); return; } // no kill / EXP / drop
+    if (m.kind === 'gate') { for (let i = 0; i < 24; i++) this.burst(m.x, m.y, i % 2 ? '#ff7a1a' : '#ffe9a0', 1); this.addText(m.x, m.y - 1, 'GATE SEALED', '#ffb347'); audio.sfx('boom'); return; }
     this.onKillPerks(m);
     this.kills++;
     const xp = m.def.boss ? m.expValue : Math.round(m.expValue * this.p.expMult * this.events.expMult()); // Hunter's Oath, Blackout
@@ -1224,6 +1226,7 @@ export class Game implements EventHost, SkillHost {
     for (const m of this.monsters) if (m.kind === 'pyre') drawPyreGround(ctx, m);
     for (const m of this.monsters) if (m.kind === 'mirth') drawMirthGround(ctx, m);
     for (const m of this.monsters) if (m.kind === 'aurael') drawAuraelGround(ctx, m);
+    if (this.nightmare) for (const m of this.monsters) if (m.def.boss) drawNmGround(ctx, m); // Nightmare aura + skill telegraphs
     this.drawPerkGround();
     this.events.drawGround(ctx);
 
@@ -1452,6 +1455,7 @@ export class Game implements EventHost, SkillHost {
     // map events: beams and glows show through the fog
     ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (w / 2 - camX * S), dpr * (h / 2 - camY * S));
     this.events.drawGlow(ctx);
+    if (this.nightmare) for (const m of this.monsters) if (m.def.boss) drawNmAir(ctx, m); // Nightmare skills show through the dark
     drawLightFx(ctx, this.fx);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.events.drawScreen(ctx, w, h, toSX, toSY);
@@ -1684,11 +1688,11 @@ export class Game implements EventHost, SkillHost {
       // phase marks on the bar: Bloodlust threshold (+ Eclipse thresholds for the twins)
       const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : b.kind === 'wraith' ? WRAITH.bloodlust.hpFrac : b.kind === 'pyre' ? PYRE.bloodlust.hpFrac : b.kind === 'aurael' ? AURAEL.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
       if (b.kind === 'sol') marks.push(...TWINS.eclipse.at.filter((f) => f > marks[0])); // no eclipse once Solar Flare starts
-      if (b.kind === 'mirth') marks.splice(0, 1, 0.25, 0.5, 0.75); // one notch per card
+      if (b.kind === 'mirth') marks.splice(0, 1, ...Array.from({ length: b.maxHp - 1 }, (_, i) => (i + 1) / b.maxHp)); // one notch per card
       drawBossBar(ctx, b, this.stage, this.bossTrail, w / 2, gy, gw, marks);
       ctx.font = 'bold 12px system-ui, sans-serif';
       // shield panel under the bar: Reaper's Veil / Eclipse core
-      const shield = b.veiled ? { text: 'VEILED', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
+      const shield = nmStatus(b) ?? (b.veiled ? { text: 'VEILED', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
         : b.state === 'core' ? { text: `TOTAL ECLIPSE · ${Math.max(0, b.coreLeft)} · ${Math.max(0, b.t).toFixed(1)}s`, f: b.coreLeft / b.coreMax, color: '#7dffb0' }
         : b.kind === 'pyre' && b.hidden ? { text: 'RAIN OF RUIN', f: 1, color: '#ff7a2a' }
         : b.kind === 'mirth' ? mirthStatus(b)
@@ -1696,7 +1700,7 @@ export class Game implements EventHost, SkillHost {
         : b.vuln > 0 ? { text: 'ECLIPSE BROKEN', f: b.vuln / TWINS.eclipse.stun, color: '#ffd27a' }
         : b.kind === 'sol' && b.nova ? { text: `SUPERNOVA · SURVIVE ${Math.max(0, b.nova.t).toFixed(1)}s`, f: b.nova.t / (TWINS.supernova.gather + TWINS.supernova.time), color: '#fff3c0' }
         : b.kind === 'sol' && b.ward ? { text: `TWIN WARD · SHOOT ${b.ward === 1 ? 'LUNA' : 'SOL'}`, f: b.wardT / b.wardMax, color: '#8ff4ff' }
-        : null;
+        : null);
       if (shield) {
         panel(ctx, gx + gw * 0.15, gy + 84, gw * 0.7, 34);
         ctx.fillStyle = shield.color; ctx.font = 'bold 11px system-ui, sans-serif';

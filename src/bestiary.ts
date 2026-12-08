@@ -147,6 +147,19 @@ export const BOSSES: Entry[] = [
   }),
 ];
 
+/** Each boss's Nightmare-only skill (Game Info's Nightmare page). */
+const NM_SKILLS: Partial<Record<MonsterKind, Skill>> = {
+  juggernaut: { name: 'Titan Fall', desc: 'กระโดดหายขึ้นฟ้า เงาไล่ตามคุณ แล้วหยุดนิ่งครู่หนึ่งก่อนกระแทกลงมา หินแตกพุ่งออกเป็นรูปดาว 8 ทิศ' },
+  warden: { name: 'Maelstrom', desc: 'หลุมดำดูดคุณเข้าหาตัว 4 วินาที ระหว่างนั้นลูกพลังหมุนเป็นเกลียวออกมา ถ้าถูกดูดถึงตัวจะโดนหนัก (Dash ช่วยหนีได้)' },
+  reaper: { name: 'Phantom Harvest', desc: 'เงา 4 ตนล้อมคุณ 4 ทิศ แสดงแนวเคียวไว้ก่อน แล้วฟันทีละตนตามเข็มนาฬิกา จุดที่เพิ่งฟันไปคือที่ปลอดภัย' },
+  sol: { name: 'Binary Orbit', desc: 'Sol กับ Luna ผูกกันด้วยสายเพลิงแล้วหมุนรอบจุดหนึ่ง กวาดทั้งวง Dash ข้ามสายหรืออยู่นอกวง' },
+  wraith: { name: 'Pale Procession', desc: 'กำแพงวิญญาณ 3 แถวเดินผ่านความมืด แต่ละแถวมีช่องว่างเดียวที่มีตะเกียงส่องไว้ และอยู่คนละตำแหน่ง' },
+  pyre: { name: 'Hellgate', desc: 'เปิดประตูนรก 2 บาน ปล่อย Ember Drake ออกมาเรื่อย ๆ จนกว่าจะยิงประตูพัง' },
+  mirth: { name: 'Copycat', desc: 'เกมใหม่: ช่องบนกระดานจะสว่างตามลำดับ เดินไปเหยียบให้ถูกลำดับ (3 → 5 ช่อง) เหยียบผิดช่องจะระเบิด' },
+  aurael: { name: 'Scales of Judgment', desc: '(ร่างตกสวรรค์) เส้นหมุนแบ่งสนามเป็นฝั่งแสงกับฝั่งมืด แต่ละครั้งจะประกาศว่าฝั่งไหนโดนพิพากษา ข้ามเส้นให้ทัน' },
+};
+for (const e of BOSSES) e.nmSkill = NM_SKILLS[e.kind];
+
 /** The skills an entry shows right now (secret ones once revealed; on the Nightmare page, revealed in Nightmare). */
 export const entrySkills = (e: Entry, nm = false) => (e.secret && e.secretKey && isSeenKey((nm ? 'nm:' : '') + e.secretKey) ? [...e.skills, ...e.secret] : e.skills);
 
@@ -155,11 +168,11 @@ export const entrySeen = (e: Entry, nm = false) => nm
   ? [e.kind, ...(e.also ?? [])].some((k) => isSeenKey('nm:' + k))
   : isSeen(e.kind) || !!e.also?.some(isSeen);
 
-/** A boss entry with its Nightmare numbers: HP / ATK / EXP × bossMult (the Mirthmaker's HP is always its 4 games). */
+/** A boss entry with its Nightmare numbers: HP / ATK / EXP × bossMult (the Mirthmaker's HP is its games: 4, Nightmare adds Copycat). */
 export function nightmareEntry(e: Entry): Entry {
   const k = NIGHTMARE.bossMult;
   const scale = (t?: string) => t?.replace(/\d+(\.\d+)?/g, (n) => String(Math.round(Number(n) * k)));
-  return { ...e, hp: e.kind === 'mirth' ? e.hp : e.hp * k, atk: e.atk * k, exp: e.exp * k, atkText: scale(e.atkText) };
+  return { ...e, hp: e.kind === 'mirth' ? e.hp + 1 : e.hp * k, atk: e.atk * k, exp: e.exp * k, atkText: scale(e.atkText) };
 }
 
 // ------------------------------------------------------------------ portraits

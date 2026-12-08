@@ -163,6 +163,7 @@ export function updateAurael(w: World, m: Monster, dt: number) {
   }
 
   if (st.act === 'fall') { updateFall(w, m, dt); return; }
+  if (m.nm?.act === 'scales') { m.faceX = nx; m.faceY = ny; return; } // Nightmare: holds still while it judges
   if (st.phase === 1) updateForm1(w, m, dt, atk, dist, nx, ny);
   else updateForm2(w, m, dt, atk, dist, nx, ny);
 }

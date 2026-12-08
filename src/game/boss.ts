@@ -18,6 +18,7 @@ import { drawPyre, pyreOpeners, updatePyre } from './pyre';
 import { drawMirth, mirthOpeners, updateMirth } from './mirth';
 import { auraelOpeners, drawAurael, updateAurael } from './aurael';
 import { type Monster, silence } from './monster';
+import { nmBossDown, updateNightmare } from './nightmare';
 import { PR, Summon, World, clamp, rand } from './world';
 
 /** Accent colour per boss for the intro card. */
@@ -88,7 +89,7 @@ export function updateSummon(w: World, dt: number) {
   m.stepCd = REAPER.step.first; m.veilCd = REAPER.veil.first; // Reaper openers
   if (m.kind === 'wraith') wraithOpeners(m);
   if (m.kind === 'pyre') pyreOpeners(m);
-  if (m.kind === 'mirth') { m.maxHp = m.hp = m.def.hp; mirthOpeners(m); } // always 4 games
+  if (m.kind === 'mirth') { m.maxHp = m.hp = m.def.hp + (w.nightmare ? 1 : 0); mirthOpeners(m, w.nightmare); } // always 4 games (Nightmare: 5, with Copycat)
   if (m.kind === 'aurael') auraelOpeners(m);
   m.faceX = Math.sign(w.p.x - s.x) || 1; m.faceY = 0;
   w.boss = m;
@@ -106,6 +107,7 @@ export function updateSummon(w: World, dt: number) {
 /** Boss died: next stage, gauge resets. */
 export function onBossKilled(w: World, m: Monster) {
   w.boss = null;
+  nmBossDown(w, m);
   w.stage++;
   fxFlash(w.fx, '#fff', 0.75);
   fxRing(w.fx, m.x, m.y, 12, '#ffd27a', 1, 0.35);
@@ -152,6 +154,14 @@ export function onBossKilled(w: World, m: Monster) {
 }
 
 export function updateBoss(w: World, m: Monster, dt: number) {
+  // Nightmare skill: while it holds the boss, the boss's own AI waits
+  if (w.nightmare && updateNightmare(w, m, dt)) {
+    m.flash -= dt;
+    if (m.kind !== 'aurael') bossAura(w, m);
+    m.x = clamp(m.x, m.def.radius, MAP_SIZE - m.def.radius);
+    m.y = clamp(m.y, m.def.radius, MAP_SIZE - m.def.radius);
+    return;
+  }
   // left far behind: burrow and resurface near the player
   if (m.kind !== 'mirth' && Math.hypot(w.p.x - m.x, w.p.y - m.y) > BOSS.leashDist && m.state === 'chase' && m.beamT <= 0 && m.beamWarn <= 0) {
     const pt = w.ringPoint(m.def.radius);
@@ -202,14 +212,15 @@ function bossAura(w: World, m: Monster) {
     const a = Math.random() * Math.PI * 2;
     fxV(w.fx, 'smoke', m.x + Math.cos(a) * r * 0.8, m.y + Math.sin(a) * r * 0.6, { vx: rand(-0.3, 0.3), vy: -rand(0.6, 1.3), life: rand(1, 1.5), size: rand(0.25, 0.4), grow: 0.45, drag: 0.6, pal });
   }
-  if (Math.random() < (m.enraged ? 0.8 : 0.3)) {
+  if (Math.random() < (m.enraged ? 0.8 : w.nightmare ? 0.55 : 0.3)) {
     const a = Math.random() * Math.PI * 2;
-    fxV(w.fx, 'ember', m.x + Math.cos(a) * r, m.y + Math.sin(a) * r * 0.7, { vx: rand(-0.5, 0.5), vy: -rand(1.2, 2.8), life: rand(0.7, 1.2), size: rand(0.03, 0.06), drag: 0.4, pal: m.enraged ? PAL.blood : pal });
+    fxV(w.fx, 'ember', m.x + Math.cos(a) * r, m.y + Math.sin(a) * r * 0.7, { vx: rand(-0.5, 0.5), vy: -rand(1.2, 2.8), life: rand(0.7, 1.2), size: rand(0.03, 0.06), drag: 0.4, pal: m.enraged || w.nightmare ? PAL.blood : pal });
   }
   void smoke; void ember;
 }
 
 export function drawBoss(ctx: CanvasRenderingContext2D, m: Monster) {
+  if (m.hidden && m.nm?.act === 'titan') return; // up in the air (Titan Fall)
   if (m.kind === 'warden') drawWarden(ctx, m);
   else if (m.kind === 'reaper') drawReaper(ctx, m);
   else if (m.kind === 'sol') drawSol(ctx, m);

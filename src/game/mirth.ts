@@ -14,10 +14,12 @@ import { PAL, fxExplode, fxFlash, fxGhost, fxLight, fxPunch, fxRing, fxV, tint }
 import type { Monster } from './monster';
 import { PR, World, clamp, rand } from './world';
 
-type GameId = 'dance' | 'shell' | 'potato';
-const NAMES: Record<GameId, string> = { dance: 'FLOOR DANCE', shell: 'SHELL GAME', potato: 'HOT POTATO' };
-const GAME_COLOR: Record<GameId | 'allin', string> = { dance: '#ff5ad8', shell: '#ffd23c', potato: '#ff8a3a', allin: '#ff2a4a' };
-const WHEEL: (GameId | 'allin')[] = ['dance', 'shell', 'potato', 'allin'];
+type GameId = 'dance' | 'shell' | 'potato' | 'copy';
+const NAMES: Record<GameId, string> = { dance: 'FLOOR DANCE', shell: 'SHELL GAME', potato: 'HOT POTATO', copy: 'COPYCAT' };
+const GAME_COLOR: Record<GameId | 'allin', string> = { dance: '#ff5ad8', shell: '#ffd23c', potato: '#ff8a3a', copy: '#4fe0ff', allin: '#ff2a4a' };
+/** The roulette wheel's slices (Nightmare adds Copycat). */
+const wheelOf = (st: MirthState): (GameId | 'allin')[] => (st.order.includes('copy') ? ['dance', 'shell', 'potato', 'copy', 'allin'] : ['dance', 'shell', 'potato', 'allin']);
+const PAD_COLORS = ['#ff4fd8', '#b06bff', '#ffd23c', '#4fe0ff', '#7dffb0', '#ff8a3a', '#ff5a7a', '#8fb8ff', '#f4f0a0'];
 const TILE_COLORS = ['#ff4fd8', '#b06bff', '#ffd23c', '#4fe0ff'];
 
 /** A shower of spinning confetti (visual only). */
@@ -43,6 +45,12 @@ interface Shell {
 interface Bomb { holder: 'player' | 'boss' | 'fly'; to: 'player' | 'boss'; t: number; max: number; x: number; y: number; fx: number; fy: number }
 interface Decoy { x: number; y: number; alive: boolean; t: number }
 interface Potato { passes: number; need: number; bomb: Bomb; hopT: number; decoys: Decoy[]; fanAng: number; cardT: number }
+/** Copycat: the pad sequence to repeat. `on`: pad lit right now (shown / stepped / blown) and how. */
+interface Copy {
+  round: number; seq: number[]; idx: number; phase: 'show' | 'input' | 'pause'; t: number;
+  pad: number; dwell: number; armed: boolean; cardT: number;
+  on: { pad: number; t: number; kind: 'show' | 'ok' | 'bad' }[];
+}
 
 export interface MirthState {
   /** Board centre and its top-left corner. */
@@ -54,7 +62,7 @@ export interface MirthState {
   next: GameId | 'allin';
   /** All In step (0–2), or -1. */
   allin: number;
-  dance: Dance | null; shell: Shell | null; potato: Potato | null;
+  dance: Dance | null; shell: Shell | null; potato: Potato | null; copy: Copy | null;
   /** Got hit during the current game (no PERFECT). */
   hit: boolean; lastHp: number;
   cheatT: number; rushT: number; darkT: number;
@@ -65,14 +73,15 @@ export interface MirthState {
   parryT: number;
 }
 
-export function mirthOpeners(m: Monster) {
+/** `nightmare`: a fifth card, Copycat, joins the games. */
+export function mirthOpeners(m: Monster, nightmare = false) {
   const N = MIRTH.arena, c = MAP_SIZE / 2;
-  const order: GameId[] = ['dance', 'shell', 'potato'];
+  const order: GameId[] = nightmare ? ['dance', 'shell', 'potato', 'copy'] : ['dance', 'shell', 'potato'];
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   m.mirth = {
     cx: c, cy: c, ox: c - N / 2, oy: c - N / 2,
     phase: 'intro', t: MIRTH.intro, order, played: 0, next: order[0], allin: -1,
-    dance: null, shell: null, potato: null, hit: false, lastHp: Infinity,
+    dance: null, shell: null, potato: null, copy: null, hit: false, lastHp: Infinity,
     cheatT: MIRTH.allin.cheat, rushT: 0, darkT: 0,
     bx: c, by: c - 4, wheel: 0, wheelTarget: 0, mood: 'smile', moodT: 0, parryT: 0,
   };
@@ -89,7 +98,7 @@ function speedOf(w: World, st: MirthState) {
 function setMood(st: MirthState, mood: MirthState['mood'], t = 1.2) { st.mood = mood; st.moodT = t; }
 
 export function updateMirth(w: World, m: Monster, dt: number) {
-  if (!m.mirth) mirthOpeners(m);
+  if (!m.mirth) mirthOpeners(m, w.nightmare);
   const st = m.mirth!, p = w.p, N = MIRTH.arena;
   // the board is the whole world for now
   p.x = clamp(p.x, st.ox + PR, st.ox + N - PR);
@@ -140,7 +149,7 @@ export function updateMirth(w: World, m: Monster, dt: number) {
 function startRoulette(w: World, m: Monster, st: MirthState) {
   st.phase = 'roulette'; st.t = MIRTH.roulette;
   st.next = m.hp <= 1.5 ? 'allin' : st.order[Math.min(st.played, st.order.length - 1)];
-  const s = (Math.PI * 2) / WHEEL.length, i = WHEEL.indexOf(st.next);
+  const wheel = wheelOf(st), s = (Math.PI * 2) / wheel.length, i = wheel.indexOf(st.next);
   st.wheelTarget = -Math.PI / 2 - (i + 0.5) * s;
   st.bx = st.cx; st.by = st.cy - 4;
   setMood(st, 'smirk', MIRTH.roulette);
@@ -172,13 +181,14 @@ function beginGame(w: World, m: Monster, st: MirthState) {
   audio.sfx('levelup');
   if (g === 'dance') st.dance = newDance(MIRTH.dance.time, false, false);
   else if (g === 'shell') st.shell = newShell(MIRTH.shell.rounds.map((r) => ({ ...r, hats: r.hats + (w.nightmare ? 1 : 0) })));
+  else if (g === 'copy') st.copy = newCopy(0);
   else st.potato = newPotato(m, MIRTH.potato.passes + (w.nightmare ? 2 : 0));
 }
 
 function beginAllInStep(w: World, m: Monster, st: MirthState) {
   const A = MIRTH.allin;
   st.phase = 'play';
-  st.dance = st.shell = st.potato = null;
+  st.dance = st.shell = st.potato = st.copy = null;
   if (st.allin === 0) {
     st.dance = newDance(Infinity, true, false);
     st.potato = newPotato(m, A.passes + (w.nightmare ? 1 : 0));
@@ -198,16 +208,17 @@ function play(w: World, m: Monster, st: MirthState, dt: number, sp: number) {
   else if (st.shell) { st.bx = st.cx; st.by = st.cy - 6.5; }
   else { st.bx = st.cx; st.by = st.cy; }
 
-  let dance = false, shell = false, potato = false;
+  let dance = false, shell = false, potato = false, copy = false;
+  if (st.copy) copy = updateCopy(w, m, st, dt, sp);
   if (st.dance) dance = updateDance(w, m, st, dt, sp);
   if (st.shell) shell = updateShell(w, m, st, dt, sp);
   if (st.potato) potato = updatePotato(w, m, st, dt, sp);
 
   if (st.allin < 0) {
-    if (dance || shell || potato) winGame(w, m, st);
+    if (dance || shell || potato || copy) winGame(w, m, st);
   } else if ((st.allin === 0 && potato) || (st.allin === 1 && shell)) {
     st.allin++;
-    st.dance = st.shell = st.potato = null;
+    st.dance = st.shell = st.potato = st.copy = null;
     for (const a of w.acids) w.burst(a.x, a.y, a.color, 3);
     w.acids.length = 0;
     st.phase = 'break'; st.t = MIRTH.allin.gap;
@@ -219,7 +230,7 @@ function play(w: World, m: Monster, st: MirthState, dt: number, sp: number) {
 
 function winGame(w: World, m: Monster, st: MirthState) {
   const p = w.p, perfect = !st.hit;
-  st.dance = st.shell = st.potato = null;
+  st.dance = st.shell = st.potato = st.copy = null;
   st.allin = -1; st.rushT = 0; st.darkT = 0;
   for (const a of w.acids) w.burst(a.x, a.y, a.color, 3);
   w.acids.length = 0;
@@ -279,6 +290,91 @@ function throwCards(w: World, m: Monster, st: MirthState) {
   setMood(st, 'smirk', 0.6);
   confetti(w, m.x + Math.cos(base) * 1.1, m.y + Math.sin(base) * 1.1 - 0.4, 6, 4);
   audio.sfx('slash', 0.1);
+}
+
+// ------------------------------------------------------------------ Copycat (Nightmare)
+/** Pad `k`'s top-left corner on the board (tiles from the board's corner). */
+function padAt(k: number): [number, number] {
+  const C = MIRTH.copy, step = C.pad + C.walk, o = (MIRTH.arena - (3 * C.pad + 2 * C.walk)) / 2;
+  return [o + (k % 3) * step, o + Math.floor(k / 3) * step];
+}
+
+/** The pad under the player (-1 on the walkways). */
+function padUnder(st: MirthState, x: number, y: number): number {
+  const C = MIRTH.copy;
+  for (let k = 0; k < 9; k++) {
+    const [px, py] = padAt(k);
+    if (x >= st.ox + px && x < st.ox + px + C.pad && y >= st.oy + py && y < st.oy + py + C.pad) return k;
+  }
+  return -1;
+}
+
+function copySeq(n: number): number[] {
+  const s: number[] = [];
+  while (s.length < n) { const k = Math.floor(Math.random() * 9); if (k !== s[s.length - 1]) s.push(k); }
+  return s;
+}
+
+function newCopy(round: number, cardT = 2.5): Copy {
+  return { round, seq: copySeq(MIRTH.copy.rounds[round]), idx: 0, phase: 'pause', t: 1.2, pad: -1, dwell: 0, armed: false, cardT, on: [] };
+}
+
+/** Returns true once every round is repeated right. */
+function updateCopy(w: World, m: Monster, st: MirthState, dt: number, sp: number): boolean {
+  const c = st.copy!, C = MIRTH.copy, p = w.p;
+  for (const o of c.on) o.t -= dt;
+  c.on = c.on.filter((o) => o.t > 0);
+  c.t -= dt * sp;
+  if (c.phase === 'pause') {
+    st.bx = st.cx; st.by = st.cy;
+    if (c.t <= 0) { c.phase = 'show'; c.t = 0.3; c.idx = 0; }
+    return false;
+  }
+  if (c.phase === 'show') {
+    // it dances the sequence: one pad at a time, from the middle of the board
+    if (c.t <= 0) {
+      if (c.idx >= c.seq.length) { c.phase = 'input'; c.idx = 0; c.pad = padUnder(st, p.x, p.y); c.armed = false; c.dwell = 0; setMood(st, 'smirk', 1); return false; }
+      const k = c.seq[c.idx++];
+      c.on.push({ pad: k, t: C.show / sp, kind: 'show' });
+      c.t = C.show + C.gap;
+      const [px, py] = padAt(k);
+      st.bx = st.ox + px + C.pad / 2; st.by = st.oy + py + C.pad / 2 - 1.2;
+      confetti(w, st.ox + px + C.pad / 2, st.oy + py + C.pad / 2, 10, 4, [PAD_COLORS[k], '#ffffff']);
+      audio.sfx('pickup');
+    }
+    return false;
+  }
+  // input: walk the walkways, stop on each pad in turn
+  if ((c.cardT -= dt * sp) <= 0) { c.cardT = C.cardEvery; throwCards(w, m, st); }
+  st.bx = st.cx; st.by = st.cy - 7.5;
+  const k = padUnder(st, p.x, p.y);
+  if (k !== c.pad) { c.pad = k; c.dwell = 0; c.armed = k >= 0; }
+  else if (c.armed && (c.dwell += dt) >= C.dwell) {
+    c.armed = false; // has to leave this pad before it counts again
+    const [px, py] = padAt(k), mx = st.ox + px + C.pad / 2, my = st.oy + py + C.pad / 2;
+    if (k === c.seq[c.idx]) {
+      c.idx++;
+      c.on.push({ pad: k, t: 0.5, kind: 'ok' });
+      fxLight(w.fx, mx, my, 4, PAD_COLORS[k], 0.4, 0.4);
+      audio.sfx('levelup');
+      if (c.idx >= c.seq.length) { // round done
+        if (c.round + 1 >= C.rounds.length) return true;
+        st.copy = newCopy(c.round + 1, c.cardT);
+        w.addText(p.x, p.y - 1, `ROUND ${c.round + 2}`, '#4fe0ff');
+        setMood(st, 'annoyed', 1.2);
+      }
+    } else {
+      // wrong pad: it blows up under you, and the sequence plays again
+      w.hurtPlayer(Math.max(1, Math.round(bossAtk(m, w.stage) * C.mult)), mx, my, false);
+      c.on.push({ pad: k, t: 0.6, kind: 'bad' });
+      fxExplode(w.fx, mx, my, 1.8, 'fire', { debris: 6, smoke: 4, sparks: 20, up: 0.5 });
+      w.shake = Math.max(w.shake, 0.4);
+      audio.sfx('boom');
+      setMood(st, 'smile', 1.5);
+      c.phase = 'pause'; c.t = C.pause; c.idx = 0;
+    }
+  }
+  return false;
 }
 
 // ------------------------------------------------------------------ Floor Dance
@@ -728,12 +824,13 @@ export function mirthStatus(m: Monster): { text: string; f: number; color: strin
   if (st.phase === 'won' || st.phase === 'break') return null;
   const parts: string[] = [];
   let f = 0;
-  const D = st.dance, sh = st.shell, pt = st.potato;
+  const D = st.dance, sh = st.shell, pt = st.potato, cp = st.copy;
+  if (cp) { parts.push(`COPYCAT · ROUND ${cp.round + 1} / ${MIRTH.copy.rounds.length} · ${cp.phase === 'input' ? `STEP ${cp.idx} / ${cp.seq.length}` : 'WATCH'}`); f = (cp.round + (cp.phase === 'input' ? cp.idx / cp.seq.length : 0)) / MIRTH.copy.rounds.length; }
   if (pt) { parts.push(`HOT POTATO · ${pt.passes} / ${pt.need}`); f = pt.passes / pt.need; }
   if (sh) { parts.push(`SHELL GAME · ${sh.round} / ${sh.rounds.length}${sh.phase === 'pick' ? ` · ${Math.max(0, sh.t).toFixed(1)}s` : ''}`); f = sh.round / sh.rounds.length; }
   if (D && !D.light) { parts.push(`FLOOR DANCE · ${Math.max(0, D.goal - D.t).toFixed(1)}s`); f = D.t / D.goal; }
   if (st.allin >= 0) parts.unshift(`ALL IN ${st.allin + 1}/3`);
-  return { text: parts.join('  ·  '), f, color: st.allin >= 0 ? '#ff5a7a' : GAME_COLOR[pt ? 'potato' : sh ? 'shell' : 'dance'] };
+  return { text: parts.join('  ·  '), f, color: st.allin >= 0 ? '#ff5a7a' : GAME_COLOR[cp ? 'copy' : pt ? 'potato' : sh ? 'shell' : 'dance'] };
 }
 
 // ------------------------------------------------------------------ drawing
@@ -773,6 +870,33 @@ export function drawMirthGround(ctx: CanvasRenderingContext2D, m: Monster) {
         ctx.fillRect(st.ox + (q % N) + ins, st.oy + Math.floor(q / N) + ins, 1 - ins * 2, 1 - ins * 2);
       }
       ctx.globalAlpha = 1;
+    }
+  }
+  // Copycat pads: dim islands; the one shown / stepped right / blown up lights
+  const cp = st.copy;
+  if (cp) {
+    const C = MIRTH.copy;
+    for (let k = 0; k < 9; k++) {
+      const [px, py] = padAt(k), x = st.ox + px, y = st.oy + py;
+      const lit = cp.on.find((o) => o.pad === k);
+      ctx.fillStyle = lit ? (lit.kind === 'bad' ? '#ff2a2a' : PAD_COLORS[k]) : 'rgba(10,6,18,0.7)';
+      ctx.globalAlpha = lit ? 0.35 + 0.5 * Math.min(1, lit.t * 3) : 1;
+      ctx.fillRect(x, y, C.pad, C.pad);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = PAD_COLORS[k]; ctx.lineWidth = lit ? 0.16 : 0.07;
+      ctx.globalAlpha = lit ? 1 : 0.55;
+      ctx.strokeRect(x + 0.08, y + 0.08, C.pad - 0.16, C.pad - 0.16);
+      ctx.globalAlpha = 1;
+      if (cp.phase === 'input' && cp.pad === k && cp.armed) { // stopping on it
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.1;
+        ctx.beginPath(); ctx.arc(x + C.pad / 2, y + C.pad / 2, 1.1, -Math.PI / 2, -Math.PI / 2 + Math.min(1, cp.dwell / C.dwell) * Math.PI * 2); ctx.stroke();
+      }
+    }
+    // pips: how far through the sequence
+    for (let i = 0; i < cp.seq.length; i++) {
+      const done = cp.phase === 'input' ? i < cp.idx : cp.phase === 'show' ? i < cp.idx : false;
+      ctx.fillStyle = done ? '#4fe0ff' : 'rgba(255,255,255,0.25)';
+      ctx.beginPath(); ctx.arc(st.cx + (i - (cp.seq.length - 1) / 2) * 0.7, st.oy - 0.8, 0.2, 0, 7); ctx.fill();
     }
   }
   // hats
@@ -960,14 +1084,14 @@ export function drawMirthAir(ctx: CanvasRenderingContext2D, m: Monster) {
   if (!st) return;
   const now = performance.now() / 1000;
   if (st.phase === 'roulette') {
-    const x = m.x, y = m.y - 3.4, R = 1.15, s = (Math.PI * 2) / WHEEL.length;
+    const wheel = wheelOf(st), x = m.x, y = m.y - 3.4, R = 1.15, s = (Math.PI * 2) / wheel.length;
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(x, y, R + 0.15, 0, 7); ctx.fill();
-    WHEEL.forEach((g, i) => {
+    wheel.forEach((g, i) => {
       ctx.fillStyle = GAME_COLOR[g];
       ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, R, st.wheel + i * s, st.wheel + (i + 1) * s); ctx.closePath(); ctx.fill();
       const a = st.wheel + (i + 0.5) * s;
       ctx.fillStyle = '#1c1024'; ctx.font = 'bold 0.36px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(g === 'dance' ? '✦' : g === 'shell' ? '♛' : g === 'potato' ? '✹' : '♠', x + Math.cos(a) * R * 0.62, y + Math.sin(a) * R * 0.62);
+      ctx.fillText(g === 'dance' ? '✦' : g === 'shell' ? '♛' : g === 'potato' ? '✹' : g === 'copy' ? '◈' : '♠', x + Math.cos(a) * R * 0.62, y + Math.sin(a) * R * 0.62);
     });
     ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.stroke();
     ctx.fillStyle = '#ffd23c'; ctx.beginPath(); ctx.arc(x, y, 0.14, 0, 7); ctx.fill();
