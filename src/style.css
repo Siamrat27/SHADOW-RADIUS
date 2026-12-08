@@ -488,3 +488,7 @@ button.chapter-card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px #
 /* class select on smaller PC windows (after the base rules so these win) */
 @media (max-width: 1100px) and (min-width: 881px) { .class-body { padding: 12px; } .class-name { font-size: 20px; letter-spacing: 2px; } .class-stats .bstat { grid-template-columns: 46px 1fr 26px; } }
 @media (max-height: 860px) { .class-art { height: 76px; } .class-icon { font-size: 42px; } .modes-title { margin-bottom: 14px; } }
+/* main menu tagline: quiet, wide, a red glow that breathes */
+.tag.tagline { font-style: italic; text-transform: uppercase; font-size: 12px; letter-spacing: 4px; color: #c9a9ad;
+  text-shadow: 0 0 10px rgba(255,40,60,.55); animation: watch 4s ease-in-out infinite; }
+@keyframes watch { 0%, 100% { opacity: .65; } 50% { opacity: 1; text-shadow: 0 0 14px rgba(255,40,60,.85); } }

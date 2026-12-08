@@ -244,7 +244,7 @@ function menu() {
   show(`
     <div class="card menu">
       <h1 class="logo"><span class="l1">SHADOW</span><span class="l2">RADIUS</span></h1>
-      <p class="tag">Something in the dark is watching you</p>
+      <p class="tag tagline">Something in the dark is watching you</p>
       <button class="play" data-act="play" autofocus><span>▶</span> PLAY</button>
       ${who}
       ${account}
