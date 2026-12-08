@@ -402,7 +402,7 @@ function chapterSelect(mode: GameMode) {
         <span class="ch-num">CHAPTER ${c.id}</span>
         <span class="ch-name">${esc(c.name)}</span>
         <span class="ch-th">${esc(c.th)}</span>
-        <p>${esc(c.desc)}</p>
+        ${c.desc ? `<p>${esc(c.desc)}</p>` : ''}
         <span class="mode-cta">เลือกบทนี้ ▶</span>
       </button>` : `
       <div class="chapter-card locked">

@@ -242,7 +242,7 @@ export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol',
  * Every boss and monster in the game so far belongs to Chapter 1. `open`: playable yet.
  */
 export const CHAPTERS = [
-  { id: 1, name: 'The Last Light', th: 'แสงสุดท้าย', desc: 'ฝ่าความมืดและล้มบอสให้ครบ 8 ตัว เพื่อจบบทแรก', bosses: BOSS_ROSTER, open: true },
+  { id: 1, name: 'The Last Light', th: 'แสงสุดท้าย', desc: '', bosses: BOSS_ROSTER, open: true },
   { id: 2, name: '???', th: 'เร็ว ๆ นี้', desc: '', bosses: [] as BossKind[], open: false },
   { id: 3, name: '???', th: 'เร็ว ๆ นี้', desc: '', bosses: [] as BossKind[], open: false },
 ];
