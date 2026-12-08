@@ -237,6 +237,15 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
 
 /** Boss for each stage; after the list ends it loops, getting stronger each loop. */
 export const BOSS_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre', 'mirth', 'aurael'];
+/**
+ * Chapters: each is a set of stages ending with its last boss; beating that boss ends the run (CHAPTER CLEAR).
+ * Every boss and monster in the game so far belongs to Chapter 1. `open`: playable yet.
+ */
+export const CHAPTERS = [
+  { id: 1, name: 'The Last Light', th: 'แสงสุดท้าย', desc: 'ฝ่าความมืดและล้มบอสให้ครบ 8 ตัว เพื่อจบบทแรก', bosses: BOSS_ROSTER, open: true },
+  { id: 2, name: '???', th: 'เร็ว ๆ นี้', desc: '', bosses: [] as BossKind[], open: false },
+  { id: 3, name: '???', th: 'เร็ว ๆ นี้', desc: '', bosses: [] as BossKind[], open: false },
+];
 /** Boss Rush fights these (a fixed list, so adding a boss to the roster doesn't change Rush scores until it's added here). */
 export const RUSH_ROSTER: BossKind[] = ['juggernaut', 'warden', 'reaper', 'sol', 'wraith', 'pyre', 'mirth', 'aurael'];
 

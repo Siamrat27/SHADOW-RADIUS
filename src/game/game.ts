@@ -16,7 +16,7 @@ import { EventHost, MapEvents, PickKind, shrineChoices } from './events';
 import { ClassKit, SKILL_LABEL, SkillHost } from './skills';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  MONSTER_EXP, AURAEL, BOSS, CASUAL, CLASSES, ClassId, classStats, RUSH_ROSTER, BOSS_RUSH, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
+  MONSTER_EXP, AURAEL, BOSS, CASUAL, CLASSES, ClassId, classStats, RUSH_ROSTER, BOSS_RUSH, CHAPTERS, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
 import { getAutoAim, getDevice } from './device';
@@ -120,6 +120,9 @@ export class Game implements EventHost, SkillHost {
   readonly kit = new ClassKit(this);
   /** A boss was being summoned / fought last frame (to clear the map once when one comes). */
   private wasBossPhase = false;
+  /** Chapter cleared (its last boss is down): time left before the run ends. */
+  private chapterEnd = 0;
+  private chapterDone = false;
   // --- card effects in the world
   private flares: { x0: number; y0: number; x: number; y: number; t: number }[] = [];
   private fires: { x: number; y: number; t: number; cd: number }[] = [];
@@ -170,8 +173,17 @@ export class Game implements EventHost, SkillHost {
     window.removeEventListener('blur', this.onBlur);
   }
 
+  /** The chapter's last boss is down: the field goes quiet, then the run ends as a clear. */
+  private clearChapter() {
+    const C = CHAPTERS[0];
+    this.chapterDone = true; this.chapterEnd = 5;
+    this.banner = { text: `CHAPTER ${C.id} CLEAR`, sub: C.name.toUpperCase(), color: '#ffd27a', life: 4.8 };
+    for (const o of this.monsters) if (!o.def.boss && o.hp > 0) { o.hp = 0; silence(o); this.burst(o.x, o.y, '#ffd27a', 6); }
+    this.drops.length = 0;
+  }
+
   get stats(): GameStats {
-    const cleared = this.rush && this.stage > RUSH_ROSTER.length;
+    const cleared = this.rush ? this.stage > RUSH_ROSTER.length : this.chapterDone;
     const score = this.rush ? rushScore(this.stage - 1, this.elapsed, cleared) : computeScore(this.exp, this.elapsed);
     return { exp: this.exp, kills: this.kills, level: this.level, seconds: Math.floor(this.elapsed), score, stage: this.stage, mode: this.mode, ...(cleared ? { cleared } : {}) };
   }
@@ -600,7 +612,7 @@ export class Game implements EventHost, SkillHost {
     if (!frozen) {
       // spawning (none during a boss fight)
       const d = this.difficulty();
-      const bossPhase = !!(this.boss || this.summon);
+      const bossPhase = !!(this.boss || this.summon) || this.chapterDone;
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && !bossPhase && !this.rush) {
         const S = this.stage >= SPAWN.lateFrom ? SPAWN.late : SPAWN; // slower growth from stage 4 on
@@ -611,6 +623,7 @@ export class Game implements EventHost, SkillHost {
         for (let i = 0; i < batch && this.monsters.length < maxAlive; i++) this.spawn(pickKind(this.elapsed, d, this.stage, this.monsters));
       }
       if (!bossPhase && !this.rush && this.gauge >= gaugeNeed(this.stage)) startBossSummon(this);
+      if (this.chapterDone && (this.chapterEnd -= dt) <= 0) { this.state = 'over'; this.monsters.forEach(silence); this.cb.onGameOver(this.stats); return; }
       if (this.rush && this.rushBreak > 0 && (this.rushBreak -= dt) <= 0) {
         if (this.stage > RUSH_ROSTER.length) { this.state = 'over'; this.monsters.forEach(silence); this.cb.onGameOver(this.stats); return; }
         this.rushBuild();
@@ -981,7 +994,7 @@ export class Game implements EventHost, SkillHost {
     }
     for (let i = 0; i < 14; i++) this.burst(m.x, m.y, m.def.color, 1);
     audio.sfx('kill', 0.05);
-    if (m.def.boss) { onBossKilled(this, m); if (this.rush) this.rushBreak = BOSS_RUSH.break; else if (!this.boss) { this.events.spawnShrine(); this.spawnTimer = Math.max(0, this.spawnTimer) + EVENTS.shrine.calm; } }
+    if (m.def.boss) { onBossKilled(this, m); if (this.rush) this.rushBreak = BOSS_RUSH.break; else if (m.kind === CHAPTERS[0].bosses[CHAPTERS[0].bosses.length - 1]) this.clearChapter(); else if (!this.boss) { this.events.spawnShrine(); this.spawnTimer = Math.max(0, this.spawnTimer) + EVENTS.shrine.calm; } }
     else if (Math.random() < DROPS.chance * (this.events.bloodMoon() ? EVENTS.map.bloodmoon.drops : 1)) {
       const kinds: DropKind[] = ['heal', 'shield', 'haste'];
       this.drops.push({ x: m.x, y: m.y, kind: kinds[Math.floor(Math.random() * kinds.length)], t: DROPS.life });
@@ -995,6 +1008,7 @@ export class Game implements EventHost, SkillHost {
   }
 
   private openLevelUp() {
+    if (this.chapterDone) { this.pendingLevels = 0; return; } // the chapter is over: no more cards
     this.choices = rollCards(this.p, this.taken, 4, { nightmare: this.nightmare, stage: this.stage });
     if (!this.choices.length) { this.pendingLevels = 0; return; }
     this.state = 'levelup';

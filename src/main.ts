@@ -3,7 +3,7 @@ import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
 import { Game, GameStats } from './game/game';
-import { BOSS, BOSS_ROSTER, CASUAL, CLASSES, CLASS_ORDER, ClassId, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE, classBase } from './game/config';
+import { BOSS, BOSS_ROSTER, CASUAL, CHAPTERS, CLASSES, CLASS_ORDER, ClassId, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE, classBase } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 import { CARD_INFO, CARD_KIND, CardKind, PERK_NAMES, STAT_CAPS } from './game/card';
@@ -373,7 +373,7 @@ function modeSelect() {
       </div>
       <button class="ghost modes-back" data-act="back">← กลับเมนู</button>
     </div>`);
-  ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => classSelect(b.dataset.mode as GameMode)));
+  ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => { const md = b.dataset.mode as GameMode; if (md === 'bossrush') classSelect(md); else chapterSelect(md); }));
   // the cards sit on a strip that scrolls sideways: arrows step one card, the mouse wheel scrolls it too
   const strip = $('.mode-grid') as HTMLElement;
   const arrows = ui.querySelectorAll<HTMLButtonElement>('[data-scroll]');
@@ -389,6 +389,36 @@ function modeSelect() {
   $('[data-act=back]').addEventListener('click', menu);
   ui.querySelectorAll('.lock-actions [data-act=login]').forEach((b) => b.addEventListener('click', () => authForm('login')));
   ui.querySelectorAll('.lock-actions [data-act=register]').forEach((b) => b.addEventListener('click', () => authForm('register')));
+}
+
+// ------------------------------------------------------------------ chapter select
+const MODE_LABEL: Record<GameMode, string> = { normal: 'NORMAL', nightmare: 'NIGHTMARE', bossrush: 'BOSS RUSH', casual: 'CASUAL' };
+
+/** Pick a chapter (Normal / Nightmare / Casual). Boss Rush skips this. */
+function chapterSelect(mode: GameMode) {
+  backdrop();
+  const card = (c: typeof CHAPTERS[number]) => c.open ? `
+      <button class="chapter-card" data-ch="${c.id}">
+        <span class="ch-num">CHAPTER ${c.id}</span>
+        <span class="ch-name">${esc(c.name)}</span>
+        <span class="ch-th">${esc(c.th)}</span>
+        <p>${esc(c.desc)}</p>
+        <span class="mode-cta">เลือกบทนี้ ▶</span>
+      </button>` : `
+      <div class="chapter-card locked">
+        <span class="ch-num">CHAPTER ${c.id}</span>
+        <span class="ch-lock">🔒</span>
+        <span class="ch-th">${esc(c.th)}</span>
+      </div>`;
+  show(`
+    <div class="modes chapters">
+      <h2 class="modes-title">เลือกบท</h2>
+      <p class="muted">โหมด ${MODE_LABEL[mode]} · ล้มบอสตัวสุดท้ายของบทเพื่อจบบท</p>
+      <div class="chapter-grid">${CHAPTERS.map(card).join('')}</div>
+      <button class="ghost modes-back" data-act="back">← เลือกโหมด</button>
+    </div>`);
+  ui.querySelectorAll<HTMLButtonElement>('[data-ch]').forEach((b) => b.addEventListener('click', () => classSelect(mode)));
+  $('[data-act=back]').addEventListener('click', modeSelect);
 }
 
 // ------------------------------------------------------------------ class select
@@ -429,7 +459,7 @@ function classSelect(mode: GameMode) {
         ${lock}
       </${locked ? 'div' : 'button'}>`;
   };
-  const label: Record<GameMode, string> = { normal: 'NORMAL', nightmare: 'NIGHTMARE', bossrush: 'BOSS RUSH', casual: 'CASUAL' };
+  const label = MODE_LABEL;
   show(`
     <div class="modes classes">
       <h2 class="modes-title">เลือก Class</h2>
@@ -442,7 +472,7 @@ function classSelect(mode: GameMode) {
     localStorage.setItem('sr_class', currentCls);
     startGame(mode);
   }));
-  $('[data-act=back]').addEventListener('click', modeSelect);
+  $('[data-act=back]').addEventListener('click', () => (mode === 'bossrush' ? modeSelect() : chapterSelect(mode)));
   ui.querySelectorAll('.class-lock [data-act=login]').forEach((b) => b.addEventListener('click', () => authForm('login')));
   ui.querySelectorAll('.class-lock [data-act=register]').forEach((b) => b.addEventListener('click', () => authForm('register')));
 }
@@ -824,7 +854,8 @@ function gameOverScreen(s: GameStats) {
   } else saveLine = `<p class="error">${esc(submitState.msg ?? 'บันทึกไม่สำเร็จ')}</p>`;
   show(`
     <div class="card gameover">
-      <h2${s.cleared ? ' class="win"' : ''}>${s.cleared ? 'BOSS RUSH CLEARED' : s.surrendered ? 'SURRENDERED' : 'YOU DIED'}</h2>
+      <h2${s.cleared ? ` class="win${s.mode !== 'bossrush' ? ' ch' : ''}"` : ''}>${s.cleared ? (s.mode === 'bossrush' ? 'BOSS RUSH CLEARED' : `CHAPTER ${CHAPTERS[0].id} CLEAR`) : s.surrendered ? 'SURRENDERED' : 'YOU DIED'}</h2>
+      ${s.cleared && s.mode !== 'bossrush' ? `<p class="ch-clear">จบบทที่ ${CHAPTERS[0].id} · ${esc(CHAPTERS[0].th)} — ${esc(CHAPTERS[0].name)}</p>` : ''}
       ${s.mode === 'nightmare' ? '<p class="nm-tag">☠ NIGHTMARE</p>' : s.mode === 'bossrush' ? '<p class="nm-tag rush">⚔ BOSS RUSH</p>' : s.mode === 'casual' ? '<p class="nm-tag casual">🌙 CASUAL</p>' : ''}
       <div class="score">${s.score.toLocaleString()}</div>
       ${s.mode === 'bossrush' ? `<div class="stats">

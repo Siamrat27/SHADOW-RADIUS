@@ -467,3 +467,19 @@ body.mobile .choice kbd, body.mobile .reroll kbd { display: none; }
 /* Game Info, Nightmare page: boss portraits on a blood-red backdrop */
 .beasts.nightmare .beast.boss:not(.unknown) .portrait { background: radial-gradient(circle at 50% 60%, rgba(255,30,50,.38), rgba(90,0,15,.35) 45%, rgba(0,0,0,.75) 75%); box-shadow: inset 0 0 18px rgba(255,30,50,.35); }
 .beasts.nightmare .beast.boss:not(.unknown) h3, .beasts.nightmare .beast.boss:not(.unknown) .name { text-shadow: 0 0 14px rgba(255,40,60,.7); }
+/* chapter select */
+.chapter-grid { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; margin: 18px 0; }
+.chapter-card { width: 290px; min-height: 300px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 18px; border-radius: 10px; text-align: center;
+  border: 1px solid rgba(255,210,122,.4); background: radial-gradient(circle at 50% 0%, rgba(255,210,122,.16), transparent 60%), linear-gradient(180deg, rgba(24,18,10,.95), rgba(8,6,4,.97)); color: inherit; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+button.chapter-card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px #ffd27a, 0 0 40px rgba(255,194,74,.3); }
+.chapter-card .ch-num { font-size: 12px; letter-spacing: 4px; color: #ffd27a; opacity: .8; }
+.chapter-card .ch-name { font-size: 26px; font-weight: 800; color: #ffe9b0; text-shadow: 0 0 18px rgba(255,194,74,.45); }
+.chapter-card .ch-th { font-size: 14px; color: #cbb98e; }
+.chapter-card p { font-size: 13px; color: #b9b2a2; margin: 6px 0; }
+.chapter-card .mode-cta { margin-top: auto; }
+.chapter-card.locked { border-color: rgba(255,255,255,.1); background: rgba(10,10,14,.85); cursor: default; justify-content: center; opacity: .65; }
+.chapter-card.locked .ch-num { color: #999; }
+.chapter-card .ch-lock { font-size: 44px; margin: 18px 0 6px; filter: grayscale(1); }
+.gameover .ch-clear { color: #e8d6a8; margin: 4px 0 0; letter-spacing: 1px; }
+@media (max-height: 560px) { .chapter-card { width: 210px; min-height: 0; padding: 12px; } .chapter-card .ch-name { font-size: 20px; } .chapter-card .ch-lock { font-size: 30px; margin: 6px 0; } }
+.gameover h2.win.ch { font-size: 34px; white-space: nowrap; }
