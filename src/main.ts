@@ -1,4 +1,4 @@
-import { BOSSES, Entry, REGULAR, animatePortraits, entrySeen, entrySkills } from './bestiary';
+import { BOSSES, Entry, REGULAR, animatePortraits, entrySeen, entrySkills, nightmareEntry } from './bestiary';
 import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
@@ -147,17 +147,18 @@ function eventCodex() {
     </section>`;
 }
 
-function bestiary(tab: 'regular' | 'boss' | 'card' | 'event' = 'regular') {
+function bestiary(tab: 'regular' | 'boss' | 'card' | 'event' = 'regular', nm = false) {
   backdrop();
-  const list = tab === 'regular' ? REGULAR : tab === 'boss' ? BOSSES : [];
-  const found = (l: Entry[]) => l.filter(entrySeen).length;
+  nm = nm && tab === 'boss';
+  const list = tab === 'regular' ? REGULAR : tab === 'boss' ? (nm ? BOSSES.map(nightmareEntry) : BOSSES) : [];
+  const found = (l: Entry[], n = false) => l.filter((e) => entrySeen(e, n)).length;
   // bars: square-root scale against the strongest in this tab, so small values still show
   const max = { hp: 0, atk: 0, speed: 0, exp: 0 };
   for (const e of list) { max.hp = Math.max(max.hp, e.hp); max.atk = Math.max(max.atk, e.atk); max.speed = Math.max(max.speed, e.speed); max.exp = Math.max(max.exp, e.exp); }
   const bar = (label: string, cls: string, v: number, m: number, text?: string) => `
     <div class="bstat"><span>${label}</span><div class="bar ${cls}"><i style="width:${Math.max(6, Math.sqrt(v / m) * 100).toFixed(0)}%"></i></div><b>${text ?? v}</b></div>`;
   const card = (e: Entry) => {
-    const seen = entrySeen(e);
+    const seen = entrySeen(e, nm);
     const boss = !!MONSTERS[e.kind].boss;
     if (!seen) return `
       <div class="beast unknown${boss ? ' boss' : ''}">
@@ -165,7 +166,7 @@ function bestiary(tab: 'regular' | 'boss' | 'card' | 'event' = 'regular') {
         <div class="info">
           <h3>???</h3>
           <p class="where">📍 พบได้: ?</p>
-          <p class="muted small">ยังไม่เคยพบ${boss ? ' · เอาชนะด่านก่อนหน้าเพื่อเผชิญหน้า' : ' · ออกไปสำรวจให้ไกลขึ้น'}</p>
+          <p class="muted small">${nm ? 'ยังไม่เคยเจอในโหมด Nightmare' : `ยังไม่เคยพบ${boss ? ' · เอาชนะด่านก่อนหน้าเพื่อเผชิญหน้า' : ' · ออกไปสำรวจให้ไกลขึ้น'}`}</p>
           <div class="bstats">${['HP', 'ATK', 'SPD', 'EXP'].map((l) => `<div class="bstat"><span>${l}</span><div class="bar"><i style="width:0"></i></div><b>?</b></div>`).join('')}</div>
         </div>
       </div>`;
@@ -184,7 +185,9 @@ function bestiary(tab: 'regular' | 'boss' | 'card' | 'event' = 'regular') {
             ${bar('EXP', 'exp', e.exp, max.exp)}
           </div>
         </div>
-        <ul class="skills">${entrySkills(e).map((s) => `<li><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></li>`).join('')}</ul>
+        <ul class="skills">${entrySkills(e, nm).map((s) => `<li><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></li>`).join('')}${nm ? (e.nmSkill
+          ? `<li class="nm-skill"><b>☠ ${esc(e.nmSkill.name)}</b><span>${esc(e.nmSkill.desc)}</span></li>`
+          : '<li class="nm-skill empty"><b>☠ ท่าพิเศษ Nightmare</b><span>เร็ว ๆ นี้</span></li>') : ''}</ul>
       </div>`;
   };
   show(`
@@ -199,13 +202,18 @@ function bestiary(tab: 'regular' | 'boss' | 'card' | 'event' = 'regular') {
       ${tab === 'event' ? `<div class="beasts codex">${eventCodex()}</div>
       <p class="muted small">Event จะไม่เกิดระหว่างสู้บอส และไม่มีในโหมด Boss Rush · Shrine ปรากฏหลังชนะบอสแต่ละตัว</p>` : tab === 'card' ? `<div class="beasts codex">${cardCodex()}</div>
       <p class="muted small">การ์ดที่เคยเลือกในเกมจะถูกบันทึกไว้ · Rare = ผล 2 ขั้นในใบเดียว · การ์ดรวมจะออกเมื่ออัปการ์ดตั้งต้นทั้งสองใบจนเต็ม</p>` : `
-      <div class="beasts">${list.map(card).join('')}</div>
-      <p class="muted small">ค่าพลังพื้นฐานในโหมด Normal · บอสแข็งแกร่งขึ้นทุกครั้งที่วนรอบ</p>`}
+      ${tab === 'boss' ? `<div class="subtabs">
+        <button class="${nm ? '' : 'sel'}" data-nm="0">Normal <small>${found(BOSSES)}/${BOSSES.length}</small></button>
+        <button class="nm ${nm ? 'sel' : ''}" data-nm="1">☠ Nightmare <small>${found(BOSSES, true)}/${BOSSES.length}</small></button>
+      </div>` : ''}
+      <div class="beasts${nm ? ' nightmare' : ''}">${list.map(card).join('')}</div>
+      <p class="muted small">${nm ? `ค่าพลังในโหมด Nightmare: HP / ATK / EXP ×${NIGHTMARE.bossMult} · Bloodlust ที่ ${NIGHTMARE.bloodlustHp * 100}% · บอสแต่ละตัวมีท่าพิเศษเพิ่ม 1 ท่า` : 'ค่าพลังพื้นฐานในโหมด Normal · บอสแข็งแกร่งขึ้นทุกครั้งที่วนรอบ'}</p>`}
       <button data-act="back">← กลับ</button>
     </div>`);
   ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => bestiary(b.dataset.tab as 'regular' | 'boss' | 'card' | 'event')));
+  ui.querySelectorAll<HTMLButtonElement>('[data-nm]').forEach((b) => b.addEventListener('click', () => bestiary('boss', b.dataset.nm === '1')));
   $('[data-act=back]').addEventListener('click', () => menu());
-  if (list.length) animatePortraits(ui, list);
+  if (list.length) animatePortraits(ui, list, nm);
 }
 
 function menu() {
@@ -318,7 +326,7 @@ function modeSelect() {
           <ul>
             <li>มอนสเตอร์ HP / ATK <b>${pct(NIGHTMARE.monsterMult)}</b></li>
             <li>บอส HP / ATK <b>×${NIGHTMARE.bossMult}</b> · Bloodlust ที่ <b>${NIGHTMARE.bloodlustHp * 100}%</b></li>
-            <li><b>ฟื้น HP ไม่ได้</b> ทั้งการ์ดและหลังชนะบอส</li>
+            <li>ชนะบอสแล้วฟื้น HP <b>${NIGHTMARE.bossHeal * 100}%</b> · บอสมีท่าพิเศษเฉพาะ Nightmare</li>
             <li>EXP มากขึ้น · Leaderboard แยก</li>
           </ul>
           <span class="mode-cta">เข้าสู่ฝันร้าย ▶</span>

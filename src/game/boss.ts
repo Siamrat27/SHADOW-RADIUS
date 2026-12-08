@@ -119,10 +119,11 @@ export function onBossKilled(w: World, m: Monster) {
   // clear every projectile still in flight, with a small pop where each one was
   for (const a of w.acids) w.burst(a.x, a.y, a.color, 3);
   w.acids.length = 0;
-  // victory reward: full heal (not in Nightmare; Boss Rush heals part of it between bosses instead)
-  if (!w.nightmare && !w.rush) {
-    const healed = Math.ceil(w.p.maxHp - w.p.hp);
-    w.p.hp = w.p.maxHp;
+  // victory reward: full heal (Nightmare: half of max HP; Boss Rush heals part of it between bosses instead)
+  if (!w.rush) {
+    const before = w.p.hp;
+    w.p.hp = Math.min(w.p.maxHp, w.p.hp + w.p.maxHp * (w.nightmare ? NIGHTMARE.bossHeal : 1));
+    const healed = Math.ceil(w.p.hp - before);
     if (healed > 0) w.addText(w.p.x, w.p.y - 1.1, `+${healed} HP`, '#7dffb0');
     for (let i = 0; i < 16; i++) w.burst(w.p.x, w.p.y, '#7dffb0', 1);
   }
@@ -144,7 +145,7 @@ export function onBossKilled(w: World, m: Monster) {
     ? (w.stage > RUSH_ROSTER.length
       ? { text: 'BOSS RUSH CLEARED', sub: '', color: '#ffd27a', life: 4 }
       : { text: `BOSS ${w.stage - 1} / ${RUSH_ROSTER.length}`, sub: 'BOSS DEFEATED', color: '#ffd27a', life: 3 })
-    : { text: `STAGE ${w.stage}`, sub: `BOSS DEFEATED · +${m.expValue} EXP${w.nightmare ? '' : ' · HP FULL'}`, color: '#ffd27a', life: 3 };
+    : { text: `STAGE ${w.stage}`, sub: `BOSS DEFEATED · +${m.expValue} EXP${w.nightmare ? ` · HP +${NIGHTMARE.bossHeal * 100}%` : ' · HP FULL'}`, color: '#ffd27a', life: 3 };
   w.shake = 0.5;
   audio.sfx('bossdown');
   audio.music('battle');

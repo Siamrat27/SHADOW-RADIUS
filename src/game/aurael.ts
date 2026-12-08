@@ -550,6 +550,7 @@ function updateFall(w: World, m: Monster, dt: number) {
     audio.sfx('roar'); audio.sfx('boom');
     audio.music('fallen');
     markSeenKey('aurael:fallen'); // Game Info shows its second form from now on
+    if (w.nightmare) markSeenKey('nm:aurael:fallen');
   }
   if (st.fallT >= crash) {
     const k = Math.min(1, (st.fallT - crash) / F.rise);

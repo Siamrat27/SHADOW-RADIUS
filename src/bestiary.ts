@@ -1,7 +1,7 @@
 // Bestiary data and live portraits. Portraits use the game's own drawing code; monsters the player
 // hasn't met are drawn as a black silhouette with no information.
 import { drawBoss } from './game/boss';
-import { BOSS_ROSTER, BossKind, MONSTERS, MonsterKind, UNLOCKS } from './game/config';
+import { BOSS_ROSTER, BossKind, MONSTERS, MonsterKind, NIGHTMARE, UNLOCKS } from './game/config';
 import { createMonster, drawMonster } from './game/monster';
 import { isSeen, isSeenKey } from './game/seen';
 import { auraelOpeners } from './game/aurael';
@@ -19,6 +19,8 @@ export interface Entry {
   skills: Skill[];
   /** Skills only shown once `secretKey` has been seen (a hidden second form). */
   secret?: Skill[]; secretKey?: string;
+  /** Bosses: the extra move it only uses in Nightmare (not made yet = an empty slot in Game Info). */
+  nmSkill?: Skill;
 }
 
 /** Kinds that unlock by play time within a stage rather than by stage. */
@@ -145,10 +147,20 @@ export const BOSSES: Entry[] = [
   }),
 ];
 
-/** The skills an entry shows right now (secret ones once revealed). */
-export const entrySkills = (e: Entry) => (e.secret && e.secretKey && isSeenKey(e.secretKey) ? [...e.skills, ...e.secret] : e.skills);
+/** The skills an entry shows right now (secret ones once revealed; on the Nightmare page, revealed in Nightmare). */
+export const entrySkills = (e: Entry, nm = false) => (e.secret && e.secretKey && isSeenKey((nm ? 'nm:' : '') + e.secretKey) ? [...e.skills, ...e.secret] : e.skills);
 
-export const entrySeen = (e: Entry) => isSeen(e.kind) || !!e.also?.some(isSeen);
+/** Met at all (Normal page), or met in Nightmare (Nightmare page, bosses). */
+export const entrySeen = (e: Entry, nm = false) => nm
+  ? [e.kind, ...(e.also ?? [])].some((k) => isSeenKey('nm:' + k))
+  : isSeen(e.kind) || !!e.also?.some(isSeen);
+
+/** A boss entry with its Nightmare numbers: HP / ATK / EXP × bossMult (the Mirthmaker's HP is always its 4 games). */
+export function nightmareEntry(e: Entry): Entry {
+  const k = NIGHTMARE.bossMult;
+  const scale = (t?: string) => t?.replace(/\d+(\.\d+)?/g, (n) => String(Math.round(Number(n) * k)));
+  return { ...e, hp: e.kind === 'mirth' ? e.hp : e.hp * k, atk: e.atk * k, exp: e.exp * k, atkText: scale(e.atkText) };
+}
 
 // ------------------------------------------------------------------ portraits
 /** Draws one frame of an entry's portrait. `view` = world units across the canvas. */
@@ -197,7 +209,7 @@ function portraitMonsters(e: Entry) {
 }
 
 /** Animates every `canvas[data-portrait]` inside `root` until they leave the page. */
-export function animatePortraits(root: HTMLElement, entries: Entry[]) {
+export function animatePortraits(root: HTMLElement, entries: Entry[], nm = false) {
   const canvases = Array.from(root.querySelectorAll<HTMLCanvasElement>('canvas[data-portrait]'));
   const scratch = document.createElement('canvas');
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -206,7 +218,7 @@ export function animatePortraits(root: HTMLElement, entries: Entry[]) {
     if (!canvases.some((c) => c.isConnected)) return;
     for (const c of canvases) {
       const e = entries.find((x) => x.kind === c.dataset.portrait);
-      if (e) drawPortrait(c.getContext('2d')!, e, c.width, c.height, !entrySeen(e), scratch);
+      if (e) drawPortrait(c.getContext('2d')!, e, c.width, c.height, !entrySeen(e, nm), scratch);
     }
     requestAnimationFrame(tick);
   };

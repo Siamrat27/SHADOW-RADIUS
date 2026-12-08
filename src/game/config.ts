@@ -354,7 +354,7 @@ export const NIGHTMARE = {
   monsterMult: 1.5, // regular monsters: HP, ATK, EXP (not speed)
   bossMult: 2, // bosses: HP, ATK, EXP (not speed)
   bloodlustHp: 0.5, // bosses enter Bloodlust at 50% HP
-  // + no healing: no First Aid card, no full heal after a boss
+  bossHeal: 0.5, // beating a boss heals this much of max HP (Normal: all of it)
 };
 
 /** Spawn pacing (d = difficulty). Lower numbers = calmer. No regular spawns during a boss fight. */

@@ -173,7 +173,6 @@ export class MapEvents {
     const w = this.w, p = w.p, L = E.supply;
     this.supply = null;
     const weights = { ...L.loot };
-    if (w.nightmare) weights.heal = 0; // no healing in Nightmare
     const total = Object.values(weights).reduce((a, b) => a + b, 0);
     let r = Math.random() * total, got: Loot = 'card';
     for (const [k, v] of Object.entries(weights) as [Loot, number][]) { if ((r -= v) <= 0) { got = k; break; } }
@@ -483,7 +482,7 @@ const BLESSINGS: Bless[] = [
     apply: (p) => { cut(p, 5); p.dashCooldown *= 0.75; return 'DASH CD −25%'; } },
   { id: 'sh_phantom', name: 'Phantom Oath', desc: 'ได้ Second Wind (ตายแล้วฟื้น 1 ครั้งต่อด่าน) · แลกกับ HP สูงสุด −10', ok: (p) => !p.secondWind && p.maxHp >= 20,
     apply: (p) => { cut(p, 10); p.secondWind = 1; return 'SECOND WIND'; } },
-  { id: 'sh_moon', name: 'Moonlit Blessing', desc: 'ฟื้น HP เต็ม · ไม่มีราคาที่ต้องจ่าย', ok: (p, nm) => !nm && p.hp < p.maxHp,
+  { id: 'sh_moon', name: 'Moonlit Blessing', desc: 'ฟื้น HP เต็ม · ไม่มีราคาที่ต้องจ่าย', ok: (p) => p.hp < p.maxHp,
     apply: (p) => { p.hp = p.maxHp; return 'FULL HP'; } },
   { id: 'sh_rail', name: 'Rail Saint', desc: 'คูลดาวน์สกิล E −30% · แลกกับความเร็ว −5%', ok: (p) => p.railMult > 0.5 && p.speed > 2.4,
     apply: (p) => { p.speed *= 0.95; p.railMult *= 0.7; return 'SKILL CD −30%'; } },

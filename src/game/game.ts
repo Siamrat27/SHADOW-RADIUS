@@ -7,7 +7,7 @@ import { auraelStatus, drawAuraelAir, drawAuraelGlow, drawAuraelGround, startFal
 import { audio } from '../audio';
 import { forceEclipse, startSupernova, twinWarded } from './twins';
 import { FxState, createFx, drawAirFx, drawBossBar, drawGroundFx, drawLightFx, drawScreenFx, fxFlash, fxRing, fxV, tint, updateFx } from './bossfx';
-import { markCardPicked, markEventSeen, markSeen } from './seen';
+import { markCardPicked, markEventSeen, markSeen, markSeenKey } from './seen';
 import { drawBoss, drawSummon, gaugeNeed, onBossKilled, startBossSummon, updateBoss, updateSummon } from './boss';
 import { Card, dotFrac, rollCards } from './card';
 import { DRAKE, EVENTS, PERKS } from './config';
@@ -653,6 +653,7 @@ export class Game implements EventHost, SkillHost {
       // bestiary: a monster counts as met once it is on screen
       for (const m of this.monsters) {
         if (!m.hidden && (m.def.boss || Math.hypot(m.x - this.p.x, m.y - this.p.y) < this.p.vision)) markSeen(m.kind);
+        if (this.nightmare && m.def.boss && !m.hidden) markSeenKey('nm:' + m.kind); // Game Info's Nightmare page
       }
       this.updateAcid(dt);
       this.updateFlames(dt);
@@ -981,7 +982,7 @@ export class Game implements EventHost, SkillHost {
     if (m.def.boss) { onBossKilled(this, m); if (this.rush) this.rushBreak = BOSS_RUSH.break; else if (!this.boss) { this.events.spawnShrine(); this.spawnTimer = Math.max(0, this.spawnTimer) + EVENTS.shrine.calm; } }
     else if (Math.random() < DROPS.chance * (this.events.bloodMoon() ? EVENTS.map.bloodmoon.drops : 1)) {
       // no healing items in Nightmare
-      const kinds: DropKind[] = this.nightmare ? ['shield', 'haste'] : ['heal', 'shield', 'haste'];
+      const kinds: DropKind[] = ['heal', 'shield', 'haste'];
       this.drops.push({ x: m.x, y: m.y, kind: kinds[Math.floor(Math.random() * kinds.length)], t: DROPS.life });
     }
     else if (!this.boss && !this.summon) this.gauge = Math.min(gaugeNeed(this.stage), this.gauge + m.def.gauge);
@@ -1067,7 +1068,7 @@ export class Game implements EventHost, SkillHost {
       const E = PERKS.explosive;
       this.booms.push({ x: m.x, y: m.y, r: E.r + E.rPer * (p.explosive - 1), dmg: p.dmg * (E.mult + E.multPer * (p.explosive - 1)), ice: false });
     }
-    if (p.leech && !this.nightmare && ++p.leechN >= PERKS.leech.kills[p.leech - 1]) {
+    if (p.leech && ++p.leechN >= PERKS.leech.kills[p.leech - 1]) {
       p.leechN = 0;
       if (p.hp < p.maxHp) { p.hp = Math.min(p.maxHp, p.hp + 1); this.addText(p.x, p.y - 0.8, '+1 HP', '#ff9ec0'); }
     }

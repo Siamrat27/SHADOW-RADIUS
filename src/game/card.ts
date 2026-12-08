@@ -198,7 +198,7 @@ const DEFS: CardDef[] = [
   // ---------------------------------------------------------------- survival
   lvl('barrier', 'Barrier', 'survival', (k) => `โล่กันการโดนตี 1 ครั้ง ฟื้นเองเรื่อยๆ${k > 1 ? ' (ฟื้นเร็วขึ้น)' : ''}`, 'barrier', (l) => `ฟื้นทุก ${PERKS.barrier.recharge[l - 1]} วิ`),
   lvl('thorns', 'Thorns', 'survival', (k) => `โดนตีแล้วยิงหนามออกรอบตัว${k > 1 ? ' · +2 Lv' : ''}`, 'thorns', (l) => `${PERKS.thorns.count + PERKS.thorns.per * (l - 1)} หนาม`),
-  lvl('leech', 'Leech', 'survival', (k) => `ฆ่าศัตรูครบจำนวนแล้วฟื้น HP 1${k > 1 ? ' (ถี่ขึ้น)' : ''}`, 'leech', (l) => `ทุก ${PERKS.leech.kills[l - 1]} ตัว`, { noNightmare: true }),
+  lvl('leech', 'Leech', 'survival', (k) => `ฆ่าศัตรูครบจำนวนแล้วฟื้น HP 1${k > 1 ? ' (ถี่ขึ้น)' : ''}`, 'leech', (l) => `ทุก ${PERKS.leech.kills[l - 1]} ตัว`),
   // ---------------------------------------------------------------- vision
   lvl('flare', 'Flare', 'vision', (k) => `ยิงพลุส่องสว่างไปข้างหน้าอัตโนมัติ${k > 1 ? ' (ถี่ขึ้น)' : ''}`, 'flare', (l) => `ทุก ${PERKS.flare.every[l - 1]} วิ`),
   lvl('searing', 'Searing Light', 'vision', (k) => `ศัตรูที่ขอบแสงโดนเผาทีละน้อย${k > 1 ? ' · +2 Lv' : ''}`, 'searing', (l) => `${pct(PERKS.searing.mult * l)} ATK/วิ`),
@@ -282,7 +282,7 @@ const rareChance = (stage: number) => Math.min(0.3, 0.12 + 0.02 * (stage - 1));
  * an evolution that's ready usually takes one slot, and some cards come as Rare.
  */
 export function rollCards(player: S, taken: Record<string, number>, n: number, opt: { nightmare: boolean; stage: number }): Card[] {
-  const ok = (d: CardDef) => d.available(player) && !(opt.nightmare && (d.id === 'heal' || d.noNightmare)) && (!d.only || d.only.includes(player.cls ?? 'gunner'));
+  const ok = (d: CardDef) => d.available(player) && !(opt.nightmare && d.noNightmare) && (!d.only || d.only.includes(player.cls ?? 'gunner'));
   const evos = DEFS.filter((d) => isEvo(d) && ok(d));
   const pool = DEFS.filter((d) => !isEvo(d) && ok(d));
   const upgrades = pool.filter((d) => d.id !== 'heal');
