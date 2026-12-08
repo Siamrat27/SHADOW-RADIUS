@@ -144,6 +144,8 @@ export class Game implements EventHost, SkillHost {
     this.input = new Input(canvas);
     this.setMobile(getDevice() === 'mobile');
     window.addEventListener('resize', this.resize);
+    window.visualViewport?.addEventListener('resize', this.resize);
+    document.addEventListener('fullscreenchange', this.resize);
     window.addEventListener('blur', this.onBlur);
     this.resize();
     this.zoom = this.targetZoom();
@@ -160,6 +162,8 @@ export class Game implements EventHost, SkillHost {
     cancelAnimationFrame(this.raf);
     this.input.destroy();
     window.removeEventListener('resize', this.resize);
+    window.visualViewport?.removeEventListener('resize', this.resize);
+    document.removeEventListener('fullscreenchange', this.resize);
     window.removeEventListener('blur', this.onBlur);
   }
 
@@ -428,7 +432,8 @@ export class Game implements EventHost, SkillHost {
 
   private resize = () => {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.w = window.innerWidth; this.h = window.innerHeight;
+    // the canvas's own size: on phones that's the visible area (the browser bars come and go)
+    this.w = this.canvas.clientWidth || window.innerWidth; this.h = this.canvas.clientHeight || window.innerHeight;
     this.canvas.width = Math.round(this.w * this.dpr);
     this.canvas.height = Math.round(this.h * this.dpr);
   };
@@ -466,8 +471,8 @@ export class Game implements EventHost, SkillHost {
   private layoutTouch() {
     const { w, h } = this, u = clamp(Math.min(w, h) / 9, 40, 62);
     this.input.buttons = [
-      { code: 'ShiftLeft', x: w - u * 1.35, y: h - u * 1.35, r: u * 0.95 },
-      { code: 'KeyE', x: w - u * 3.25, y: h - u * 0.95, r: u * 0.72 },
+      { code: 'ShiftLeft', x: w - u * 1.6, y: h - u * 1.75, r: u * 0.95 },
+      { code: 'KeyE', x: w - u * 3.5, y: h - u * 1.25, r: u * 0.72 },
       { code: 'Escape', x: w - 16 - Math.min(140, w * 0.2) / 2, y: 16 + Math.min(140, w * 0.2) + u * 0.7, r: u * 0.55 }, // under the minimap
     ];
   }
@@ -487,7 +492,7 @@ export class Game implements EventHost, SkillHost {
     }
     // analog stick (a faint one where it usually sits when not touched)
     const s = input.stick;
-    const ox = s ? s.ox : 30 + R * 1.3, oy = s ? s.oy : this.h - 30 - R * 1.3;
+    const ox = s ? s.ox : 40 + R * 1.3, oy = s ? s.oy : this.h - 50 - R * 1.3;
     let kx = 0, ky = 0;
     if (s) { kx = s.x - s.ox; ky = s.y - s.oy; const l = Math.hypot(kx, ky); if (l > R) { kx *= R / l; ky *= R / l; } }
     ctx.globalAlpha = s ? 0.9 : 0.35;

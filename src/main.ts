@@ -87,6 +87,17 @@ const controls = (d: Device = getDevice()) => d === 'pc' ? `
     <span><kbd>ลากจอขวา</kbd> เล็งเอง</span>
     <span><kbd>II</kbd> พัก</span>
   </div>`;
+/** Mobile: go fullscreen (no browser bars) and hold landscape where the browser allows it. Needs a tap to call it. */
+function goFullscreen() {
+  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  if (document.fullscreenElement) return;
+  try {
+    const p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : (el.webkitRequestFullscreen?.(), undefined);
+    Promise.resolve(p).then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => {});
+  } catch { /* not supported (iPhone Safari): Add to Home Screen gives fullscreen instead */ }
+}
+const canFullscreen = () => !!(document.documentElement.requestFullscreen || (document.documentElement as unknown as { webkitRequestFullscreen?: unknown }).webkitRequestFullscreen);
+
 /** The body gets `mobile` for touch controls (CSS hides what's in the way). */
 const applyDevice = () => document.body.classList.toggle('mobile', getDevice() === 'mobile');
 applyDevice();
@@ -622,12 +633,14 @@ function pauseMenu() {
       <div class="stack">
         <button class="primary" data-act="resume">เล่นต่อ${getDevice() === 'pc' ? ' (Esc)' : ''}</button>
         <button class="ghost" data-act="settings">⚙ ตั้งค่า</button>
+        ${getDevice() === 'mobile' && canFullscreen() && !document.fullscreenElement ? '<button class="ghost" data-act="fullscreen">⛶ เต็มจอ</button>' : ''}
         <button class="ghost" data-act="quit">${currentDev ? '🛠 กลับ DEV MENU' : '🏳 ยอมแพ้ (บันทึกคะแนน)'}</button>
       </div>
       ${controls()}
     </div>`, 'dim');
   $('[data-act=resume]').addEventListener('click', () => game?.setPaused(false));
   $('[data-act=settings]').addEventListener('click', () => settingsMenu(pauseMenu));
+  ui.querySelector('[data-act=fullscreen]')?.addEventListener('click', () => { goFullscreen(); setTimeout(pauseMenu, 400); });
   $('[data-act=quit]').addEventListener('click', () => {
     if (currentDev || !game) { if (currentDev) devMenu(); else menu(); return; }
     hide();
@@ -658,6 +671,7 @@ function settingsMenu(back: () => void) {
         <button class="${dev === 'mobile' ? 'sel' : ''}" data-device="mobile">📱 Mobile</button>
       </div>
       ${controls(dev)}
+      ${dev === 'mobile' ? '<p class="muted small">📌 เล่นเต็มจอ: Android เข้าเกมแล้วจะเต็มจอเอง · iPhone กด Share → Add to Home Screen แล้วเปิดจากไอคอน</p>' : ''}
       <p class="muted small">บันทึกไว้ในเครื่องนี้อัตโนมัติ</p>
       <div class="stack"><button class="primary" data-act="back">← กลับ</button></div>
     </div>`, inGame ? 'dim' : undefined);
@@ -687,6 +701,7 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
   // the class: the dev menu's pick, else the last one chosen (Gunner unless the others are open)
   const cls: ClassId = dev ? dev.cls ?? 'gunner' : currentCls !== 'gunner' && !classesOpen() ? 'gunner' : currentCls;
   justUnlocked = false;
+  if (getDevice() === 'mobile') goFullscreen();
   stopGame();
   scene.stop();
   hide();
