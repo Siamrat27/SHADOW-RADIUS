@@ -1,9 +1,9 @@
 import { BOSSES, Entry, REGULAR, animatePortraits, entrySeen, entrySkills, nightmareEntry } from './bestiary';
 import './style.css';
-import { api, ApiError, Me } from './api';
+import { api, ApiError, LockedMode, Me } from './api';
 import { audio } from './audio';
 import { Game, GameStats } from './game/game';
-import { BOSS, BOSS_ROSTER, CASUAL, CHALLENGE, CHAPTERS, GAME_VERSION, CLASSES, CLASS_ORDER, ClassId, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE, classBase } from './game/config';
+import { BOSS, BOSS_ROSTER, CASUAL, CHALLENGE, CHAPTERS, UNLOCK_PRICE, GAME_VERSION, CLASSES, CLASS_ORDER, ClassId, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE, classBase } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 import { CARD_INFO, CARD_KIND, CardKind, PERK_NAMES, STAT_CAPS } from './game/card';
@@ -33,6 +33,14 @@ const classesOpen = () => session?.kind === 'user' && !!session.me.nightmare_unl
 let justUnlocked = false;
 let justUnlockedNmRush = false;
 let justUnlockedChallenge = false;
+let coinsEarned = 0;
+/** A mode is open by its condition or by buying it with coins (`open` comes from the server; the flags are the fallback). */
+function modeOpen(mode: LockedMode): boolean {
+  if (session?.kind !== 'user') return false;
+  const m = session.me, o = m.open?.[mode];
+  if (o !== undefined) return o;
+  return mode === 'bossrush_nm' ? !!m.nmrush_unlocked : mode === 'challenge' ? !!m.challenge_unlocked : !!m.nightmare_unlocked;
+}
 const isAdmin = () => session?.kind === 'user' && !!session.me.is_admin;
 
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -224,7 +232,7 @@ function menu() {
   let account: string;
   if (session?.kind === 'user') {
     const m = session.me;
-    who = `<p class="who">เล่นในชื่อ <b>${esc(m.username)}</b> · Best <b>${m.best_score.toLocaleString()}</b>${m.games ? ` · อันดับ <b>#${m.rank}</b>` : ''}${m.best_nightmare ? ` · ☠ <b>${m.best_nightmare.toLocaleString()}</b>` : ''}${m.best_bossrush ? ` · ⚔ <b>${m.best_bossrush.toLocaleString()}</b>` : ''}</p>`;
+    who = `<p class="who">เล่นในชื่อ <b>${esc(m.username)}</b> · <span class="coins">💰 ${(m.coins ?? 0).toLocaleString()}</span> · Best <b>${m.best_score.toLocaleString()}</b>${m.games ? ` · อันดับ <b>#${m.rank}</b>` : ''}${m.best_nightmare ? ` · ☠ <b>${m.best_nightmare.toLocaleString()}</b>` : ''}${m.best_bossrush ? ` · ⚔ <b>${m.best_bossrush.toLocaleString()}</b>` : ''}</p>`;
     account = `
       <div class="row">
         <button data-act="board">🏆 Leaderboard</button>
@@ -278,7 +286,14 @@ async function onMenu(act: string) {
 function modeSelect() {
   backdrop();
   const m = session?.kind === 'user' ? session.me : null;
-  const unlocked = !!m?.nightmare_unlocked;
+  const coins = m?.coins ?? 0;
+  /** The other way in: spend coins (the button is greyed out until there are enough). */
+  const buyRow = (mode: LockedMode) => `
+          <div class="buy-row">
+            <span class="or">หรือ</span>
+            <button class="buy" data-buy="${mode}"${coins < UNLOCK_PRICE[mode] ? ' disabled' : ''}>💰 ปลดทันที ${UNLOCK_PRICE[mode].toLocaleString()}</button>
+            <span class="have${coins < UNLOCK_PRICE[mode] ? '' : ' ok'}">มี ${coins.toLocaleString()}</span>
+          </div>`;
   const pct = (k: number) => `+${Math.round((k - 1) * 100)}%`;
   const best = m?.best_stage ?? 0;
   const guestLock = (cls: string, name: string, how = 'แล้วผ่าน Stage 5 ในโหมด Normal 1 ครั้งเพื่อปลดล็อก') => `
@@ -294,7 +309,7 @@ function modeSelect() {
           </div>
         </div>
       </div>`;
-  const progressLock = (cls: string, name: string, where = 'Normal', reached = best) => `
+  const progressLock = (cls: string, name: string, buy: LockedMode, where = 'Normal', reached = best) => `
       <div class="mode-card ${cls} locked">
         <div class="mode-art"><span class="mode-icon">🔒</span></div>
         <div class="mode-body">
@@ -303,9 +318,10 @@ function modeSelect() {
           <p class="lock-hint">ผ่าน <b>Stage 5</b> ในโหมด ${where} 1 ครั้ง เพื่อปลดล็อก</p>
           <div class="lock-progress"><i style="width:${Math.min(100, (reached / 6) * 100)}%"></i></div>
           <span class="lock-best">ดีที่สุดตอนนี้: Stage ${reached || '-'} / 6</span>
+          ${buyRow(buy)}
         </div>
       </div>`;
-  const bossrush = !m ? guestLock('bossrush', 'BOSS RUSH') : unlocked ? `
+  const bossrush = !m ? guestLock('bossrush', 'BOSS RUSH') : modeOpen('bossrush') ? `
       <button class="mode-card bossrush" data-mode="bossrush">
         <div class="mode-art"><span class="mode-icon">⚔</span></div>
         <div class="mode-body">
@@ -319,8 +335,8 @@ function modeSelect() {
           </ul>
           <span class="mode-cta">ท้าบอส ▶</span>
         </div>
-      </button>` : progressLock('bossrush', 'BOSS RUSH');
-  const nmRushOpen = !!m?.nmrush_unlocked;
+      </button>` : progressLock('bossrush', 'BOSS RUSH', 'bossrush');
+  const nmRushOpen = modeOpen('bossrush_nm');
   const bossrushNm = !m ? guestLock('bossrush nmrush', 'BOSS RUSH ☠', 'แล้วผ่าน Stage 5 ในโหมด Nightmare 1 ครั้งเพื่อปลดล็อก') : nmRushOpen ? `
       <button class="mode-card bossrush nmrush" data-mode="bossrush_nm">
         <div class="mode-art"><span class="mode-icon">⚔</span><i class="drip"></i><i class="drip d2"></i></div>
@@ -335,8 +351,8 @@ function modeSelect() {
           </ul>
           <span class="mode-cta">ท้าฝันร้าย ▶</span>
         </div>
-      </button>` : progressLock('bossrush nmrush', 'BOSS RUSH ☠', 'Nightmare', m?.best_stage_nightmare ?? 0);
-  const chOpen = !!m?.challenge_unlocked;
+      </button>` : progressLock('bossrush nmrush', 'BOSS RUSH ☠', 'bossrush_nm', 'Nightmare', m?.best_stage_nightmare ?? 0);
+  const chOpen = modeOpen('challenge');
   const chBest = Math.min(m?.best_stage ?? 0, 9);
   const challenge = !m ? guestLock('challenge', 'CHALLENGE', 'แล้วจบ Chapter 1 ในโหมด Normal เพื่อปลดล็อก') : chOpen ? `
       <button class="mode-card challenge" data-mode="challenge">
@@ -361,9 +377,10 @@ function modeSelect() {
           <p class="lock-hint">จบ <b>Chapter 1</b> (ล้มบอสตัวที่ 8) ในโหมด Normal เพื่อปลดล็อก</p>
           <div class="lock-progress"><i style="width:${Math.min(100, (chBest / 9) * 100)}%"></i></div>
           <span class="lock-best">ดีที่สุดตอนนี้: Stage ${chBest || '-'} / 9</span>
+          ${buyRow('challenge')}
         </div>
       </div>`;
-  const nightmare = !m ? guestLock('nightmare', 'NIGHTMARE') : unlocked ? `
+  const nightmare = !m ? guestLock('nightmare', 'NIGHTMARE') : modeOpen('nightmare') ? `
       <button class="mode-card nightmare" data-mode="nightmare">
         <div class="mode-art"><span class="mode-icon">☠</span><i class="drip"></i><i class="drip d2"></i><i class="drip d3"></i></div>
         <div class="mode-body">
@@ -378,10 +395,11 @@ function modeSelect() {
           </ul>
           <span class="mode-cta">เข้าสู่ฝันร้าย ▶</span>
         </div>
-      </button>` : progressLock('nightmare', 'NIGHTMARE');
+      </button>` : progressLock('nightmare', 'NIGHTMARE', 'nightmare');
   show(`
     <div class="modes">
       <h2 class="modes-title">เลือกโหมด</h2>
+      ${m ? `<p class="wallet">💰 <b>${coins.toLocaleString()}</b> <span class="muted small">· ได้เงิน = คะแนน ÷ 10 ทุกรอบที่บันทึก</span></p>` : ''}
       <div class="mode-scroll">
       <button class="mode-arrow prev" data-scroll="-1" aria-label="เลื่อนซ้าย">‹</button>
       <div class="mode-grid">
@@ -412,7 +430,7 @@ function modeSelect() {
             <ul>
               <li>ได้รับดาเมจจากทุกอย่างแค่ <b>${Math.round(CASUAL.dmgTaken * 100)}%</b></li>
               <li>มอนสเตอร์ บอส และการ์ดเหมือน Normal</li>
-              <li><b>ไม่บันทึกคะแนน</b> · ไม่มี Leaderboard</li>
+              <li><b>ไม่บันทึกคะแนน</b> · ไม่มี Leaderboard · ไม่ได้เงิน</li>
               <li>ไม่นับปลดล็อก Nightmare และ Boss Rush</li>
             </ul>
             <span class="mode-cta">เล่นสบายๆ ▶</span>
@@ -423,6 +441,7 @@ function modeSelect() {
       </div>
       <button class="ghost modes-back" data-act="back">← กลับเมนู</button>
     </div>`);
+  ui.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => buyConfirm(b.dataset.buy as LockedMode)));
   ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => { const md = b.dataset.mode as GameMode; if (isRush(md)) classSelect(md); else chapterSelect(md); }));
   // the cards sit on a strip that scrolls sideways: arrows step one card, the mouse wheel scrolls it too
   const strip = $('.mode-grid') as HTMLElement;
@@ -439,6 +458,42 @@ function modeSelect() {
   $('[data-act=back]').addEventListener('click', menu);
   ui.querySelectorAll('.lock-actions [data-act=login]').forEach((b) => b.addEventListener('click', () => authForm('login')));
   ui.querySelectorAll('.lock-actions [data-act=register]').forEach((b) => b.addEventListener('click', () => authForm('register')));
+}
+
+const LOCKED_NAME: Record<LockedMode, string> = { nightmare: '☠ NIGHTMARE', bossrush: '⚔ BOSS RUSH', bossrush_nm: '⚔☠ BOSS RUSH NIGHTMARE', challenge: '☠☠ CHALLENGE' };
+
+/** Spend coins on a mode: asks first, then opens it and goes back to the mode select. */
+function buyConfirm(mode: LockedMode, error = '') {
+  if (session?.kind !== 'user') return;
+  const coins = session.me.coins ?? 0, price = UNLOCK_PRICE[mode];
+  backdrop();
+  show(`
+    <div class="card buy-card">
+      <h2>ปลดล็อกทันที</h2>
+      <p class="buy-mode">${LOCKED_NAME[mode]}</p>
+      <div class="buy-sum">
+        <div><small>ราคา</small><b>💰 ${price.toLocaleString()}</b></div>
+        <div><small>มีอยู่</small><b>💰 ${coins.toLocaleString()}</b></div>
+        <div><small>เหลือหลังซื้อ</small><b>💰 ${Math.max(0, coins - price).toLocaleString()}</b></div>
+      </div>
+      ${error ? `<p class="error">${esc(error)}</p>` : ''}
+      <div class="row">
+        <button class="primary" data-act="buy"${coins < price ? ' disabled' : ''}>ยืนยันปลดล็อก</button>
+        <button class="ghost" data-act="back">ยกเลิก</button>
+      </div>
+    </div>`);
+  $('[data-act=back]').addEventListener('click', modeSelect);
+  $('[data-act=buy]').addEventListener('click', async (e) => {
+    (e.currentTarget as HTMLButtonElement).disabled = true;
+    try {
+      await api.buyUnlock(mode);
+      const me = await api.me();
+      if (me && session?.kind === 'user') session.me = me;
+      modeSelect();
+    } catch (err) {
+      buyConfirm(mode, (err as Error).message);
+    }
+  });
 }
 
 // ------------------------------------------------------------------ chapter select
@@ -798,14 +853,12 @@ function settingsMenu(back: () => void) {
 
 function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
   if (dev && !isAdmin()) dev = null;
-  if ((mode === 'nightmare' || mode === 'bossrush') && !dev && !(session?.kind === 'user' && session.me.nightmare_unlocked)) mode = 'normal';
-  if (mode === 'bossrush_nm' && !dev && !(session?.kind === 'user' && session.me.nmrush_unlocked)) mode = 'normal';
-  if (mode === 'challenge' && !dev && !(session?.kind === 'user' && session.me.challenge_unlocked)) mode = 'normal';
+  if (mode !== 'normal' && mode !== 'casual' && !dev && !modeOpen(mode)) mode = 'normal';
   currentDev = dev;
   currentMode = mode;
   // the class: the dev menu's pick, else the last one chosen (Gunner unless the others are open)
   const cls: ClassId = dev ? dev.cls ?? 'gunner' : currentCls !== 'gunner' && !classesOpen() ? 'gunner' : currentCls;
-  justUnlocked = false; justUnlockedNmRush = false; justUnlockedChallenge = false;
+  justUnlocked = false; justUnlockedNmRush = false; justUnlockedChallenge = false; coinsEarned = 0;
   if (getDevice() === 'mobile') goFullscreen();
   stopGame();
   scene.stop();
@@ -887,6 +940,7 @@ async function submit(stats: GameStats) {
     justUnlocked = !!res.unlocked_nightmare;
     justUnlockedNmRush = !!res.unlocked_nmrush;
     justUnlockedChallenge = !!res.unlocked_challenge;
+    coinsEarned = res.coins_earned ?? 0;
     const me = await api.me();
     if (me && session?.kind === 'user') session.me = me;
     submitState = { status: 'saved' };
@@ -913,6 +967,7 @@ function gameOverScreen(s: GameStats) {
       : s.mode === 'nightmare'
       ? `<p class="ok">✓ บันทึกแล้ว · ☠ Best ${(m.best_nightmare ?? 0).toLocaleString()}${s.score >= (m.best_nightmare ?? 0) ? ' · <b>NEW BEST!</b>' : ''}</p>`
       : `<p class="ok">✓ บันทึกแล้ว · Best ${m.best_score.toLocaleString()} · อันดับ #${m.rank}${s.score >= m.best_score ? ' · <b>NEW BEST!</b>' : ''}</p>`;
+    if (coinsEarned > 0) saveLine += `<p class="coins-earned">💰 +${coinsEarned.toLocaleString()} <span class="muted">· มีทั้งหมด ${(m.coins ?? 0).toLocaleString()}</span></p>`;
     if (justUnlocked) saveLine += `<p class="unlock">☠ ปลดล็อกโหมด NIGHTMARE แล้ว!</p>`;
     if (justUnlockedNmRush) saveLine += `<p class="unlock">⚔☠ ปลดล็อกโหมด BOSS RUSH NIGHTMARE แล้ว!</p>`;
     if (justUnlockedChallenge) saveLine += `<p class="unlock">☠☠ ปลดล็อกโหมด CHALLENGE แล้ว!</p>`;

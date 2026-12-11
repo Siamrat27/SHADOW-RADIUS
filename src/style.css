@@ -511,3 +511,26 @@ button.chapter-card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px #
 .mode-card.bossrush.nmrush .mode-cta { background: linear-gradient(180deg, #d42a45, #5a0a1c); }
 button.mode-card.bossrush.nmrush:hover { border-color: var(--blood-hi); box-shadow: 0 0 0 1px var(--blood-hi), 0 0 46px rgba(255,40,60,.4), 0 22px 44px rgba(0,0,0,.6); }
 .menu .version { margin: 14px 0 -6px; font-size: 11px; letter-spacing: 2px; color: rgba(255,255,255,.3); }
+
+/* coins: wallet, "unlock now" on locked mode cards, the confirm card, the game-over line */
+.coins { color: #ffd27a; font-weight: 600; }
+.modes .wallet { margin: -6px 0 14px; color: #ffd27a; font-size: 15px; }
+.modes .wallet b { font-size: 17px; }
+.buy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px dashed rgba(255, 210, 122, .22); }
+.buy-row .or { font-size: 12px; color: var(--muted); }
+.buy-row .buy { padding: 7px 12px; font-size: 13px; font-weight: 700; color: #2a1800; border: 0; border-radius: 6px;
+  background: linear-gradient(180deg, #ffd96a, #d99a1c); box-shadow: 0 0 14px rgba(255, 200, 80, .3); cursor: pointer; }
+.buy-row .buy:hover:not(:disabled) { filter: brightness(1.12); box-shadow: 0 0 20px rgba(255, 200, 80, .55); }
+.buy-row .buy:disabled { color: #8a7a5a; background: #2a2418; box-shadow: none; cursor: not-allowed; }
+.buy-row .have { font-size: 12px; color: var(--muted); }
+.buy-row .have.ok { color: #ffd27a; }
+.buy-card { text-align: center; max-width: 420px; }
+.buy-card .buy-mode { font-size: 20px; font-weight: 800; letter-spacing: .06em; color: #ffd27a; margin: 4px 0 16px; }
+.buy-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+.buy-sum div { display: flex; flex-direction: column; gap: 4px; padding: 10px 6px; border-radius: 8px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 210, 122, .15); }
+.buy-sum small { color: var(--muted); font-size: 12px; }
+.buy-sum b { color: #ffd27a; font-size: 15px; }
+.coins-earned { color: #ffd27a; font-weight: 700; margin: 4px 0; }
+/* a locked card with a buy button: only its art and title are greyed, so the gold button keeps its colour */
+.mode-card.locked:has(.buy-row) { filter: none; opacity: 1; }
+.mode-card.locked:has(.buy-row) .mode-art, .mode-card.locked:has(.buy-row) .mode-name { filter: saturate(.25); opacity: .8; }

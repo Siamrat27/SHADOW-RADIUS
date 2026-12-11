@@ -382,6 +382,10 @@ export const CHALLENGE = {
     { maxHp: 43, dmg: 9, fireRate: 6.4, speed: 4.6, multishot: 3, pierce: 3, vision: 12, dashCooldown: 0.85, bulletSpeed: 21, bulletRange: 19 },
   ],
 };
+/** Coins (score / 10 per saved run) open a mode outright, besides its unlock condition. Same prices on the server. */
+export const UNLOCK_PRICE = { nightmare: 5000, bossrush: 5000, bossrush_nm: 10000, challenge: 20000 };
+export const COINS_PER_SCORE = 0.1;
+
 /** Challenge score: 1000 per boss beaten (8 in all), plus a speed bonus (1500 − seconds) for clearing every pair. Same formula on the server. */
 export function challengeScore(bosses: number, seconds: number, cleared: boolean): number {
   return bosses * 1000 + (cleared ? Math.max(0, 1500 - Math.floor(seconds)) : 0);

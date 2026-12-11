@@ -14,7 +14,9 @@ const MESSAGES: Record<string, string> = {
   LOCKED: 'ใส่รหัสผิดหลายครั้ง กรุณารอ 1 นาที',
   NOT_LOGGED_IN: 'Session หมดอายุ กรุณาเข้าสู่ระบบใหม่',
   RUN_INVALID: 'รอบการเล่นนี้ไม่ถูกต้อง',
-  MODE_LOCKED: 'ยังไม่ได้ปลดล็อกโหมด Nightmare',
+  MODE_LOCKED: 'ยังไม่ได้ปลดล็อกโหมดนี้',
+  NOT_ENOUGH_COINS: 'เงินไม่พอ',
+  ALREADY_UNLOCKED: 'ปลดล็อกโหมดนี้ไว้แล้ว',
   SCORE_REJECTED: 'คะแนนไม่ผ่านการตรวจสอบ',
 };
 
@@ -40,10 +42,12 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
   return data as T;
 }
 
-export interface Me { username: string; is_admin?: boolean; nightmare_unlocked?: boolean; best_stage?: number; best_nightmare?: number; best_bossrush?: number; nmrush_unlocked?: boolean; best_stage_nightmare?: number; best_bossrush_nm?: number; challenge_unlocked?: boolean; best_challenge?: number; best_score: number; games: number; rank: number; }
+export interface Me { username: string; is_admin?: boolean; nightmare_unlocked?: boolean; best_stage?: number; best_nightmare?: number; best_bossrush?: number; nmrush_unlocked?: boolean; best_stage_nightmare?: number; best_bossrush_nm?: number; challenge_unlocked?: boolean; best_challenge?: number; coins?: number; open?: Partial<Record<LockedMode, boolean>>; best_score: number; games: number; rank: number; }
 export interface Captcha { id: string; question: string; }
 export interface LeaderRow { rank: number; username: string; score: number; kills: number; level: number; duration_s: number; stage?: number; created_at: string; }
 export type Mode = 'normal' | 'nightmare' | 'bossrush' | 'bossrush_nm' | 'challenge';
+/** Modes that open by a condition, or by spending coins. */
+export type LockedMode = 'nightmare' | 'bossrush' | 'bossrush_nm' | 'challenge';
 
 export const api = {
   get token() { return localStorage.getItem(TOKEN_KEY); },
@@ -74,6 +78,7 @@ export const api = {
   },
   startRun: (mode: Mode = 'normal') => rpc<string>('sr_start_run', { p_token: api.token, p_mode: mode }),
   submitScore: (runId: string, s: { exp: number; kills: number; level: number; seconds: number; stage: number }) =>
-    rpc<{ score: number; unlocked_nightmare?: boolean; unlocked_nmrush?: boolean; unlocked_challenge?: boolean }>('sr_submit_score', { p_token: api.token, p_run_id: runId, p_exp: s.exp, p_kills: s.kills, p_level: s.level, p_duration_s: s.seconds, p_stage: s.stage }),
+    rpc<{ score: number; coins_earned?: number; unlocked_nightmare?: boolean; unlocked_nmrush?: boolean; unlocked_challenge?: boolean }>('sr_submit_score', { p_token: api.token, p_run_id: runId, p_exp: s.exp, p_kills: s.kills, p_level: s.level, p_duration_s: s.seconds, p_stage: s.stage }),
+  buyUnlock: (mode: LockedMode) => rpc<{ coins: number }>('sr_buy_unlock', { p_token: api.token, p_mode: mode }),
   leaderboard: (limit = 20, mode: Mode = 'normal') => rpc<LeaderRow[]>('sr_leaderboard', { p_limit: limit, p_mode: mode }),
 };
