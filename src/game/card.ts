@@ -1,7 +1,7 @@
 // Skill cards offered on level up.
 // Rarity: Common cards are the normal step; a Rare copy of a card does two steps at once (e.g. Vitality +5 → +10).
 // Legendary cards are the evolutions (two maxed cards that combine) and Second Wind.
-import { ClassId, PERKS, PLAYER_BASE, STATUS } from './config';
+import { ClassId, NIGHTMARE, PERKS, PLAYER_BASE, STATUS } from './config';
 
 export interface PlayerStats {
   maxHp: number;
@@ -275,7 +275,9 @@ function make(d: CardDef, k: number): Card {
  */
 const CATCH_UP = 0.8;
 /** Chance a card comes as Rare (two steps), growing a little each stage. */
-const rareChance = (stage: number) => Math.min(0.3, 0.12 + 0.02 * (stage - 1));
+const rareChance = (stage: number, nightmare = false) => nightmare
+  ? Math.min(NIGHTMARE.rare.max, NIGHTMARE.rare.base + NIGHTMARE.rare.grow * (stage - 1))
+  : Math.min(0.3, 0.12 + 0.02 * (stage - 1));
 
 /**
  * Draws `n` different cards that are currently useful. Stats you've neglected show up more,
@@ -289,11 +291,14 @@ export function rollCards(player: S, taken: Record<string, number>, n: number, o
   const most = Math.max(0, ...upgrades.map((d) => taken[d.id] ?? 0));
   const weight = (d: CardDef) => {
     if (d.id === 'heal') return 0.5 + 2.5 * (1 - player.hp / player.maxHp); // more likely the more HP you're missing
-    if (d.id === 'secondwind') return 0.35;
+    if (d.id === 'secondwind') return opt.nightmare ? NIGHTMARE.secondWind : 0.35;
     return 1 + CATCH_UP * (most - (taken[d.id] ?? 0));
   };
   const out: Card[] = [];
-  if (evos.length && Math.random() < 0.7) out.push(make(evos[Math.floor(Math.random() * evos.length)], 1));
+  if (evos.length && Math.random() < (opt.nightmare ? NIGHTMARE.evoChance : 0.7)) {
+    out.push(make(evos.splice(Math.floor(Math.random() * evos.length), 1)[0], 1));
+    if (opt.nightmare && evos.length && Math.random() < NIGHTMARE.evoTwo) out.push(make(evos[Math.floor(Math.random() * evos.length)], 1)); // Nightmare: a second one
+  }
   while (out.length < n && pool.length) {
     let r = Math.random() * pool.reduce((s, d) => s + weight(d), 0);
     let i = 0;
@@ -301,7 +306,7 @@ export function rollCards(player: S, taken: Record<string, number>, n: number, o
     const d = pool.splice(i, 1)[0];
     // Rare = two steps at once; only if a second step is still possible
     let k = 1;
-    if (!d.legendary && Math.random() < rareChance(opt.stage)) {
+    if (!d.legendary && Math.random() < rareChance(opt.stage, opt.nightmare)) {
       const after = { ...player } as S;
       d.step(after, (h) => { after.hp = Math.min(after.maxHp, after.hp + h); });
       if (d.available(after) || d.id === 'heal') k = 2;

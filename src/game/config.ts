@@ -367,6 +367,9 @@ export function rushScore(bosses: number, seconds: number, cleared: boolean): nu
 export const NIGHTMARE = {
   monsterMult: 1.5, // regular monsters: HP, ATK, EXP (not speed)
   bossMult: 2, // bosses: HP, ATK, EXP (not speed)
+  // cards: Rare far more often (base + grow per stage, up to max; Normal is 12% + 2%/stage up to 30%),
+  // a ready evolution (Legendary) is always offered — two if two are ready — and Second Wind turns up more
+  rare: { base: 0.35, grow: 0.04, max: 0.65 }, evoChance: 1, evoTwo: 0.6, secondWind: 1.2,
   levelExp: 1.6, // level-up EXP from every kill on top of that, so your stats keep up with the bosses (score EXP is unchanged)
   bloodlustHp: 0.5, // bosses enter Bloodlust at 50% HP
   bossHeal: 0.5, // beating a boss heals this much of max HP (Normal: all of it)
