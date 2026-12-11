@@ -209,8 +209,8 @@ export class Game implements EventHost, SkillHost {
   }
 
   setPaused(paused: boolean) {
-    if (paused && this.state === 'running') { this.state = 'paused'; this.cb.onPause(true); }
-    else if (!paused && this.state === 'paused') { this.state = 'running'; this.input.clearPressed(); this.last = performance.now(); this.cb.onPause(false); }
+    if (paused && this.state === 'running') { this.state = 'paused'; this.input.releaseTouches(); this.cb.onPause(true); }
+    else if (!paused && this.state === 'paused') { this.state = 'running'; this.input.clearPressed(); this.input.releaseTouches(); this.last = performance.now(); this.cb.onPause(false); }
   }
 
   chooseUpgrade(index: number) {
@@ -246,6 +246,7 @@ export class Game implements EventHost, SkillHost {
       this.state = 'running';
       this.freeze = LEVELUP_GRACE; // give the player a moment before monsters act again
       this.input.clearPressed();
+      this.input.releaseTouches(); // a thumb still down from before the cards can't leave the stick stuck
       this.last = performance.now();
     }
   }
@@ -262,6 +263,7 @@ export class Game implements EventHost, SkillHost {
     this.pickKind = kind;
     this.state = 'levelup';
     this.input.clearPressed();
+    this.input.releaseTouches();
     this.cb.onLevelUp(this.choices, this.level, this.p, false, kind);
   }
 
@@ -271,6 +273,7 @@ export class Game implements EventHost, SkillHost {
     this.pickKind = 'shrine';
     this.state = 'levelup';
     this.input.clearPressed();
+    this.input.releaseTouches();
     audio.sfx('levelup');
     this.cb.onLevelUp(this.choices, this.level, this.p, false, 'shrine');
   }
@@ -1015,6 +1018,7 @@ export class Game implements EventHost, SkillHost {
     this.pickKind = 'level';
     this.rerolled = false;
     this.input.clearPressed();
+    this.input.releaseTouches();
     audio.sfx('levelup');
     this.cb.onLevelUp(this.choices, this.level - this.pendingLevels + 1, this.p, true, 'level');
   }

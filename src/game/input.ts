@@ -54,6 +54,11 @@ export class Input {
     const tStart = (e: TouchEvent) => {
       if (!this.touch) return;
       e.preventDefault();
+      // drop touches the browser no longer has (a lift it never told us about, e.g. while a card screen covered the canvas)
+      const live = new Set(Array.from(e.touches).map((t) => t.identifier));
+      if (this.stick && !live.has(this.stick.id)) this.stick = null;
+      if (this.aimDrag && !live.has(this.aimDrag.id)) this.aimDrag = null;
+      for (const [id, code] of this.btnTouch) if (!live.has(id)) { this.btnTouch.delete(id); this.held.delete(code); }
       for (const t of Array.from(e.changedTouches)) {
         const { x, y } = pos(t);
         const b = this.buttons.find((b) => Math.hypot(x - b.x, y - b.y) <= b.r * 1.15);
@@ -95,7 +100,8 @@ export class Input {
   /** How far the stick can be pushed, px. */
   static readonly STICK_R = 56;
 
-  private releaseTouches() { this.stick = null; this.aimDrag = null; this.held.clear(); this.btnTouch.clear(); }
+  /** Forgets every touch (the stick, aim and held buttons): a fresh touch is needed to move again. */
+  releaseTouches() { this.stick = null; this.aimDrag = null; this.held.clear(); this.btnTouch.clear(); }
 
   /** Turns touch controls on or off. */
   setTouch(on: boolean) {
