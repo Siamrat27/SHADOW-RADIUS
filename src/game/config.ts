@@ -556,21 +556,21 @@ export const MIRTH = {
   /** Each won game (but the last) heals this share of max HP. */
   heal: 0.2,
   // thrown cards (Shell Game / Hot Potato): a fan of `count` aimed at you
-  card: { speed: 7, mult: 0.5, count: 3, spread: 0.32, radius: 0.22 },
+  card: { speed: 7, mult: 0.45, count: 3, spread: 0.32, radius: 0.22 },
   // Game 1: tiles light up, then blow `warn` s later. Survive `time` s (a hit only hurts; the clock keeps going).
   // Moves come every `every` s; both shrink from [start, end] over the game. Combined games (All In) use `light`× gaps.
-  dance: { time: 30, mult: 0.56, every: [1.6, 0.95], warn: [1.32, 0.9], boom: 0.3, light: 1.7, final: 15, allin: 1.3, rush: 1.25 }, // allin: patterns this much further apart during All In; rush: how much the cheat speeds new patterns up (not the full rushMult)
+  dance: { time: 30, mult: 0.5, every: [1.6, 0.95], warn: [1.32, 0.9], boom: 0.3, light: 1.7, final: 15, allin: 1.3, rush: 1.25 }, // allin: patterns this much further apart during All In; rush: how much the cheat speeds new patterns up (not the full rushMult)
   // Game 2: shuffle hats, shoot the one hiding the card. One entry per round.
   shell: {
     rounds: [{ hats: 3, swaps: 6, time: 0.55 }, { hats: 4, swaps: 8, time: 0.45 }, { hats: 5, swaps: 10, time: 0.46, fake: true }],
     // each miss in a row makes the retry easier: `swaps` fewer swaps (not below `minSwaps`), `slow` slower per swap
     // (up to `maxSlow`×), no double swaps, and no shadow hat from `noFakeAt` misses. A won round resets it.
     ease: { swaps: 2, minSwaps: 3, slow: 0.15, maxSlow: 1.6, noFakeAt: 2 },
-    show: 1.5, pick: 7, reveal: 1.2, gap: 2.4, burst: 12, burstSpeed: 6, burstMult: 0.6, hatR: 0.8, cardEvery: 3.6,
+    show: 1.5, pick: 7, reveal: 1.2, gap: 2.4, burst: 12, burstSpeed: 6, burstMult: 0.54, hatR: 0.8, cardEvery: 3.6,
   },
   // Game 3: shoot the boss to pass the bomb back before its fuse runs out. Fuse per pass (s), last value repeats.
   potato: {
-    passes: 6, fuse: [6, 5, 4.5, 4, 3.5, 3], setback: 2, blastFrac: 0.25, fly: 0.45, hold: [1.1, 0.5],
+    passes: 6, fuse: [6, 5, 4.5, 4, 3.5, 3], setback: 2, blastFrac: 0.225, fly: 0.45, hold: [1.1, 0.5],
     hop: [1.4, 0.85], hopDist: [5, 8], speed: 10, decoysAt: [2, 4], decoyR: 0.45, decoyRespawn: 3,
     // from `fanAt` passes a fan of cards (`fanArc` rad either side) spins around it at `fanSpin` rad/s: time your shots
     fanAt: 4, fanArc: 0.8, fanR: 1.7, fanSpin: 2.2, cardEvery: 3.2,
@@ -578,7 +578,7 @@ export const MIRTH = {
   // Nightmare only — Copycat: a 3×3 grid of pads (`pad` tiles wide, `walk` tiles of walkway between). It lights a
   // sequence of pads (`show` s each, `gap` between), then you step on them in that order (a pad counts after `dwell` s
   // on it). A wrong pad blows up under you and the sequence plays again. One sequence per round, `rounds` = lengths.
-  copy: { pad: 4, walk: 2, rounds: [3, 4, 5], show: 0.6, gap: 0.22, dwell: 0.18, pause: 1.1, mult: 0.7, cardEvery: 3.4 },
+  copy: { pad: 4, walk: 2, rounds: [3, 4, 5], show: 0.6, gap: 0.22, dwell: 0.18, pause: 1.1, mult: 0.63, cardEvery: 3.4 },
   // Last card: dance + potato (`passes`), dance + shell (`hats` × `rounds`), then the final dance. Cheats every `cheat` s.
   allin: { passes: 4, hats: 4, rounds: 2, swaps: 7, swapTime: 0.42, gap: 2, cheat: 12, dark: 2.2, darkR: 2.6, rush: 3, rushMult: 1.6 },
 };
