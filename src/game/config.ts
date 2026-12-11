@@ -367,6 +367,7 @@ export function rushScore(bosses: number, seconds: number, cleared: boolean): nu
 export const NIGHTMARE = {
   monsterMult: 1.5, // regular monsters: HP, ATK, EXP (not speed)
   bossMult: 2, // bosses: HP, ATK, EXP (not speed)
+  levelExp: 1.6, // level-up EXP from every kill on top of that, so your stats keep up with the bosses (score EXP is unchanged)
   bloodlustHp: 0.5, // bosses enter Bloodlust at 50% HP
   bossHeal: 0.5, // beating a boss heals this much of max HP (Normal: all of it)
 };

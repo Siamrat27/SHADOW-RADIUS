@@ -987,7 +987,7 @@ export class Game implements EventHost, SkillHost {
     const xp = m.def.boss ? m.expValue : Math.round(m.expValue * this.p.expMult * this.events.expMult()); // Hunter's Oath, Blackout
     this.exp += xp;
     if (!this.rush) { // no level-ups in Boss Rush; later stages give regular monsters more level EXP (random rounding keeps small kills fair)
-      const raw = m.def.boss ? xp : xp * (1 + MONSTER_EXP.perStage * (this.stage - 1));
+      const raw = (m.def.boss ? xp : xp * (1 + MONSTER_EXP.perStage * (this.stage - 1))) * (this.nightmare ? NIGHTMARE.levelExp : 1);
       const lv = Math.floor(raw) + (Math.random() < raw - Math.floor(raw) ? 1 : 0);
       this.levelExp += lv;
       this.addText(m.x, m.y - 0.3, '+' + lv + ' EXP', '#7dffb0');
