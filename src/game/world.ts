@@ -1,6 +1,6 @@
 // Shared types and helpers used by player.ts, monster.ts and boss.ts.
 // `World` is the slice of the Game those modules are allowed to touch.
-import { MonsterKind, PLAYER_BASE } from './config';
+import { BossKind, MonsterKind, PLAYER_BASE } from './config';
 import type { Monster } from './monster';
 import type { Player } from './player';
 import type { FxState } from './bossfx';
@@ -12,7 +12,8 @@ export interface Acid { x: number; y: number; vx: number; vy: number; dist: numb
   curse?: boolean; }
 export interface FloatText { x: number; y: number; text: string; color: string; life: number; }
 export interface Banner { text: string; sub: string; color: string; life: number; }
-export interface Summon { x: number; y: number; t: number; }
+/** A boss coming in. Challenge mode summons a pair: `also` is the second circle. */
+export interface Summon { x: number; y: number; t: number; kind?: BossKind; also?: { x: number; y: number; kind: BossKind } }
 export interface Point { x: number; y: number; }
 /** Ground set alight by an Ember Drake's breath: touching it ignites the player (`dmg` per Ignite tick). */
 export interface Flame { x: number; y: number; t: number; max: number; dmg: number; }
@@ -29,6 +30,8 @@ export interface World {
   nightmare: boolean;
   /** Boss Rush: bosses back to back, no regular monsters. */
   rush: boolean;
+  /** Challenge: Boss Rush with two bosses at once (`boss` is the first one still standing). */
+  challenge: boolean;
   gauge: number;
   boss: Monster | null;
   summon: Summon | null;

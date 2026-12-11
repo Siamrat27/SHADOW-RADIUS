@@ -279,6 +279,17 @@ button.mode-card.bossrush:hover { border-color: #c49bff; box-shadow: 0 0 0 1px #
 button.mode-card.bossrush:hover .mode-icon { transform: scale(1.15) rotate(8deg); }
 .nm-tag.rush { color: #c49bff; }
 
+/* challenge look: black iron and fresh blood, two skulls */
+.mode-card.challenge { border-color: rgba(255,70,50,.5); background: linear-gradient(180deg, rgba(30,4,4,.96), rgba(6,1,1,.98)); }
+.mode-card.challenge .mode-art { background: radial-gradient(ellipse at 30% 65%, rgba(255,60,30,.5), transparent 55%), radial-gradient(ellipse at 70% 65%, rgba(255,60,30,.5), transparent 55%), linear-gradient(#160303, #050101);
+  border-bottom-color: rgba(255,70,50,.35); }
+.mode-card.challenge .mode-icon { color: #ffe0d8; letter-spacing: -.12em; filter: drop-shadow(0 0 20px rgba(255,50,30,.95)); animation: flicker 3s infinite; }
+.mode-card.challenge .mode-name { color: #ff6a4a; letter-spacing: .08em; text-shadow: 0 0 22px rgba(255,50,30,.65); }
+.mode-card.challenge li::before { color: #ff6a4a; }
+.mode-card.challenge .mode-cta { color: #fff; background: linear-gradient(180deg, #e0381e, #6a0f08); }
+button.mode-card.challenge:hover { border-color: #ff6a4a; box-shadow: 0 0 0 1px #ff6a4a, 0 0 50px rgba(255,60,30,.45), 0 22px 44px rgba(0,0,0,.6); }
+button.mode-card.challenge:hover .mode-icon { transform: scale(1.12); }
+
 /* casual look: calm moonlight teal */
 .mode-card.casual { border-color: rgba(110,220,210,.45); background: linear-gradient(180deg, rgba(8,26,30,.95), rgba(4,10,14,.97)); }
 .mode-card.casual .mode-art { background: radial-gradient(circle at 50% 65%, rgba(150,240,230,.45), rgba(60,140,180,.15) 45%, transparent 72%), linear-gradient(#0a1c22, #04090c);

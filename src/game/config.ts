@@ -336,7 +336,7 @@ export const TWINS = {
 };
 
 /** Game modes. Nightmare unlocks after clearing Stage 5 in Normal once (checked on the server). */
-export type GameMode = 'normal' | 'nightmare' | 'bossrush' | 'bossrush_nm' | 'casual';
+export type GameMode = 'normal' | 'nightmare' | 'bossrush' | 'bossrush_nm' | 'challenge' | 'casual';
 /** Casual: everything like Normal, but the player takes only `dmgTaken` of all damage. No scores are saved. */
 export const CASUAL = { dmgTaken: 0.1 };
 
@@ -359,6 +359,33 @@ export const BOSS_RUSH = {
     { maxHp: 43, dmg: 9, fireRate: 6.4, speed: 4.6, multishot: 3, pierce: 3, vision: 12, dashCooldown: 0.85, bulletSpeed: 21, bulletRange: 19 }, // Aurael
   ],
 };
+
+/**
+ * Challenge: Boss Rush rules (no regular monsters, no level-ups, a set build per round), but two bosses
+ * at once. Fixed pairs, easiest first; Mirthmaker sits this one out. The first of a pair sets the music.
+ * Unlocked by clearing Chapter 1 in Normal.
+ */
+export const CHALLENGE = {
+  // `tune`: HP / ATK set for that pair, so the weaker boss of a pair stays a threat for the whole fight
+  pairs: [
+    { bosses: ['warden', 'juggernaut'] as BossKind[], name: 'WARDEN × JUGGERNAUT', tune: { warden: { hp: 700 }, juggernaut: { hp: 500 } } },
+    { bosses: ['wraith', 'reaper'] as BossKind[], name: 'WRAITH × REAPER', tune: { reaper: { hp: 1400 } } },
+    { bosses: ['pyre', 'sol'] as BossKind[], name: 'TYRANT × TWINS', tune: {} },
+    { bosses: ['aurael', 'juggernaut'] as BossKind[], name: 'SERAPH × JUGGERNAUT', tune: { juggernaut: { hp: 2000, dmg: 9 } } },
+  ] as { bosses: BossKind[]; name: string; tune: Partial<Record<BossKind, { hp?: number; dmg?: number }>> }[],
+  break: 5, // s between pairs
+  heal: 0.5, // of max HP, between pairs
+  presets: [ // the build for each pair: Boss Rush's build for the harder boss of the pair
+    { maxHp: 25, dmg: 4, fireRate: 3.6, speed: 3.3, multishot: 2, pierce: 0, vision: 11, dashCooldown: 1.2, bulletSpeed: 15, bulletRange: 15 },
+    { maxHp: 34, dmg: 6, fireRate: 5.2, speed: 4.2, multishot: 3, pierce: 2, vision: 12, dashCooldown: 1.0, bulletSpeed: 18.8, bulletRange: 17 },
+    { maxHp: 37, dmg: 7, fireRate: 5.6, speed: 4.4, multishot: 3, pierce: 2, vision: 12, dashCooldown: 0.9, bulletSpeed: 18.8, bulletRange: 17 },
+    { maxHp: 43, dmg: 9, fireRate: 6.4, speed: 4.6, multishot: 3, pierce: 3, vision: 12, dashCooldown: 0.85, bulletSpeed: 21, bulletRange: 19 },
+  ],
+};
+/** Challenge score: 1000 per boss beaten (8 in all), plus a speed bonus (1500 − seconds) for clearing every pair. Same formula on the server. */
+export function challengeScore(bosses: number, seconds: number, cleared: boolean): number {
+  return bosses * 1000 + (cleared ? Math.max(0, 1500 - Math.floor(seconds)) : 0);
+}
 
 /** Boss Rush score: 1000 per boss beaten, plus a speed bonus (1200 − seconds) for clearing all of them. Same formula on the server. */
 export function rushScore(bosses: number, seconds: number, cleared: boolean): number {

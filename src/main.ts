@@ -3,7 +3,7 @@ import './style.css';
 import { api, ApiError, Me } from './api';
 import { audio } from './audio';
 import { Game, GameStats } from './game/game';
-import { BOSS, BOSS_ROSTER, CASUAL, CHAPTERS, GAME_VERSION, CLASSES, CLASS_ORDER, ClassId, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE, classBase } from './game/config';
+import { BOSS, BOSS_ROSTER, CASUAL, CHALLENGE, CHAPTERS, GAME_VERSION, CLASSES, CLASS_ORDER, ClassId, RUSH_ROSTER, BOSS_RUSH, BossKind, GameMode, MONSTERS, NIGHTMARE, PLAYER_BASE, classBase } from './game/config';
 import { DEV_HOTKEYS, DevOptions, DevStats, defaultDevOptions, loadDevOptions, saveDevOptions, stageFor } from './game/dev';
 import { MenuScene } from './menuScene';
 import { CARD_INFO, CARD_KIND, CardKind, PERK_NAMES, STAT_CAPS } from './game/card';
@@ -32,6 +32,7 @@ const classesOpen = () => session?.kind === 'user' && !!session.me.nightmare_unl
 /** Set when the last submitted Normal run unlocked Nightmare. */
 let justUnlocked = false;
 let justUnlockedNmRush = false;
+let justUnlockedChallenge = false;
 const isAdmin = () => session?.kind === 'user' && !!session.me.is_admin;
 
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -335,6 +336,33 @@ function modeSelect() {
           <span class="mode-cta">ท้าฝันร้าย ▶</span>
         </div>
       </button>` : progressLock('bossrush nmrush', 'BOSS RUSH ☠', 'Nightmare', m?.best_stage_nightmare ?? 0);
+  const chOpen = !!m?.challenge_unlocked;
+  const chBest = Math.min(m?.best_stage ?? 0, 9);
+  const challenge = !m ? guestLock('challenge', 'CHALLENGE', 'แล้วจบ Chapter 1 ในโหมด Normal เพื่อปลดล็อก') : chOpen ? `
+      <button class="mode-card challenge" data-mode="challenge">
+        <div class="mode-art"><span class="mode-icon">☠☠</span><i class="drip"></i><i class="drip d2"></i></div>
+        <div class="mode-body">
+          <span class="mode-name">CHALLENGE</span>
+          <span class="mode-sub">Chapter 1 · บอส 2 ตัวพร้อมกัน · สำหรับคนที่ไม่กลัวความสิ้นหวัง</span>
+          <ul>
+            <li>บอสมา<b>เป็นคู่</b> ${CHALLENGE.pairs.length} คู่ติดกัน (ไม่มี Mirthmaker)</li>
+            <li><b>ไม่มีมอนสเตอร์ทั่วไป</b> · ค่าพลังปรับให้ก่อนแต่ละคู่</li>
+            <li>HP ต่อเนื่อง · ฟื้น <b>${CHALLENGE.heal * 100}%</b> หลังล้มแต่ละคู่</li>
+            <li>Leaderboard แยก · ยิ่งเร็วยิ่งได้คะแนน</li>
+          </ul>
+          <span class="mode-cta">รับคำท้า ▶</span>
+        </div>
+      </button>` : `
+      <div class="mode-card challenge locked">
+        <div class="mode-art"><span class="mode-icon">🔒</span></div>
+        <div class="mode-body">
+          <span class="mode-name">CHALLENGE</span>
+          <span class="mode-sub">ยังไม่ปลดล็อก</span>
+          <p class="lock-hint">จบ <b>Chapter 1</b> (ล้มบอสตัวที่ 8) ในโหมด Normal เพื่อปลดล็อก</p>
+          <div class="lock-progress"><i style="width:${Math.min(100, (chBest / 9) * 100)}%"></i></div>
+          <span class="lock-best">ดีที่สุดตอนนี้: Stage ${chBest || '-'} / 9</span>
+        </div>
+      </div>`;
   const nightmare = !m ? guestLock('nightmare', 'NIGHTMARE') : unlocked ? `
       <button class="mode-card nightmare" data-mode="nightmare">
         <div class="mode-art"><span class="mode-icon">☠</span><i class="drip"></i><i class="drip d2"></i><i class="drip d3"></i></div>
@@ -367,6 +395,7 @@ function modeSelect() {
               <li>ชนะบอสแล้ว <b>ฟื้น HP เต็ม</b></li>
               <li>มีการ์ด First Aid ช่วยฟื้น HP</li>
               <li>ผ่าน Stage 5 เพื่อปลดล็อก Nightmare และ Boss Rush</li>
+              <li>จบ Chapter 1 เพื่อปลดล็อก <b>Challenge</b></li>
             </ul>
             <span class="mode-cta">เริ่มเล่น ▶</span>
           </div>
@@ -374,6 +403,7 @@ function modeSelect() {
         ${nightmare}
         ${bossrush}
         ${bossrushNm}
+        ${challenge}
         <button class="mode-card casual" data-mode="casual">
           <div class="mode-art"><span class="mode-icon">🌙</span></div>
           <div class="mode-body">
@@ -393,7 +423,7 @@ function modeSelect() {
       </div>
       <button class="ghost modes-back" data-act="back">← กลับเมนู</button>
     </div>`);
-  ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => { const md = b.dataset.mode as GameMode; if (md === 'bossrush' || md === 'bossrush_nm') classSelect(md); else chapterSelect(md); }));
+  ui.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => { const md = b.dataset.mode as GameMode; if (isRush(md)) classSelect(md); else chapterSelect(md); }));
   // the cards sit on a strip that scrolls sideways: arrows step one card, the mouse wheel scrolls it too
   const strip = $('.mode-grid') as HTMLElement;
   const arrows = ui.querySelectorAll<HTMLButtonElement>('[data-scroll]');
@@ -412,8 +442,10 @@ function modeSelect() {
 }
 
 // ------------------------------------------------------------------ chapter select
-const MODE_LABEL: Record<GameMode, string> = { normal: 'NORMAL', nightmare: 'NIGHTMARE', bossrush: 'BOSS RUSH', bossrush_nm: 'BOSS RUSH ☠ NIGHTMARE', casual: 'CASUAL' };
-const isRush = (m: GameMode) => m === 'bossrush' || m === 'bossrush_nm';
+const MODE_LABEL: Record<GameMode, string> = { normal: 'NORMAL', nightmare: 'NIGHTMARE', bossrush: 'BOSS RUSH', bossrush_nm: 'BOSS RUSH ☠ NIGHTMARE', challenge: 'CHALLENGE', casual: 'CASUAL' };
+/** Boss Rush style modes: no chapter pick, scored by bosses beaten (8 in each). */
+const isRush = (m: GameMode) => m === 'bossrush' || m === 'bossrush_nm' || m === 'challenge';
+const RUSH_BOSSES = 8; // Boss Rush: the whole roster · Challenge: 4 pairs
 
 /** Pick a chapter (Normal / Nightmare / Casual). Boss Rush skips this. */
 function chapterSelect(mode: GameMode) {
@@ -607,6 +639,7 @@ function devMenu() {
           <label>HP บอส ×<input name="bossHpMult" type="number" min="0.1" max="20" step="0.1" value="${o.bossHpMult}"></label>
           <label class="check"><input name="god" type="checkbox"${o.god ? ' checked' : ''}> HP ∞ (God mode)</label>
           <label class="check"><input name="nightmare" type="checkbox"${o.nightmare ? ' checked' : ''}> ☠ Nightmare</label>
+          <label>Challenge<select name="challenge">${[0, ...CHALLENGE.pairs.map((_, i) => i + 1)].map((n) => `<option value="${n}"${n === (o.challenge ?? 0) ? ' selected' : ''}>${n ? `คู่ ${n} · ${CHALLENGE.pairs[n - 1].name}` : 'ปิด'}</option>`).join('')}</select></label>
           <label>Class<select name="cls">${CLASS_ORDER.map((c) => `<option value="${c}"${c === (o.cls ?? 'gunner') ? ' selected' : ''}>${CLASSES[c].icon} ${CLASSES[c].name}</option>`).join('')}</select></label>
         </div>
         <h3>ค่าพลังผู้เล่น</h3>
@@ -632,6 +665,7 @@ function devMenu() {
       o.bossHpMult = Math.max(0.1, num('bossHpMult', 1));
       o.god = fd.get('god') === 'on';
       o.nightmare = fd.get('nightmare') === 'on';
+      o.challenge = Math.round(num('challenge', 0));
       o.cls = (fd.get('cls') as ClassId | null) ?? 'gunner';
       for (const [k, , , min] of STAT_FIELDS) o.stats[k] = Math.max(min, num(k, o.stats[k]));
       for (const k of PERK_FIELDS) o.stats[k] = Math.max(0, Math.min(STAT_CAPS[k], Math.round(num(k, o.stats[k] ?? 0))));
@@ -641,7 +675,7 @@ function devMenu() {
     ui.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.addEventListener('click', () => { read(); o.stats = { ...PRESETS[b.dataset.preset!] }; saveDevOptions(o); render(); }));
     form.addEventListener('change', () => { read(); render(); });
     $('[data-act=back]').addEventListener('click', menu);
-    form.addEventListener('submit', (e) => { e.preventDefault(); read(); startGame(o.nightmare ? 'nightmare' : 'normal', structuredClone(o)); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); read(); startGame(o.challenge ? 'challenge' : o.nightmare ? 'nightmare' : 'normal', structuredClone(o)); });
   };
   render();
 }
@@ -650,8 +684,8 @@ function devMenu() {
 type BoardMode = Exclude<GameMode, 'casual'>; // Casual has no leaderboard
 async function leaderboard(mode: BoardMode = 'normal') {
   const fromGameOver = !!game && !!lastStats;
-  const label: Record<BoardMode, string> = { normal: 'Normal', nightmare: '☠ Nightmare', bossrush: '⚔ Boss Rush', bossrush_nm: '⚔☠ Boss Rush NM' };
-  const tabs = `<div class="tabs">${(['normal', 'nightmare', 'bossrush', 'bossrush_nm'] as BoardMode[]).map((t) => `<button class="${t === mode ? 'sel' : ''}" data-tab="${t}">${label[t]}</button>`).join('')}</div>`;
+  const label: Record<BoardMode, string> = { normal: 'Normal', nightmare: '☠ Nightmare', bossrush: '⚔ Boss Rush', bossrush_nm: '⚔☠ Boss Rush NM', challenge: '☠☠ Challenge' };
+  const tabs = `<div class="tabs">${(['normal', 'nightmare', 'bossrush', 'bossrush_nm', 'challenge'] as BoardMode[]).map((t) => `<button class="${t === mode ? 'sel' : ''}" data-tab="${t}">${label[t]}</button>`).join('')}</div>`;
   const rush = isRush(mode);
   const wireTabs = () => ui.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => leaderboard(b.dataset.tab as BoardMode)));
   if (!fromGameOver) backdrop();
@@ -667,10 +701,10 @@ async function leaderboard(mode: BoardMode = 'normal') {
         ${rows.length ? `<table>
           ${rush ? '<tr><th>#</th><th>ผู้เล่น</th><th>คะแนน</th><th>บอสที่ล้ม</th><th>เวลา</th></tr>' : '<tr><th>#</th><th>ผู้เล่น</th><th>คะแนน</th><th>Stage</th><th>เวลา</th><th>Kills</th><th>Lv</th></tr>'}
           ${rows.map((r) => `<tr class="${r.username === me ? 'me' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td>${esc(r.username)}</td><td><b>${r.score.toLocaleString()}</b></td>${rush
-            ? `<td>${r.kills >= RUSH_ROSTER.length ? '✔ ' : ''}${r.kills} / ${RUSH_ROSTER.length}</td><td>${fmtTime(r.duration_s)}</td>`
+            ? `<td>${r.kills >= RUSH_BOSSES ? '✔ ' : ''}${r.kills} / ${RUSH_BOSSES}</td><td>${fmtTime(r.duration_s)}</td>`
             : `<td>${r.stage ?? '-'}</td><td>${fmtTime(r.duration_s)}</td><td>${r.kills}</td><td>${r.level}</td>`}</tr>`).join('')}
         </table>` : '<p class="muted">ยังไม่มีใครทำคะแนน เป็นคนแรกเลย!</p>'}
-        <p class="muted small">Chapter ${CHAPTERS[0].id} · ${rush ? `คะแนน = บอสที่ล้ม × 1,000 + (ถ้าล้มครบ) โบนัสความเร็ว 1,200 − วินาที` : 'คะแนน = EXP × 10 + วินาทีที่รอด'} · แสดงคะแนนดีที่สุดของแต่ละคน</p>
+        <p class="muted small">Chapter ${CHAPTERS[0].id} · ${rush ? `คะแนน = บอสที่ล้ม × 1,000 + (ถ้าล้มครบ) โบนัสความเร็ว ${mode === 'challenge' ? '1,500' : '1,200'} − วินาที` : 'คะแนน = EXP × 10 + วินาทีที่รอด'} · แสดงคะแนนดีที่สุดของแต่ละคน</p>
         <button data-act="back">← กลับ</button>
       </div>`, fromGameOver ? 'dim' : '');
   } catch (e) {
@@ -766,11 +800,12 @@ function startGame(mode: GameMode = 'normal', dev: DevOptions | null = null) {
   if (dev && !isAdmin()) dev = null;
   if ((mode === 'nightmare' || mode === 'bossrush') && !dev && !(session?.kind === 'user' && session.me.nightmare_unlocked)) mode = 'normal';
   if (mode === 'bossrush_nm' && !dev && !(session?.kind === 'user' && session.me.nmrush_unlocked)) mode = 'normal';
+  if (mode === 'challenge' && !dev && !(session?.kind === 'user' && session.me.challenge_unlocked)) mode = 'normal';
   currentDev = dev;
   currentMode = mode;
   // the class: the dev menu's pick, else the last one chosen (Gunner unless the others are open)
   const cls: ClassId = dev ? dev.cls ?? 'gunner' : currentCls !== 'gunner' && !classesOpen() ? 'gunner' : currentCls;
-  justUnlocked = false; justUnlockedNmRush = false;
+  justUnlocked = false; justUnlockedNmRush = false; justUnlockedChallenge = false;
   if (getDevice() === 'mobile') goFullscreen();
   stopGame();
   scene.stop();
@@ -851,6 +886,7 @@ async function submit(stats: GameStats) {
     runId = null;
     justUnlocked = !!res.unlocked_nightmare;
     justUnlockedNmRush = !!res.unlocked_nmrush;
+    justUnlockedChallenge = !!res.unlocked_challenge;
     const me = await api.me();
     if (me && session?.kind === 'user') session.me = me;
     submitState = { status: 'saved' };
@@ -868,7 +904,9 @@ function gameOverScreen(s: GameStats) {
   else if (submitState.status === 'saving') saveLine = `<p class="muted">กำลังบันทึกคะแนน…</p>`;
   else if (submitState.status === 'saved' && session?.kind === 'user') {
     const m = session.me;
-    saveLine = s.mode === 'bossrush_nm'
+    saveLine = s.mode === 'challenge'
+      ? `<p class="ok">✓ บันทึกแล้ว · ☠☠ Best ${(m.best_challenge ?? 0).toLocaleString()}${s.score >= (m.best_challenge ?? 0) ? ' · <b>NEW BEST!</b>' : ''}</p>`
+      : s.mode === 'bossrush_nm'
       ? `<p class="ok">✓ บันทึกแล้ว · ⚔☠ Best ${(m.best_bossrush_nm ?? 0).toLocaleString()}${s.score >= (m.best_bossrush_nm ?? 0) ? ' · <b>NEW BEST!</b>' : ''}</p>`
       : s.mode === 'bossrush'
       ? `<p class="ok">✓ บันทึกแล้ว · ⚔ Best ${(m.best_bossrush ?? 0).toLocaleString()}${s.score >= (m.best_bossrush ?? 0) ? ' · <b>NEW BEST!</b>' : ''}</p>`
@@ -877,15 +915,16 @@ function gameOverScreen(s: GameStats) {
       : `<p class="ok">✓ บันทึกแล้ว · Best ${m.best_score.toLocaleString()} · อันดับ #${m.rank}${s.score >= m.best_score ? ' · <b>NEW BEST!</b>' : ''}</p>`;
     if (justUnlocked) saveLine += `<p class="unlock">☠ ปลดล็อกโหมด NIGHTMARE แล้ว!</p>`;
     if (justUnlockedNmRush) saveLine += `<p class="unlock">⚔☠ ปลดล็อกโหมด BOSS RUSH NIGHTMARE แล้ว!</p>`;
+    if (justUnlockedChallenge) saveLine += `<p class="unlock">☠☠ ปลดล็อกโหมด CHALLENGE แล้ว!</p>`;
   } else saveLine = `<p class="error">${esc(submitState.msg ?? 'บันทึกไม่สำเร็จ')}</p>`;
   show(`
     <div class="card gameover">
-      <h2${s.cleared ? ` class="win${!isRush(s.mode) ? ' ch' : ''}"` : ''}>${s.cleared ? (isRush(s.mode) ? 'BOSS RUSH CLEARED' : `CHAPTER ${CHAPTERS[0].id} CLEAR`) : s.surrendered ? 'SURRENDERED' : 'YOU DIED'}</h2>
+      <h2${s.cleared ? ` class="win${!isRush(s.mode) ? ' ch' : ''}"` : ''}>${s.cleared ? (s.mode === 'challenge' ? 'CHALLENGE CLEARED' : isRush(s.mode) ? 'BOSS RUSH CLEARED' : `CHAPTER ${CHAPTERS[0].id} CLEAR`) : s.surrendered ? 'SURRENDERED' : 'YOU DIED'}</h2>
       ${s.cleared && !isRush(s.mode) ? `<p class="ch-clear">จบบทที่ ${CHAPTERS[0].id} · ${esc(CHAPTERS[0].th)} — ${esc(CHAPTERS[0].name)}</p>` : `<p class="ch-clear">Chapter ${CHAPTERS[0].id} · ${esc(CHAPTERS[0].name)}</p>`}
-      ${s.mode === 'nightmare' ? '<p class="nm-tag">☠ NIGHTMARE</p>' : s.mode === 'bossrush_nm' ? '<p class="nm-tag">⚔☠ BOSS RUSH NIGHTMARE</p>' : s.mode === 'bossrush' ? '<p class="nm-tag rush">⚔ BOSS RUSH</p>' : s.mode === 'casual' ? '<p class="nm-tag casual">🌙 CASUAL</p>' : ''}
+      ${s.mode === 'nightmare' ? '<p class="nm-tag">☠ NIGHTMARE</p>' : s.mode === 'bossrush_nm' ? '<p class="nm-tag">⚔☠ BOSS RUSH NIGHTMARE</p>' : s.mode === 'challenge' ? '<p class="nm-tag">☠☠ CHALLENGE</p>' : s.mode === 'bossrush' ? '<p class="nm-tag rush">⚔ BOSS RUSH</p>' : s.mode === 'casual' ? '<p class="nm-tag casual">🌙 CASUAL</p>' : ''}
       <div class="score">${s.score.toLocaleString()}</div>
       ${isRush(s.mode) ? `<div class="stats">
-        <div><b>${s.stage - 1} / ${RUSH_ROSTER.length}</b><small>บอสที่ล้ม</small></div>
+        <div><b>${s.mode === 'challenge' ? s.kills : s.stage - 1} / ${RUSH_BOSSES}</b><small>บอสที่ล้ม</small></div>
         <div><b>${fmtTime(s.seconds)}</b><small>เวลา</small></div>
       </div>` : `<div class="stats">
         <div><b>${fmtTime(s.seconds)}</b><small>เวลารอด</small></div>

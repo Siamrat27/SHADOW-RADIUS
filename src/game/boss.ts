@@ -9,7 +9,7 @@
 //   Stage 8 — Aurael:           see aurael.ts (two forms behind one bar; the end of chapter 1)
 // After the roster ends it loops with stronger stats.
 import { type TrackName, audio } from '../audio';
-import { AURAEL, BOSS, BossKind, MAP_SIZE, MONSTERS, NIGHTMARE, PYRE, REAPER, RUSH_ROSTER, BOSS_ROSTER, TWINS, WARDEN, WRAITH } from './config';
+import { AURAEL, BOSS, BossKind, CHALLENGE, MAP_SIZE, MONSTERS, NIGHTMARE, PYRE, REAPER, RUSH_ROSTER, BOSS_ROSTER, TWINS, WARDEN, WRAITH } from './config';
 import { drawLuna, drawSol, spawnLuna, updateLuna, updateSol } from './twins';
 import { BOSS_PAL, PAL, fxDecal, fxExplode, fxFlash, fxGather, fxGhost, fxIntro, fxLight, fxPunch, fxRing, fxSlash, fxV } from './bossfx';
 import { drawReaper, updateReaper } from './reaper';
@@ -48,7 +48,8 @@ export function startBossSummon(w: World) {
   w.monsters.forEach(silence);
   w.monsters.length = 0;
   w.acids.length = 0;
-  const kind = bossKindFor(w.stage);
+  const pair = w.challenge ? CHALLENGE.pairs[Math.min(w.stage, CHALLENGE.pairs.length) - 1] : null;
+  const kind = pair ? pair.bosses[0] : bossKindFor(w.stage);
   const p = w.p, R = BOSS.summonDist, r = MONSTERS[kind].radius + 0.5;
   // every boss fight starts in the middle of the map, so the boss never lands against an edge
   for (let i = 0; i < 16; i++) w.burst(p.x, p.y, '#ff4d5e', 1);
@@ -58,9 +59,15 @@ export function startBossSummon(w: World) {
   for (let i = 0; i < 16; i++) w.burst(p.x, p.y, '#ffb347', 1);
   const a = Math.random() * Math.PI * 2;
   const x = p.x + Math.cos(a) * R, y = p.y + Math.sin(a) * R;
-  w.summon = { x: clamp(x, r, MAP_SIZE - r), y: clamp(y, r, MAP_SIZE - r), t: BOSS.summonDelay };
+  w.summon = { x: clamp(x, r, MAP_SIZE - r), y: clamp(y, r, MAP_SIZE - r), t: BOSS.summonDelay, kind };
+  if (pair) { // the second one comes in on the far side: the player starts caught between them
+    const k2 = pair.bosses[1], r2 = MONSTERS[k2].radius + 0.5;
+    w.summon.also = { x: clamp(p.x - Math.cos(a) * R, r2, MAP_SIZE - r2), y: clamp(p.y - Math.sin(a) * R, r2, MAP_SIZE - r2), kind: k2 };
+  }
   w.shake = 1.2;
-  w.banner = { text: '⚠ BOSS ⚠', sub: `STAGE ${w.stage} · ${(MONSTERS[kind].title ?? MONSTERS[kind].name).toUpperCase()}`, color: '#ff4d5e', life: 3 };
+  w.banner = pair
+    ? { text: '⚠ CHALLENGE ⚠', sub: `PAIR ${w.stage} / ${CHALLENGE.pairs.length} · ${pair.name}`, color: '#ff4d5e', life: 3 }
+    : { text: '⚠ BOSS ⚠', sub: `STAGE ${w.stage} · ${(MONSTERS[kind].title ?? MONSTERS[kind].name).toUpperCase()}`, color: '#ff4d5e', life: 3 };
   audio.sfx('warning');
   audio.music(BOSS_THEME[kind]);
 }
@@ -77,10 +84,29 @@ export function updateSummon(w: World, dt: number) {
     const a = Math.random() * Math.PI * 2, r = rand(0.5, 2.2);
     w.particles.push({ x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, vx: -Math.cos(a) * 2, vy: -Math.sin(a) * 2 - 1, life: 0.5, max: 0.5, color: i ? '#ff3344' : '#ffb347', size: 0.12 });
   }
+  if (s.also) for (let i = 0; i < 3; i++) {
+    const a = Math.random() * Math.PI * 2, r = rand(0.5, 2.2);
+    w.particles.push({ x: s.also.x + Math.cos(a) * r, y: s.also.y + Math.sin(a) * r, vx: -Math.cos(a) * 2, vy: -Math.sin(a) * 2 - 1, life: 0.5, max: 0.5, color: i ? '#ff3344' : '#ffb347', size: 0.12 });
+  }
   if (s.t > 0) return;
   w.summon = null;
-  const m = w.spawn(bossKindFor(w.stage), { x: s.x, y: s.y })!;
-  const n = bossLoop(w.stage);
+  const m = bringBoss(w, s.kind ?? bossKindFor(w.stage), s.x, s.y);
+  w.boss = m;
+  if (s.also) {
+    bringBoss(w, s.also.kind, s.also.x, s.also.y);
+    const pair = CHALLENGE.pairs[Math.min(w.stage, CHALLENGE.pairs.length) - 1];
+    fxIntro(w.fx, pair.name, `CHALLENGE · PAIR ${w.stage} / ${CHALLENGE.pairs.length}`, BOSS_COLOR[m.kind] ?? '#ff4d5e');
+  } else fxIntro(w.fx, (m.def.title ?? m.def.name).toUpperCase(), m.def.epithet ?? '', BOSS_COLOR[m.kind] ?? '#ff4d5e');
+  w.shake = 1.2;
+  fxFlash(w.fx, '#fff', 0.6);
+  audio.sfx('roar');
+}
+
+/** Puts one boss on the field at (x, y) with its stage stats and openers. */
+function bringBoss(w: World, kind: BossKind, x: number, y: number): Monster {
+  const s = { x, y };
+  const m = w.spawn(kind, { x, y })!;
+  const n = w.challenge ? 0 : bossLoop(w.stage);
   const mult = w.nightmare ? NIGHTMARE.bossMult : 1; // spawn() already doubled ATK in Nightmare
   m.maxHp = m.hp = Math.round(m.def.hp * (1 + BOSS.hpGrowth * n) * mult);
   m.expValue = Math.round((m.def.exp + BOSS.expGrowth * n) * mult);
@@ -91,31 +117,37 @@ export function updateSummon(w: World, dt: number) {
   if (m.kind === 'pyre') pyreOpeners(m);
   if (m.kind === 'mirth') { m.maxHp = m.hp = m.def.hp + (w.nightmare ? 1 : 0); mirthOpeners(m, w.nightmare); } // always 4 games (Nightmare: 5, with Copycat)
   if (m.kind === 'aurael') auraelOpeners(m);
+  const tune = w.challenge ? CHALLENGE.pairs[Math.min(w.stage, CHALLENGE.pairs.length) - 1].tune[kind] : undefined;
+  if (tune?.hp) m.maxHp = m.hp = tune.hp;
+  if (tune?.dmg) m.dmg = tune.dmg;
   m.faceX = Math.sign(w.p.x - s.x) || 1; m.faceY = 0;
-  w.boss = m;
   if (m.kind === 'sol') spawnLuna(w, m);
-  w.shake = 1.2;
-  fxIntro(w.fx, (m.def.title ?? m.def.name).toUpperCase(), m.def.epithet ?? '', BOSS_COLOR[m.kind] ?? '#ff4d5e');
-  fxFlash(w.fx, '#fff', 0.6);
   fxRing(w.fx, s.x, s.y, 9, '#ff3344', 0.8, 0.3);
   fxRing(w.fx, s.x, s.y, 5, '#ffb347', 0.6, 0.2);
   fxDecal(w.fx, s.x, s.y, 3.2, 'crack', '#ff5a2a', 9);
   for (let i = 0; i < 50; i++) w.burst(s.x, s.y, i % 2 ? '#ff3344' : '#5b3a2e', 1);
-  audio.sfx('roar');
+  return m;
+}
+
+/** The other boss of a Challenge pair that's still fighting, if any (Luna rides on Sol). */
+export function otherBoss(w: World, m: Monster): Monster | null {
+  if (!w.challenge) return null;
+  return w.monsters.find((o) => o !== m && o.def.boss && o.hp > 0 && o.kind !== 'luna' && o.link !== m) ?? null;
 }
 
 /** Boss died: next stage, gauge resets. */
 export function onBossKilled(w: World, m: Monster) {
-  w.boss = null;
+  const rest = otherBoss(w, m); // Challenge: the round goes on while its partner stands
+  w.boss = rest;
   nmBossDown(w, m);
-  w.stage++;
+  if (!rest) w.stage++;
   fxFlash(w.fx, '#fff', 0.75);
   fxRing(w.fx, m.x, m.y, 12, '#ffd27a', 1, 0.35);
   fxRing(w.fx, m.x, m.y, 7, '#ff4d5e', 0.7, 0.25);
   fxDecal(w.fx, m.x, m.y, 3.5, 'scorch', 'rgba(20,8,4,0.85)', 10);
   // twin bosses die together
   // the Wraith's wisps fade with it, and its curse lifts
-  for (const o of w.monsters) if (o.kind === 'wisp' || o.kind === 'soul') { o.hp = 0; for (let i = 0; i < 6; i++) w.burst(o.x, o.y, '#bfe8ff', 1); }
+  if (m.kind === 'wraith' || !rest) for (const o of w.monsters) if (o.kind === 'wisp' || o.kind === 'soul') { o.hp = 0; for (let i = 0; i < 6; i++) w.burst(o.x, o.y, '#bfe8ff', 1); }
   w.p.curseT = 0; w.p.rootT = 0;
   for (const o of w.monsters) if (o.link === m) { o.hp = 0; for (let i = 0; i < 60; i++) w.burst(o.x, o.y, i % 2 ? o.def.color : '#ffd27a', 1); }
   // clear every projectile still in flight, with a small pop where each one was
@@ -143,14 +175,20 @@ export function onBossKilled(w: World, m: Monster) {
   fxExplode(w.fx, m.x, m.y, m.def.radius * 1.2, 'holy', { smoke: 0, ring: false });
   fxLight(w.fx, m.x, m.y, 16, PAL[pal][2], 1.6, 0.8);
   fxPunch(w.fx, 1);
-  w.banner = w.rush
+  w.banner = w.challenge
+    ? (rest
+      ? { text: 'ONE DOWN', sub: `${(m.def.title ?? m.def.name).toUpperCase()} DEFEATED`, color: '#ffd27a', life: 2.5 }
+      : w.stage > CHALLENGE.pairs.length
+        ? { text: 'CHALLENGE CLEARED', sub: '', color: '#ffd27a', life: 4 }
+        : { text: `PAIR ${w.stage - 1} / ${CHALLENGE.pairs.length}`, sub: 'BOTH DEFEATED', color: '#ffd27a', life: 3 })
+    : w.rush
     ? (w.stage > RUSH_ROSTER.length
       ? { text: 'BOSS RUSH CLEARED', sub: '', color: '#ffd27a', life: 4 }
       : { text: `BOSS ${w.stage - 1} / ${RUSH_ROSTER.length}`, sub: 'BOSS DEFEATED', color: '#ffd27a', life: 3 })
     : { text: `STAGE ${w.stage}`, sub: `BOSS DEFEATED · +${m.expValue} EXP${w.nightmare ? ` · HP +${NIGHTMARE.bossHeal * 100}%` : ' · HP FULL'}`, color: '#ffd27a', life: 3 };
   w.shake = 0.5;
   audio.sfx('bossdown');
-  audio.music('battle');
+  if (!rest) audio.music('battle');
 }
 
 export function updateBoss(w: World, m: Monster, dt: number) {

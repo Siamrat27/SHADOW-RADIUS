@@ -377,8 +377,10 @@ export function drawScreenFx(ctx: CanvasRenderingContext2D, fx: FxState, w: numb
     const sg = ctx.createLinearGradient(0, 0, w, 0);
     sg.addColorStop(0, 'rgba(0,0,0,0)'); sg.addColorStop(0.5, 'rgba(120,0,15,0.75)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = sg; ctx.fillRect(0, y - 46, w, 92);
-    const size = Math.round(Math.min(64, w / 12));
+    let size = Math.round(Math.min(64, w / 12));
     ctx.font = `${size}px "Black Ops One", Impact, system-ui, sans-serif`;
+    const tw = ctx.measureText(fx.introName).width;
+    if (tw > w * 0.9) { size = Math.floor(size * (w * 0.9) / tw); ctx.font = `${size}px "Black Ops One", Impact, system-ui, sans-serif`; } // long names (Challenge pairs) shrink to fit
     const spread = Math.max(0, 1 - t / 0.6) * 18; // letters slam together
     ctx.shadowColor = fx.introColor; ctx.shadowBlur = 24;
     ctx.fillStyle = '#000'; ctx.fillText(fx.introName, w / 2 + 4, y + 4);
@@ -391,7 +393,7 @@ export function drawScreenFx(ctx: CanvasRenderingContext2D, fx: FxState, w: numb
 }
 
 /** Ornate boss HP bar. `trail` is the lagging HP value (shows recent damage). */
-export function drawBossBar(ctx: CanvasRenderingContext2D, b: Monster, stage: number, trail: number, cx: number, top: number, width: number, marks: number[]) {
+export function drawBossBar(ctx: CanvasRenderingContext2D, b: Monster, stage: string, trail: number, cx: number, top: number, width: number, marks: number[]) {
   const now = performance.now();
   const hot = b.enraged;
   const shake = b.flash > 0 ? rand(-1.5, 1.5) : 0;
@@ -438,5 +440,5 @@ export function drawBossBar(ctx: CanvasRenderingContext2D, b: Monster, stage: nu
   ctx.font = 'bold 12px system-ui, sans-serif'; ctx.fillStyle = '#fff';
   ctx.fillText(`${Math.max(0, Math.ceil(b.hp - 0.01)).toLocaleString()} / ${b.maxHp.toLocaleString()}`, cx + shake, y + bh / 2 + 1);
   ctx.font = '600 10px system-ui, sans-serif'; ctx.fillStyle = hot ? '#ff6b6b' : '#a99';
-  ctx.fillText(hot ? `STAGE ${stage} · ${b.kind === 'mirth' ? 'ALL IN' : b.kind === 'sol' ? 'SOLAR FLARE' : b.kind === 'aurael' ? (b.aurael?.phase === 2 ? 'PARADISE LOST' : 'CHOIR OF HEAVEN') : 'BLOODLUST'}` : `STAGE ${stage}`, cx + shake, y + bh + 6);
+  ctx.fillText(hot ? `${stage} · ${b.kind === 'mirth' ? 'ALL IN' : b.kind === 'sol' ? 'SOLAR FLARE' : b.kind === 'aurael' ? (b.aurael?.phase === 2 ? 'PARADISE LOST' : 'CHOIR OF HEAVEN') : 'BLOODLUST'}` : stage, cx + shake, y + bh + 6);
 }

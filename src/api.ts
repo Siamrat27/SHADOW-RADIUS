@@ -40,10 +40,10 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
   return data as T;
 }
 
-export interface Me { username: string; is_admin?: boolean; nightmare_unlocked?: boolean; best_stage?: number; best_nightmare?: number; best_bossrush?: number; nmrush_unlocked?: boolean; best_stage_nightmare?: number; best_bossrush_nm?: number; best_score: number; games: number; rank: number; }
+export interface Me { username: string; is_admin?: boolean; nightmare_unlocked?: boolean; best_stage?: number; best_nightmare?: number; best_bossrush?: number; nmrush_unlocked?: boolean; best_stage_nightmare?: number; best_bossrush_nm?: number; challenge_unlocked?: boolean; best_challenge?: number; best_score: number; games: number; rank: number; }
 export interface Captcha { id: string; question: string; }
 export interface LeaderRow { rank: number; username: string; score: number; kills: number; level: number; duration_s: number; stage?: number; created_at: string; }
-export type Mode = 'normal' | 'nightmare' | 'bossrush' | 'bossrush_nm';
+export type Mode = 'normal' | 'nightmare' | 'bossrush' | 'bossrush_nm' | 'challenge';
 
 export const api = {
   get token() { return localStorage.getItem(TOKEN_KEY); },
@@ -74,6 +74,6 @@ export const api = {
   },
   startRun: (mode: Mode = 'normal') => rpc<string>('sr_start_run', { p_token: api.token, p_mode: mode }),
   submitScore: (runId: string, s: { exp: number; kills: number; level: number; seconds: number; stage: number }) =>
-    rpc<{ score: number; unlocked_nightmare?: boolean; unlocked_nmrush?: boolean }>('sr_submit_score', { p_token: api.token, p_run_id: runId, p_exp: s.exp, p_kills: s.kills, p_level: s.level, p_duration_s: s.seconds, p_stage: s.stage }),
+    rpc<{ score: number; unlocked_nightmare?: boolean; unlocked_nmrush?: boolean; unlocked_challenge?: boolean }>('sr_submit_score', { p_token: api.token, p_run_id: runId, p_exp: s.exp, p_kills: s.kills, p_level: s.level, p_duration_s: s.seconds, p_stage: s.stage }),
   leaderboard: (limit = 20, mode: Mode = 'normal') => rpc<LeaderRow[]>('sr_leaderboard', { p_limit: limit, p_mode: mode }),
 };

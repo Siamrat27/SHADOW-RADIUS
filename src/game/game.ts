@@ -16,7 +16,7 @@ import { EventHost, MapEvents, PickKind, shrineChoices } from './events';
 import { ClassKit, SKILL_LABEL, SkillHost } from './skills';
 import { DEV_HOTKEYS, DevOptions, stageFor } from './dev';
 import {
-  MONSTER_EXP, AURAEL, BOSS, CASUAL, CLASSES, ClassId, classStats, RUSH_ROSTER, BOSS_RUSH, CHAPTERS, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
+  MONSTER_EXP, AURAEL, BOSS, CASUAL, CHALLENGE, challengeScore, CLASSES, ClassId, classStats, RUSH_ROSTER, BOSS_RUSH, CHAPTERS, DIFFICULTY, PYRE, STATUS, DROPS, DropKind, GameMode, LEVELUP_GRACE, NIGHTMARE, PLAYER_SKILL, REAPER, TWINS, WARDEN, WRAITH, MAP_SIZE, MONSTERS, MonsterKind, PLAYER_BASE, SPAWN, SPAWN_RING, START, TILE, computeScore, expToNext, rushScore,
 } from './config';
 import { Input } from './input';
 import { getAutoAim, getDevice } from './device';
@@ -87,6 +87,7 @@ export class Game implements EventHost, SkillHost {
   /** Casual: the player takes a fraction of all damage. */
   readonly casual: boolean;
   readonly rush: boolean;
+  readonly challenge: boolean;
   /** Boss Rush: seconds until the next boss (or until the win screen after the last one). */
   private rushBreak = 0;
   boss: Monster | null = null;
@@ -94,8 +95,8 @@ export class Game implements EventHost, SkillHost {
   shake = 0;
   banner: Banner | null = null;
   fx: FxState = createFx();
-  /** Boss HP shown by the lagging 'recent damage' part of the boss bar. */
-  private bossTrail = 0;
+  /** Boss HP shown by the lagging 'recent damage' part of each boss bar. */
+  private bossTrail = new WeakMap<Monster, number>();
 
   private bullets: Bullet[] = [];
   private texts: FloatText[] = [];
@@ -139,13 +140,14 @@ export class Game implements EventHost, SkillHost {
   private god = false;
   private devDmgTaken = 0;
   private bossFightT = 0;
-  private seenBoss: Monster | null = null;
+  private seenBosses = new WeakSet<Monster>();
 
   constructor(private canvas: HTMLCanvasElement, private cb: GameCallbacks, readonly mode: GameMode = 'normal', readonly dev: DevOptions | null = null, cls: ClassId = 'gunner') {
     this.p = createPlayer(cls);
     this.nightmare = mode === 'nightmare' || mode === 'bossrush_nm';
     this.casual = mode === 'casual';
-    this.rush = mode === 'bossrush' || mode === 'bossrush_nm'; // Boss Rush Nightmare: Boss Rush under Nightmare rules
+    this.challenge = mode === 'challenge';
+    this.rush = mode === 'bossrush' || mode === 'bossrush_nm' || this.challenge; // Boss Rush Nightmare: Boss Rush under Nightmare rules; Challenge: Boss Rush in pairs
     this.ctx = canvas.getContext('2d')!;
     this.input = new Input(canvas);
     this.setMobile(getDevice() === 'mobile');
@@ -183,21 +185,29 @@ export class Game implements EventHost, SkillHost {
   }
 
   get stats(): GameStats {
-    const cleared = this.rush ? this.stage > RUSH_ROSTER.length : this.chapterDone;
-    const score = this.rush ? rushScore(this.stage - 1, this.elapsed, cleared) : computeScore(this.exp, this.elapsed);
+    const cleared = this.challenge ? this.stage > CHALLENGE.pairs.length : this.rush ? this.stage > RUSH_ROSTER.length : this.chapterDone;
+    const score = this.challenge ? challengeScore(this.kills, this.elapsed, cleared) : this.rush ? rushScore(this.stage - 1, this.elapsed, cleared) : computeScore(this.exp, this.elapsed);
     return { exp: this.exp, kills: this.kills, level: this.level, seconds: Math.floor(this.elapsed), score, stage: this.stage, mode: this.mode, ...(cleared ? { cleared } : {}) };
   }
 
   /** Boss Rush: set the build for the boss of the current stage; HP carries over with a partial heal. */
   private rushBuild() {
     const p = this.p, before = p.maxHp, first = this.stage === 1;
-    Object.assign(p, classStats(p.cls, BOSS_RUSH.presets[Math.min(this.stage, BOSS_RUSH.presets.length) - 1]));
+    const presets = this.challenge ? CHALLENGE.presets : BOSS_RUSH.presets;
+    Object.assign(p, classStats(p.cls, presets[Math.min(this.stage, presets.length) - 1]));
     if (first) { p.hp = p.maxHp; return; }
-    const gain = Math.max(0, p.maxHp - before) + p.maxHp * BOSS_RUSH.heal;
+    const gain = Math.max(0, p.maxHp - before) + p.maxHp * (this.challenge ? CHALLENGE.heal : BOSS_RUSH.heal);
     const hp0 = p.hp;
     p.hp = Math.min(p.maxHp, p.hp + gain);
     this.addText(p.x, p.y - 1.1, `+${Math.ceil(p.hp - hp0)} HP · POWER UP`, '#7dffb0');
     for (let i = 0; i < 16; i++) this.burst(p.x, p.y, '#7dffb0', 1);
+  }
+
+  /** The bosses that get an HP bar: the current one, or in Challenge both of the pair (Luna shares Sol's bar). */
+  private barBosses(): Monster[] {
+    if (!this.boss) return [];
+    if (!this.challenge) return [this.boss];
+    return this.monsters.filter((m) => m.def.boss && m.hp > 0 && m.kind !== 'luna');
   }
 
   /** Ends the run now (pause menu "give up"): reported like a death, so the score is still saved. */
@@ -295,7 +305,10 @@ export class Game implements EventHost, SkillHost {
     Object.assign(this.p, classStats(this.p.cls, d.stats)); // dev stats are Gunner numbers, scaled to the class
     this.p.hp = this.p.maxHp;
     this.god = d.god;
-    if (d.boss) {
+    if (this.challenge) { // dev Challenge: straight into the chosen pair
+      this.stage = Math.max(1, Math.min(CHALLENGE.pairs.length, d.challenge ?? 1));
+      startBossSummon(this);
+    } else if (d.boss) {
       this.stage = stageFor(d.boss, d.loop);
       startBossSummon(this);
     } else {
@@ -628,7 +641,7 @@ export class Game implements EventHost, SkillHost {
       if (!bossPhase && !this.rush && this.gauge >= gaugeNeed(this.stage)) startBossSummon(this);
       if (this.chapterDone && (this.chapterEnd -= dt) <= 0) { this.state = 'over'; this.monsters.forEach(silence); this.cb.onGameOver(this.stats); return; }
       if (this.rush && this.rushBreak > 0 && (this.rushBreak -= dt) <= 0) {
-        if (this.stage > RUSH_ROSTER.length) { this.state = 'over'; this.monsters.forEach(silence); this.cb.onGameOver(this.stats); return; }
+        if (this.stage > (this.challenge ? CHALLENGE.pairs.length : RUSH_ROSTER.length)) { this.state = 'over'; this.monsters.forEach(silence); this.cb.onGameOver(this.stats); return; }
         this.rushBuild();
         startBossSummon(this);
       }
@@ -678,13 +691,13 @@ export class Game implements EventHost, SkillHost {
     this.updateBullets(dt);
     this.updateDrops(dt);
     updateFx(this.fx, dt);
-    if (this.boss) this.bossTrail = Math.max(this.boss.hp, this.bossTrail - Math.max(this.boss.maxHp * 0.25, this.bossTrail - this.boss.hp) * dt * 1.5);
+    for (const b of this.barBosses()) { const t = this.bossTrail.get(b) ?? b.hp; this.bossTrail.set(b, Math.max(b.hp, t - Math.max(b.maxHp * 0.25, t - b.hp) * dt * 1.5)); }
     this.updateFx(dt);
     if (this.dev) {
-      if (this.boss && this.boss !== this.seenBoss) {
+      for (const b of this.barBosses()) if (!this.seenBosses.has(b)) {
         // a new boss just arrived: apply the HP multiplier and restart the fight timer
-        this.seenBoss = this.boss;
-        if (this.boss.kind !== 'mirth') this.boss.maxHp = this.boss.hp = Math.max(1, Math.round(this.boss.maxHp * this.dev.bossHpMult)); // its HP is its 4 games
+        this.seenBosses.add(b);
+        if (b.kind !== 'mirth') b.maxHp = b.hp = Math.max(1, Math.round(b.maxHp * this.dev.bossHpMult)); // its HP is its 4 games
         this.bossFightT = 0; this.devDmgTaken = 0;
       }
       if (this.boss) this.bossFightT += dt;
@@ -997,7 +1010,7 @@ export class Game implements EventHost, SkillHost {
     }
     for (let i = 0; i < 14; i++) this.burst(m.x, m.y, m.def.color, 1);
     audio.sfx('kill', 0.05);
-    if (m.def.boss) { onBossKilled(this, m); if (this.rush) this.rushBreak = BOSS_RUSH.break; else if (m.kind === CHAPTERS[0].bosses[CHAPTERS[0].bosses.length - 1]) this.clearChapter(); else if (!this.boss) { this.events.spawnShrine(); this.spawnTimer = Math.max(0, this.spawnTimer) + EVENTS.shrine.calm; } }
+    if (m.def.boss) { onBossKilled(this, m); if (this.rush) { if (!this.boss) this.rushBreak = this.challenge ? CHALLENGE.break : BOSS_RUSH.break; } else if (m.kind === CHAPTERS[0].bosses[CHAPTERS[0].bosses.length - 1]) this.clearChapter(); else if (!this.boss) { this.events.spawnShrine(); this.spawnTimer = Math.max(0, this.spawnTimer) + EVENTS.shrine.calm; } }
     else if (Math.random() < DROPS.chance * (this.events.bloodMoon() ? EVENTS.map.bloodmoon.drops : 1)) {
       const kinds: DropKind[] = ['heal', 'shield', 'haste'];
       this.drops.push({ x: m.x, y: m.y, kind: kinds[Math.floor(Math.random() * kinds.length)], t: DROPS.life });
@@ -1289,7 +1302,7 @@ export class Game implements EventHost, SkillHost {
       ctx.fillText(st.icon, d.x, d.y + bob + 0.02);
     }
 
-    if (this.summon) drawSummon(ctx, this.summon);
+    if (this.summon) { drawSummon(ctx, this.summon); if (this.summon.also) drawSummon(ctx, { ...this.summon, ...this.summon.also }); }
     // monsters
     const frozen = this.freeze > 0 && this.state === 'running';
     for (const m of this.monsters) {
@@ -1478,7 +1491,8 @@ export class Game implements EventHost, SkillHost {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.events.drawScreen(ctx, w, h, toSX, toSY);
     drawScreenFx(ctx, this.fx, w, h, this.boss, !!this.boss && (this.boss.state === 'gather' || this.boss.state === 'core'));
-    if (this.boss?.kind === 'pyre' && this.boss.pyre && (this.boss.pyre.act === 'rain' || this.boss.pyre.act === 'sink')) { // the sky burns during Rain of Ruin
+    const pyre = this.monsters.find((m) => m.kind === 'pyre' && m.hp > 0);
+    if (pyre?.pyre && (pyre.pyre.act === 'rain' || pyre.pyre.act === 'sink')) { // the sky burns during Rain of Ruin
       ctx.fillStyle = `rgba(150,30,0,${0.16 + 0.06 * Math.sin(performance.now() / 160)})`; ctx.fillRect(0, 0, w, h);
     }
 
@@ -1688,11 +1702,18 @@ export class Game implements EventHost, SkillHost {
     ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'left';
     ctx.fillText(`HP ${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`, pad + 6, pad + 9);
     const need = expToNext(this.level);
-    if (this.rush) { // no levels in Boss Rush: show how far through the roster you are
+    if (this.challenge) { // pairs beaten so far
+      const n = CHALLENGE.pairs.length;
+      bar(ctx, pad, pad + 26, bw, 14, (this.stage - 1) / n, '#c4223b', '#2a0a10');
+      ctx.fillStyle = '#fff';
+      ctx.fillText(`☠ CHALLENGE  ·  ${Math.min(this.stage - 1, n)} / ${n}`, pad + 6, pad + 33);
+    } else if (this.rush) { // no levels in Boss Rush: show how far through the roster you are
       bar(ctx, pad, pad + 26, bw, 14, (this.stage - 1) / RUSH_ROSTER.length, '#8a5cff', '#1a1030');
+      ctx.fillStyle = '#fff';
       ctx.fillText(`⚔ BOSS RUSH  ·  ${Math.min(this.stage - 1, RUSH_ROSTER.length)} / ${RUSH_ROSTER.length}`, pad + 6, pad + 33);
     } else {
       bar(ctx, pad, pad + 26, bw, 14, this.levelExp / need, '#3fd17a', '#0f2a1a');
+      ctx.fillStyle = '#fff';
       ctx.fillText(`Lv ${this.level}  ·  ${this.levelExp} / ${need} EXP`, pad + 6, pad + 33);
     }
 
@@ -1701,13 +1722,15 @@ export class Game implements EventHost, SkillHost {
     const gw = Math.min(480, w * 0.5), gx = w / 2 - gw / 2, gy = pad;
     if (!this.boss) panel(ctx, gx - 10, gy - 8, gw + 20, 72);
     ctx.font = 'bold 12px system-ui, sans-serif';
-    if (this.boss) {
-      const b = this.boss;
+    const bars = this.barBosses(), barH = 56;
+    let shieldY = gy + 84 + Math.max(0, bars.length - 1) * barH;
+    bars.forEach((b, i) => {
+      const by = gy + i * barH;
       // phase marks on the bar: Bloodlust threshold (+ Eclipse thresholds for the twins)
       const marks = [this.nightmare ? NIGHTMARE.bloodlustHp : b.kind === 'warden' ? WARDEN.bloodlust.hpFrac : b.kind === 'reaper' ? REAPER.bloodlust.hpFrac : b.kind === 'sol' ? TWINS.bloodlust.hpFrac : b.kind === 'wraith' ? WRAITH.bloodlust.hpFrac : b.kind === 'pyre' ? PYRE.bloodlust.hpFrac : b.kind === 'aurael' ? AURAEL.bloodlust.hpFrac : BOSS.bloodlust.hpFrac];
       if (b.kind === 'sol') marks.push(...TWINS.eclipse.at.filter((f) => f > marks[0])); // no eclipse once Solar Flare starts
       if (b.kind === 'mirth') marks.splice(0, 1, ...Array.from({ length: b.maxHp - 1 }, (_, i) => (i + 1) / b.maxHp)); // one notch per card
-      drawBossBar(ctx, b, this.stage, this.bossTrail, w / 2, gy, gw, marks);
+      drawBossBar(ctx, b, `${this.challenge ? 'PAIR' : 'STAGE'} ${this.stage}`, this.bossTrail.get(b) ?? b.hp, w / 2, by, gw, marks);
       ctx.font = 'bold 12px system-ui, sans-serif';
       // shield panel under the bar: Reaper's Veil / Eclipse core
       const shield = nmStatus(b) ?? (b.veiled ? { text: 'VEILED', f: b.veilLeft / (b.maxHp * REAPER.veil.breakFrac), color: '#6ff0e0' }
@@ -1720,25 +1743,28 @@ export class Game implements EventHost, SkillHost {
         : b.kind === 'sol' && b.ward ? { text: `TWIN WARD · SHOOT ${b.ward === 1 ? 'LUNA' : 'SOL'}`, f: b.wardT / b.wardMax, color: '#8ff4ff' }
         : null);
       if (shield) {
-        panel(ctx, gx + gw * 0.15, gy + 84, gw * 0.7, 34);
+        panel(ctx, gx + gw * 0.15, shieldY, gw * 0.7, 34);
         ctx.fillStyle = shield.color; ctx.font = 'bold 11px system-ui, sans-serif';
-        ctx.fillText(shield.text, w / 2, gy + 95);
-        bar(ctx, gx + gw * 0.2, gy + 104, gw * 0.6, 7, shield.f, shield.color, '#0d2524');
+        ctx.fillText(shield.text, w / 2, shieldY + 11);
+        bar(ctx, gx + gw * 0.2, shieldY + 20, gw * 0.6, 7, shield.f, shield.color, '#0d2524');
         ctx.font = 'bold 12px system-ui, sans-serif';
+        shieldY += 40;
       }
-    } else if (this.summon) {
+    });
+    if (!bars.length && this.summon) {
       const blink = Math.sin(performance.now() / 80) > 0;
       ctx.fillStyle = blink ? '#ff4d5e' : '#fff';
       ctx.fillText('⚠ BOSS SUMMONING ⚠', w / 2, gy + 4);
       bar(ctx, gx, gy + 13, gw, 16, 1, '#ff4d5e', '#2a0a10');
-    } else if (this.rush) {
-      const done = this.stage > RUSH_ROSTER.length;
+    } else if (!bars.length && this.rush) {
+      const total = this.challenge ? CHALLENGE.pairs.length : RUSH_ROSTER.length, label = this.challenge ? 'CHALLENGE' : 'BOSS RUSH', ic = this.challenge ? '☠' : '⚔';
+      const done = this.stage > total;
       ctx.fillStyle = '#ffd27a';
-      ctx.fillText(done ? '⚔ BOSS RUSH CLEARED ⚔' : `⚔ BOSS RUSH · ${this.stage - 1} / ${RUSH_ROSTER.length}`, w / 2, gy + 4);
-      bar(ctx, gx, gy + 13, gw, 16, (this.stage - 1) / RUSH_ROSTER.length, '#e0a020', '#2a1e08');
+      ctx.fillText(done ? `${ic} ${label} CLEARED ${ic}` : `${ic} ${label} · ${this.stage - 1} / ${total}`, w / 2, gy + 4);
+      bar(ctx, gx, gy + 13, gw, 16, (this.stage - 1) / total, '#e0a020', '#2a1e08');
       ctx.fillStyle = '#fff';
-      ctx.fillText(done ? 'CLEARED!' : `NEXT BOSS ${Math.max(0, this.rushBreak).toFixed(1)}s`, w / 2, gy + 21);
-    } else {
+      ctx.fillText(done ? 'CLEARED!' : `NEXT ${this.challenge ? 'PAIR' : 'BOSS'} ${Math.max(0, this.rushBreak).toFixed(1)}s`, w / 2, gy + 21);
+    } else if (!bars.length) {
       const f = this.gauge / gaugeNeed(this.stage);
       ctx.fillStyle = '#ffd27a';
       ctx.fillText(`STAGE ${this.stage}`, w / 2, gy + 4);
@@ -1759,7 +1785,7 @@ export class Game implements EventHost, SkillHost {
       ctx.globalAlpha = 1;
       ctx.font = 'bold 12px system-ui, sans-serif';
     }
-    const t = Math.floor(this.elapsed), infoY = this.boss ? gy + 68 : gy + 46;
+    const t = Math.floor(this.elapsed), infoY = bars.length ? gy + 68 + (bars.length - 1) * barH : gy + 46;
     ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = '#fff';
     ctx.fillText(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, w / 2 - 70, infoY);
     ctx.fillStyle = '#ffd27a';
@@ -1782,7 +1808,7 @@ export class Game implements EventHost, SkillHost {
     ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, p.vision * k, 0, 7); ctx.stroke();
     ctx.fillStyle = '#4aa3ff'; ctx.beginPath(); ctx.arc(mx + p.x * k, my + p.y * k, 3, 0, 7); ctx.fill();
-    const marks: { x: number; y: number }[] = this.summon ? [this.summon] : this.monsters.filter((m) => m.def.boss && !m.veiled && !m.hidden);
+    const marks: { x: number; y: number }[] = this.summon ? [this.summon, ...(this.summon.also ? [this.summon.also] : [])] : this.monsters.filter((m) => m.def.boss && !m.veiled && !m.hidden);
     ctx.fillStyle = Math.sin(performance.now() / 120) > 0 ? '#ff3344' : '#aa1122';
     for (const bp of marks) { ctx.beginPath(); ctx.arc(mx + bp.x * k, my + bp.y * k, 5, 0, 7); ctx.fill(); }
     for (const e of this.events.marks()) {

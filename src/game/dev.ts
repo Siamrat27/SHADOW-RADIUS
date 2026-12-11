@@ -16,6 +16,8 @@ export interface DevOptions {
   god: boolean;
   /** Play the test run under Nightmare rules. */
   nightmare: boolean;
+  /** Challenge test: which pair (1-4) to fight, 0 = off. */
+  challenge?: number;
   bossHpMult: number;
   stats: DevStats;
   /** Class to play (stats above are Gunner numbers, scaled to it). */
